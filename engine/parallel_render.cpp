@@ -82,17 +82,22 @@ void RenderTask::operator()(){
             tileLevelResult = tileLevelIterate(*ptr, tile->tileX*tileSize, tile->tileY*tileSize);
         uint shaderConfig = ShaderInternal::triangles[ptr->triangleID].shaderConfig;
 
+        // INNER tile 继续走旧路径：旧路径不迭代 edge，而且有 zMax 提前退出。
+        // 全走 span 时，墙/地板这种覆盖大量完整 tile 的三角形会反而变慢；
+        // 只对边界 tile 用 span，两边场景都能保持收益。
+        // spanReady=false 的片元必须回退旧路径，否则边界 tile 会被直接跳过。
+        const bool spanHere = useSpanRaster && ptr->spanReady
+            && tileLevelResult != TileLevelResult::INNER;
+
         if(shaderConfig & ShaderConfig::WireframeOnly)
             tileRasterization<WireframeShader>(*ptr, *tile, tileLevelResult);
         else if(shaderConfig & ShaderConfig::Highlight)
             tileRasterization<HighlightShader>(*ptr, *tile, tileLevelResult);
-        else if(shaderConfig & ShaderConfig::UseAlphaBitmap && !useSpanRaster)
-            tileRasterization<AlphaTestShader>(*ptr, *tile, tileLevelResult);
         else if(shaderConfig & ShaderConfig::UseAlphaBitmap){
-            if(useSpanRaster) spanTileRasterization<AlphaTestShader>(*ptr, *tile, tileLevelResult);
+            if(spanHere) spanTileRasterization<AlphaTestShader>(*ptr, *tile, tileLevelResult);
             else tileRasterization<AlphaTestShader>(*ptr, *tile, tileLevelResult);
         }else{
-            if(useSpanRaster) spanTileRasterization<BaseShader>(*ptr, *tile, tileLevelResult);
+            if(spanHere) spanTileRasterization<BaseShader>(*ptr, *tile, tileLevelResult);
             else tileRasterization<BaseShader>(*ptr, *tile, tileLevelResult);
         }
 

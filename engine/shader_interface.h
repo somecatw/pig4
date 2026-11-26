@@ -230,6 +230,17 @@ template<typename FragmentShader>
     const int y1 = std::min(ty0 + tileSize - 1, frag.yrb);
     if(y0 > y1) return;
 
+    // 与旧路径一致的 tile 级深度提前退出：整块已被更近的像素覆盖时，
+    // 当前三角形在这块 tile 里必然全部被挡住。
+    const int x0 = std::max(tx0, frag.xlt);
+    const int x1 = std::min(tx0 + tileSize - 1, frag.xrb);
+    const float zMax = frag.zInv.val + std::max({
+        x0 * frag.zInv.dv_dx + y0 * frag.zInv.dv_dy,
+        x1 * frag.zInv.dv_dx + y0 * frag.zInv.dv_dy,
+        x0 * frag.zInv.dv_dx + y1 * frag.zInv.dv_dy,
+        x1 * frag.zInv.dv_dx + y1 * frag.zInv.dv_dy});
+    if(zMax < tile.zInvMin && tile.cpCount == tileSize * tileSize) return;
+
     SpanCursor cz, cu, cv;
     int prevL = 0;
     int prevSeg = -1;
