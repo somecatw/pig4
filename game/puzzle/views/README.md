@@ -21,6 +21,7 @@ include `puzzle.h` or call puzzle logic directly.
 
 - `password/` — reusable letter/password keypad.
 - `elevator/` — floor-selection panel and call-button art.
+- `chess/` — 3×3 tic-tac-toe puzzle; AI rules are documented in `chess.md`.
 
 Simple views that do not need their own art/model directory may stay in
 `game/puzzle/puzzleui.cpp`; `KeypadPuzzleView` and `ShardPinkPuzzleView` are

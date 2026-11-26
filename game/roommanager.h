@@ -12,6 +12,7 @@
 
 class Puzzle;
 class Stage3D;
+struct RoomMarker;
 
 // 读取 building.json，加载每个房间，按非 PH AABB 归一化到 grid cell。
 // 目前一次性加载所有房间；后续 streaming/active-room 在此基础上加。
@@ -54,11 +55,24 @@ public:
     void updateCollisionRooms(const QString &currentRoomId);
     QStringList collisionRoomIds() const { return m_collisionRoomIds; }
 
+    // 楼梯挡板等无动画 blocker。隐藏/启用不会删除对象，之后可以恢复。
+    bool setBlockerEnabled(const QString &roomId, const QString &marker, bool enabled);
+
 private:
     Room *loadRoomScene(const RoomDef &def);
     void createRoomObjects(Room *room);
+    void createBlocker(Room *room, const RoomMarker &marker,
+                       const BlockerDef &def);
     InteractTarget &ensureInteractTarget(Room *room, const QString &id);
     bool computeBounds(Room *room);
+
+    struct BlockerRuntime {
+        Room *room = nullptr;
+        QString marker;
+        GameObject *root = nullptr;
+        MeshActor *actor = nullptr;
+        int colliderId = -1;
+    };
 
     Stage3D *m_stage;
     BuildingDef m_def;
@@ -73,6 +87,7 @@ private:
     DoorSystem m_doorSystem;
     GameEvents m_events;
     QList<InteractTarget> m_interactables;
+    QList<BlockerRuntime> m_blockers;
     QList<Puzzle*> m_puzzles;
 };
 

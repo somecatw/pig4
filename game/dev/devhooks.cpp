@@ -137,12 +137,18 @@ void DevHooks::startup(MainWindow &window)
             {"shard_green",  "绿色碎片", QColor(0x4c, 0xc3, 0x6a)},
         };
         for (int i = 0; i < int(sizeof(shards) / sizeof(shards[0])); ++i) {
-            const bool pink = QString::fromLatin1(shards[i].id)
-                == QStringLiteral("shard_pink");
-            window.addItem(QString::fromLatin1(shards[i].id),
-                           QString::fromUtf8(shards[i].name),
-                           pink ? ItemIcons::pinkShardIcon()
-                                : ItemIcons::triangleShardIcon(shards[i].color, i));
+            const QString id = QString::fromLatin1(shards[i].id);
+            QImage icon;
+            if (id == QStringLiteral("shard_pink")) {
+                icon = ItemIcons::pinkShardIcon();
+            } else if (id == QStringLiteral("shard_blue")) {
+                icon = ItemIcons::blueShardIcon();
+            } else if (id == QStringLiteral("shard_orange")) {
+                icon = ItemIcons::orangeShardIcon();
+            } else {
+                icon = ItemIcons::triangleShardIcon(shards[i].color, i);
+            }
+            window.addItem(id, QString::fromUtf8(shards[i].name), icon);
         }
         window.inventoryIndex = 0;
         window.refreshInventoryUi();

@@ -9,12 +9,29 @@ namespace ShardArt
 {
 namespace {
 
-// 原版碎片是均一的粉色；不要渐变和高光。
+// 原版碎片是均一色；不要渐变和高光。蓝/橙使用用户指定的精确色值。
 const QColor kShardPink(0xf0, 0x6e, 0xa9);
+const QColor kShardBlue(0x00, 0x00, 0xff);
+const QColor kShardOrange(0xff, 0x66, 0x00);
 const QColor kPanelPink(0xd9, 0x8c, 0x99);
 const QColor kOutline(0x2c, 0x24, 0x26);
 
 } // namespace
+
+const QColor &pinkColor()
+{
+    return kShardPink;
+}
+
+const QColor &blueColor()
+{
+    return kShardBlue;
+}
+
+const QColor &orangeColor()
+{
+    return kShardOrange;
+}
 
 QRectF pinkPanelTriangleBox(qreal panelSize)
 {
@@ -43,7 +60,7 @@ QPainterPath pinkPath(const QRectF &box)
     return path;
 }
 
-QImage pinkIcon(int size)
+QImage shardIcon(const QColor &color, int size)
 {
     QImage img(size, size, QImage::Format_ARGB32_Premultiplied);
     img.fill(Qt::transparent);
@@ -56,9 +73,14 @@ QImage pinkIcon(int size)
 
     painter.setPen(QPen(kOutline, std::max(2.0, size * 0.014),
                         Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    painter.setBrush(kShardPink);
+    painter.setBrush(color);
     painter.drawPath(path);
     return img;
+}
+
+QImage pinkIcon(int size)
+{
+    return shardIcon(kShardPink, size);
 }
 
 QImage pinkPanelImage(bool filled, int size)

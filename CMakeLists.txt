@@ -81,6 +81,8 @@ set(PIG4_SOURCES
     game/puzzle/views/password/passwordkeypadview.h game/puzzle/views/password/passwordkeypadview.cpp
     game/puzzle/views/elevator/elevatorart.h game/puzzle/views/elevator/elevatorart.cpp
     game/puzzle/views/elevator/elevatorpanelview.h game/puzzle/views/elevator/elevatorpanelview.cpp
+    game/puzzle/views/chess/chessart.h game/puzzle/views/chess/chessart.cpp
+    game/puzzle/views/chess/chesspuzzleview.h game/puzzle/views/chess/chesspuzzleview.cpp
     game/dev/devhooks.h game/dev/devhooks.cpp
     game/main.cpp
 )

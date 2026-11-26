@@ -254,6 +254,22 @@ BuildingDef BuildingManifest::load(const QString &path)
             qWarning() << "building manifest: pickup missing room/marker/item, skipped";
     }
 
+    const QJsonArray blockers = root.value("blockers").toArray();
+    for (const QJsonValue &v : blockers) {
+        if (!v.isObject()) continue;
+        const QJsonObject o = v.toObject();
+        BlockerDef blocker;
+        blocker.room = o.value("room").toString();
+        blocker.marker = o.value("marker").toString();
+        if (o.value("color").isString())
+            blocker.color = QColor(o.value("color").toString());
+        blocker.depth = float(o.value("depth").toDouble(0.0));
+        if (!blocker.room.isEmpty() && !blocker.marker.isEmpty())
+            def.blockers.push_back(blocker);
+        else
+            qWarning() << "building manifest: blocker missing room/marker, skipped";
+    }
+
     const QJsonArray puzzles = root.value("puzzles").toArray();
     for (const QJsonValue &v : puzzles) {
         if (!v.isObject()) continue;

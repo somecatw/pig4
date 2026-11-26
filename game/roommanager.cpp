@@ -1,4 +1,5 @@
 #include "roommanager.h"
+#include "chess/chessart.h"
 #include "clockart.h"
 #include "itemicons.h"
 #include "roommanifest.h"
@@ -16,6 +17,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
+#include <QLinearGradient>
+#include <QPainter>
 #include <QTransform>
 #include <algorithm>
 #include <cmath>
@@ -88,6 +91,17 @@ static const PickupDef *findPickup(const BuildingDef &building,
     return nullptr;
 }
 
+static const BlockerDef *findBlocker(const BuildingDef &building,
+                                     const QString &roomId,
+                                     const QString &marker)
+{
+    for (const BlockerDef &blocker : building.blockers) {
+        if (blocker.room == roomId && blocker.marker == marker)
+            return &blocker;
+    }
+    return nullptr;
+}
+
 // 沿 dir 向房间几何打一条短射线，返回最近交点距离（source 空间）。
 // 用来判断 sprite 贴墙的一侧：房间 AABB 中心可能落在隔墙另一侧（L 形
 // 走廊等），只看中心会把 sprite 翻进墙里。
@@ -155,6 +169,14 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
         img = ShardArt::pinkPanelImage(true);
     }
     if (img.isNull()) {
+        // 井字棋棋盘同样由代码绘制；没有导出贴图也要保证 sprite 可交互。
+        if (const PuzzleDef *puzzle = findPuzzle(building, room->def.id, m.id);
+            puzzle != nullptr
+            && puzzle->kind.compare(QStringLiteral("chess"), Qt::CaseInsensitive) == 0) {
+            img = chessBoardImage(QVector<int>(9, 0));
+        }
+    }
+    if (img.isNull()) {
         // 字母密码器通常也没有单独导出贴图，按键面配置现场绘制。
         if (const PuzzleDef *puzzle = findPuzzle(building, room->def.id, m.id);
             puzzle != nullptr && isPasswordKeypadKind(puzzle->kind)) {
@@ -185,17 +207,8 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
     if (img.isNull()) {
         // Generic generated pickup sprite: lets a marker like PH_SPR_key3 use
         // the same icon factory as the inventory without exporting a PNG.
-        if (const PickupDef *pickup = findPickup(building, room->def.id, m.id)) {
-            if (pickup->icon.startsWith(QStringLiteral("key:"))) {
-                bool ok = false;
-                const int number = pickup->icon.mid(4).toInt(&ok);
-                img = ItemIcons::keyIcon(ItemIcons::silver(), ok ? number : 0);
-            } else if (!pickup->icon.isEmpty()) {
-                img = ItemIcons::imageIcon(pickup->icon);
-            } else if (!pickup->item.isEmpty()) {
-                img = ItemIcons::imageIcon(pickup->item + QStringLiteral(".png"));
-            }
-        }
+        if (const PickupDef *pickup = findPickup(building, room->def.id, m.id))
+            img = ItemIcons::pickupIcon(pickup->icon, pickup->item);
     }
     if (img.isNull()) {
         // 贴图还没导出的 SPR 先隐藏：不生成网格、不创建交互目标。
@@ -749,6 +762,142 @@ InteractTarget &RoomManager::ensureInteractTarget(Room *room, const QString &id)
     return target;
 }
 
+static QImage woodBlockerTexture(const QColor &base)
+{
+    const QColor wood = base.isValid() ? base : QColor(0x8a, 0x5a, 0x32);
+    QImage img(128, 128, QImage::Format_ARGB32_Premultiplied);
+    img.fill(wood);
+
+    QPainter painter(&img);
+    QLinearGradient grain(0, 0, 128, 0);
+    grain.setColorAt(0.0, wood.lighter(112));
+    grain.setColorAt(0.45, wood);
+    grain.setColorAt(1.0, wood.darker(118));
+    painter.fillRect(img.rect(), grain);
+
+    // 固定的木纹线，避免每次启动纹理不同。
+    for (int i = 0; i < 17; ++i) {
+        const int y = 5 + i * 7;
+        painter.setPen(QPen(i % 3 == 0 ? wood.darker(165)
+                                       : wood.darker(135),
+                            i % 3 == 0 ? 2.0 : 1.0));
+        painter.drawLine(0, y, 128, y + (i % 2 ? 2 : -2));
+    }
+    for (int i = 0; i < 3; ++i) {
+        painter.setPen(QPen(wood.darker(180), 2.0));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawEllipse(QPointF(22 + i * 41, 24 + i * 31), 5, 9);
+    }
+    return img;
+}
+
+static Mesh blockerBoxMesh(float width, float height, float depth,
+                           ushort materialID)
+{
+    Mesh mesh;
+    mesh.materialID = materialID;
+
+    const float x = width * 0.5f;
+    const float y = height * 0.5f;
+    const float z = depth * 0.5f;
+    const Vec3 corners[6][4] = {
+        {{-x, -y,  z}, { x, -y,  z}, { x,  y,  z}, {-x,  y,  z}}, // front
+        {{-x, -y, -z}, { x, -y, -z}, { x,  y, -z}, {-x,  y, -z}}, // back
+        {{-x, -y, -z}, {-x, -y,  z}, {-x,  y,  z}, {-x,  y, -z}}, // left
+        {{ x, -y, -z}, { x, -y,  z}, { x,  y,  z}, { x,  y, -z}}, // right
+        {{-x, -y, -z}, { x, -y, -z}, { x, -y,  z}, {-x, -y,  z}}, // top
+        {{-x,  y, -z}, { x,  y, -z}, { x,  y,  z}, {-x,  y,  z}}, // bottom
+    };
+    const Vec3 uvs[4] = {
+        {0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
+    };
+
+    for (const auto &face : corners) {
+        const uint base = uint(mesh.vertices.size());
+        for (int i = 0; i < 4; ++i)
+            mesh.vertices.push_back({face[i], uvs[i]});
+
+        Triangle a;
+        a.vid[0] = base;
+        a.vid[1] = base + 1;
+        a.vid[2] = base + 2;
+        a.materialID = materialID;
+        Triangle b;
+        b.vid[0] = base;
+        b.vid[1] = base + 2;
+        b.vid[2] = base + 3;
+        b.materialID = materialID;
+        mesh.triangles.push_back(a);
+        mesh.triangles.push_back(b);
+    }
+    return mesh;
+}
+
+void RoomManager::createBlocker(Room *room, const RoomMarker &marker,
+                                const BlockerDef &def)
+{
+    if (room == nullptr || m_stage == nullptr)
+        return;
+
+    const float width = std::max(marker.width, 0.1f);
+    const float height = std::max(marker.height, 0.1f);
+    const float depth = def.depth > 0.0f
+        ? def.depth : std::max(marker.thickness, 0.2f);
+    const int materialID = assetManager.addMaterial(woodBlockerTexture(def.color));
+    if (materialID < 0)
+        return;
+
+    const int meshID = m_stage->addRuntimeMesh(
+        blockerBoxMesh(width, height, depth, ushort(materialID)));
+
+    auto *root = new GameObject(room);
+    Transform local;
+    local.translation = marker.position * m_def.scale;
+    local.rotation = Mat3(marker.basisX, marker.basisY, marker.basisZ);
+    root->setTransform(local);
+
+    auto *actor = new MeshActor(meshID, false, root);
+    actor->setScale(m_def.scale);
+    actor->shaderConfigOverride = ShaderConfig::DisableLightModel
+                                | ShaderConfig::DisableBackCulling;
+
+    const Transform roomWorld = room->getGlobalTransform();
+    Transform colliderWorld;
+    colliderWorld.translation = local.translation * roomWorld.rotation
+                              + roomWorld.translation;
+    colliderWorld.rotation = local.rotation * roomWorld.rotation;
+    const int colliderID = m_stage->addDynamicCollider(
+        colliderWorld,
+        {0.5f * width * m_def.scale,
+         0.5f * height * m_def.scale,
+         0.5f * depth * m_def.scale},
+        true);
+
+    m_blockers.push_back({room, marker.id, root, actor, colliderID});
+    qDebug() << "blocker:" << room->def.id << marker.id
+             << "size" << width << height << depth
+             << "collider" << colliderID;
+}
+
+bool RoomManager::setBlockerEnabled(const QString &roomId,
+                                    const QString &marker, bool enabled)
+{
+    for (BlockerRuntime &blocker : m_blockers) {
+        if (blocker.room == nullptr || blocker.room->def.id != roomId
+            || blocker.marker != marker) {
+            continue;
+        }
+        if (blocker.root != nullptr)
+            blocker.root->setRenderVisible(enabled);
+        if (m_stage != nullptr && blocker.colliderId >= 0)
+            m_stage->setDynamicColliderEnabled(blocker.colliderId, enabled);
+        qDebug() << "blocker" << (enabled ? "enabled" : "disabled")
+                 << roomId << marker;
+        return true;
+    }
+    return false;
+}
+
 void RoomManager::createRoomObjects(Room *room)
 {
     if (room == nullptr) return;
@@ -777,6 +926,13 @@ void RoomManager::createRoomObjects(Room *room)
     };
 
     for (const RoomMarker &m : markers) {
+        // 名字虽然来自 PH_DOOR，但 blocker 不走门状态/动画；直接生成木色方块。
+        if (const BlockerDef *blocker =
+                findBlocker(m_def, room->def.id, m.id)) {
+            createBlocker(room, m, *blocker);
+            continue;
+        }
+
         if (m.type == "SPR") {
             MeshActor *sprite = createSpriteActor(room, m, roomDir, scale, m_stage,
                                                   roomCenter, m_def);

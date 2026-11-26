@@ -241,6 +241,39 @@ QImage pinkShardIcon()
     return ShardArt::pinkIcon(IconSize);
 }
 
+QImage blueShardIcon()
+{
+    return ShardArt::shardIcon(ShardArt::blueColor(), IconSize);
+}
+
+QImage orangeShardIcon()
+{
+    return ShardArt::shardIcon(ShardArt::orangeColor(), IconSize);
+}
+
+QImage pickupIcon(const QString &icon, const QString &itemId)
+{
+    if (icon.startsWith(QStringLiteral("key:"))) {
+        bool ok = false;
+        const int number = icon.mid(4).toInt(&ok);
+        return keyIcon(silver(), ok ? number : 0);
+    }
+    if (icon.startsWith(QStringLiteral("shard:"))) {
+        const QString color = icon.mid(6);
+        if (color.compare(QStringLiteral("pink"), Qt::CaseInsensitive) == 0)
+            return pinkShardIcon();
+        if (color.compare(QStringLiteral("blue"), Qt::CaseInsensitive) == 0)
+            return blueShardIcon();
+        if (color.compare(QStringLiteral("orange"), Qt::CaseInsensitive) == 0)
+            return orangeShardIcon();
+    }
+    if (!icon.isEmpty())
+        return imageIcon(icon);
+    if (!itemId.isEmpty())
+        return imageIcon(itemId + QStringLiteral(".png"));
+    return {};
+}
+
 QImage triangleShardIcon(const QColor &color, int variant)
 {
     QImage img = transparentIcon();

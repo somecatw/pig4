@@ -22,9 +22,18 @@ QColor gold();
 QImage keyIcon(const QColor &metal, int number = 0);
 QImage moonBlockIcon();
 QImage triangleShardIcon(const QColor &color, int variant);
-// 原版粉色碎片：均一粉色、直角三角形（20°），无渐变/高光。
+// 月亮碎片：同一套直角三角形（20°）、均一填充色，无渐变/高光。
 QImage pinkShardIcon();
+QImage blueShardIcon();       // #0000ff
+QImage orangeShardIcon();     // #ff6600
 QImage colorfulShardIcon();
+
+// pickup 配置里的 icon 字段解析，世界 sprite 和背包图标共用：
+//   "key:3"          -> 数字钥匙图标
+//   "shard:blue"     -> 统一碎片图标（pink / blue / orange）
+//   "paper_fold.png" -> assets/images 下的图片
+// icon 为空时回退到 assets/images/<itemId>.png。
+QImage pickupIcon(const QString &icon, const QString &itemId = QString());
 }
 
 #endif // ITEMICONS_H

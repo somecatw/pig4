@@ -1,0 +1,178 @@
+{
+  "room": "room_2ecorridor",
+  "markers": [
+    {
+      "name": "PH_DOOR_2E_dining1",
+      "type": "DOOR",
+      "id": "2E_dining1",
+      "position": [
+        620.0439,
+        73.8556,
+        415.4118
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14.6,
+        30.0
+      ],
+      "thickness": 4.0,
+      "side": "",
+      "openAngle": 1.57,
+      "style": "default",
+      "asset": "../shared/props/door_9_engine.obj"
+    },
+    {
+      "name": "PH_SPR_item_blue_shard",
+      "type": "SPR",
+      "id": "item_blue_shard",
+      "position": [
+        709.740725,
+        66.4133,
+        429.5728
+      ],
+      "basisX": [
+        0.710967,
+        0.065806,
+        -0.70014
+      ],
+      "basisY": [
+        0.645006,
+        0.33563,
+        0.686527
+      ],
+      "basisZ": [
+        0.280166,
+        -0.939692,
+        0.196177
+      ],
+      "size": [
+        5.868642,
+        5.868679
+      ],
+      "thickness": 1.000021,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "item_blue_shard",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_puzzle_2E",
+      "type": "SPR",
+      "id": "puzzle_2E",
+      "position": [
+        622.2501,
+        82.1627,
+        401.9106
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "puzzle_2E",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_item_orange_shard",
+      "type": "SPR",
+      "id": "item_orange_shard",
+      "position": [
+        635.59085,
+        60.3311,
+        395.272312
+      ],
+      "basisX": [
+        -0.323973,
+        -0.156742,
+        0.932992
+      ],
+      "basisY": [
+        -0.914633,
+        0.303988,
+        -0.266528
+      ],
+      "basisZ": [
+        -0.241842,
+        -0.939693,
+        -0.241845
+      ],
+      "size": [
+        6.735479,
+        6.735542
+      ],
+      "thickness": 1.000034,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "item_orange_shard",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_DOOR_2E_stairblock",
+      "type": "DOOR",
+      "id": "2E_stairblock",
+      "position": [
+        638.7785,
+        100.6469,
+        348.103
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisZ": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "size": [
+        13.3198,
+        37.0106
+      ],
+      "thickness": 4.0,
+      "side": "",
+      "openAngle": 1.57,
+      "style": "default",
+      "asset": "../shared/props/door_9_engine.obj"
+    }
+  ]
+}

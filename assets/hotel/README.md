@@ -59,6 +59,14 @@ Current 1F west wing: `room_1wcorridor` is cell `[2, 0, -2]`, and
 front/connecting side; its north wall opening lines up with the existing
 `1W_lobby` door).
 
+Current 1F east wing: `room_1ecorridor` is cell `[2, -2, -2]`, reached from
+the lobby through `lobby_ec`. It contains the first stairwell; its
+`verticalLinks` entry connects it to `room_2ecorridor`.
+
+Current 2F east wing: `room_2ecorridor` is cell `[2, -2, -1]`, directly above
+the 1F east corridor. The stair opening is represented by the same vertical
+link, so both rooms join the render/collision sets when either is current.
+
 Current 5F west wing: `room_5wcorridor` is cell `[2, 0, 2]`,
 `room_billard` is cell `[2, -1, 2]`, and `room_lifesong` is cell `[1, 0, 2]`.
 The lifesong room's east-wall opening lines up with the corridor's
@@ -184,6 +192,28 @@ custom state, generic `connections` actions are ignored; use the story command
 `setDoorState room marker state` to enter or leave it. The physical lock still
 exists underneath, so scripts normally lock the door first and then set state 2.
 
+## Blockers
+
+A marker exported as `PH_DOOR_*` is not always a door. Stair blockers and other
+non-animated obstacles can be listed under `blockers` instead. RoomManager
+skips normal door creation for that marker and builds a wood-colored box using
+the marker's position/basis/size, plus a dynamic OBB collider. It has no lock,
+prompt or animation; `RoomManager::setBlockerEnabled(room, marker, false)` can
+remove its collision and visibility later.
+
+```json
+"blockers": [
+  {
+    "room": "room_2ecorridor",
+    "marker": "2E_stairblock",
+    "color": "#8a5a32",
+    "depth": 8.0
+  }
+]
+```
+
+`depth <= 0` uses the marker thickness.
+
 ## Story triggers
 
 `storyTriggers` maps a transient `GameEvents` event to a story. Generic pickups
@@ -269,7 +299,8 @@ Pure text sprites are **not** interact targets by default. Set
 aim at them.
 
 `pickups` binds a marker to an inventory item. `icon` can be `key:1` for a
-numbered key or a filename under `assets/images/`:
+numbered key, `shard:pink|blue|orange` for the shared moon-shard art, or a
+filename under `assets/images/`:
 
 ```json
 "pickups": [

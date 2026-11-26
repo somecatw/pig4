@@ -1,0 +1,109 @@
+{
+  "room": "room_1ecorridor",
+  "markers": [
+    {
+      "name": "PH_DOOR_1E_kitchen",
+      "type": "DOOR",
+      "id": "1E_kitchen",
+      "position": [
+        155.7977,
+        15.0,
+        415.4118
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14.6,
+        30.0
+      ],
+      "thickness": 4.0,
+      "side": "",
+      "openAngle": 1.57,
+      "style": "default",
+      "asset": "../shared/props/door_9_engine.obj"
+    },
+    {
+      "name": "PH_SPR_puzzle_1E",
+      "type": "SPR",
+      "id": "puzzle_1E",
+      "position": [
+        158.0039,
+        23.3071,
+        401.9106
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "puzzle_1E",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_item_chest",
+      "type": "SPR",
+      "id": "item_chest",
+      "position": [
+        245.4946,
+        7.5577,
+        429.5728
+      ],
+      "basisX": [
+        0.845011,
+        0.144452,
+        -0.51487
+      ],
+      "basisY": [
+        0.455482,
+        0.310019,
+        0.834521
+      ],
+      "basisZ": [
+        0.280167,
+        -0.939692,
+        0.196174
+      ],
+      "size": [
+        6.643867,
+        6.64402
+      ],
+      "thickness": 1.000025,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "item_chest",
+      "texture": "",
+      "billboard": false
+    }
+  ]
+}

@@ -36,6 +36,22 @@
       "yaw": 0.0
     },
     {
+      "id": "room_1ecorridor",
+      "label": "一楼·东走廊",
+      "scene": "room_1ecorridor/room_1ecorridor_engine.obj",
+      "markers": "room_1ecorridor/room_1ecorridor.markers.json",
+      "cell": [2, -2, -2],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_2ecorridor",
+      "label": "二楼·东走廊",
+      "scene": "room_2ecorridor/room_2ecorridor_engine.obj",
+      "markers": "room_2ecorridor/room_2ecorridor.markers.json",
+      "cell": [2, -2, -1],
+      "yaw": 0.0
+    },
+    {
       "id": "room_3wcorridor",
       "label": "三楼·西走廊",
       "scene": "room_3wcorridor/room_3wcorridor_engine.obj",
@@ -66,6 +82,14 @@
       "markers": "room_lifesong/room_lifesong.markers.json",
       "cell": [1, 0, 2],
       "yaw": 0.0
+    }
+  ],
+  "blockers": [
+    {
+      "room": "room_2ecorridor",
+      "marker": "2E_stairblock",
+      "color": "#8a5a32",
+      "depth": 8.0
     }
   ],
   "puzzles": [
@@ -155,6 +179,22 @@
       "event": "5W_puzzle1.solved",
       "solvedText": "密码正确，门锁解除",
       "errorText": "没有反应……"
+    },
+    {
+      "room": "room_1ecorridor",
+      "marker": "puzzle_1E",
+      "kind": "chess",
+      "interactive": true,
+      "title": "井字棋机关",
+      "prompt": "下棋",
+      "event": "puzzle_1E.solved",
+      "solvedText": "三子连线，机关解除"
+    }
+  ],
+  "verticalLinks": [
+    {
+      "lower": "room_1ecorridor",
+      "upper": "room_2ecorridor"
     }
   ],
   "portals": [
@@ -340,6 +380,20 @@
       "item": "key_3",
       "name": "3号钥匙",
       "icon": "key:3"
+    },
+    {
+      "room": "room_2ecorridor",
+      "marker": "item_blue_shard",
+      "item": "shard_blue",
+      "name": "蓝色碎片",
+      "icon": "shard:blue"
+    },
+    {
+      "room": "room_2ecorridor",
+      "marker": "item_orange_shard",
+      "item": "shard_orange",
+      "name": "橙色碎片",
+      "icon": "shard:orange"
     }
   ]
 }

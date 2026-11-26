@@ -66,6 +66,16 @@ struct LockDef
     QString directRoom;
 };
 
+// 无动画阻挡物：楼梯挡板等。用 marker 的位置/朝向生成一个木色长方体，
+// 只做渲染和动态 OBB 碰撞；没有门/开锁/动画逻辑，之后可由剧情整体启用/禁用。
+struct BlockerDef
+{
+    QString room;
+    QString marker;
+    QColor color = QColor(0x8a, 0x5a, 0x32);
+    float depth = 0.0f; // <=0 时使用 marker thickness
+};
+
 // 门的剧情/交互状态。state 2 之后的交互优先使用这里配置的 prompt/notice，
 // 而不是普通钥匙锁逻辑；action 支持 none/unlock/lock/open/close/toggle。
 struct DoorStateDef
@@ -197,6 +207,7 @@ struct BuildingDef
     QList<ClockDef> clocks;
     QList<TextSpriteDef> textSprites;
     QList<PickupDef> pickups;
+    QList<BlockerDef> blockers;
     QList<PuzzleDef> puzzles;
 };
 

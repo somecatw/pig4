@@ -625,17 +625,8 @@ void MainWindow::interactHovered()
     }
 
     if (!target.pickupItem.isEmpty()) {
-        QImage icon;
-        if (target.pickupIcon.startsWith(QStringLiteral("key:"))) {
-            bool ok = false;
-            const int number = target.pickupIcon.mid(4).toInt(&ok);
-            icon = ItemIcons::keyIcon(ItemIcons::silver(), ok ? number : 0);
-        } else if (!target.pickupIcon.isEmpty()) {
-            icon = ItemIcons::imageIcon(target.pickupIcon);
-        } else {
-            icon = ItemIcons::imageIcon(target.pickupItem + QStringLiteral(".png"));
-        }
-
+        const QImage icon = ItemIcons::pickupIcon(target.pickupIcon,
+                                                  target.pickupItem);
         const QString name = target.pickupName.isEmpty()
             ? target.pickupItem : target.pickupName;
         addItem(target.pickupItem, name, icon);
@@ -1445,6 +1436,7 @@ Vec3 getNormal(const Mesh &mesh, uint triangleID){
 const float movSpeed = 40;
 const float charaHeight = 500;
 const float liftThreshold = 162;
+constexpr float headClearance = 100.0f;
 
 BBox3D charaBox(const Vec3 &pos, bool extraY=false){
     BBox3D box;
@@ -1457,6 +1449,22 @@ BBox3D charaBox(const Vec3 &pos, bool extraY=false){
     return box;
 }
 Vec3 posIterate(Stage3D *stage, Vec3 pos, Vec3 mov){
+    // 头顶短盒做得比身体窄，只拦截真正压在头上的东西，不参与贴墙滑动：
+    // 否则斜着贴墙走时，下一步的盒子擦到墙就把整步移动清零了。
+    constexpr float headHalfWidth = 50.0f;
+    auto headBlocked = [stage, headHalfWidth](const Vec3 &p) {
+        BBox3D head;
+        head.x1 = p.x - headHalfWidth;
+        head.x2 = p.x + headHalfWidth;
+        head.y1 = p.y - headClearance;
+        head.y2 = p.y - 5.0f;
+        head.z1 = p.z - headHalfWidth;
+        head.z2 = p.z + headHalfWidth;
+        return !stage->boxtest(head).empty();
+    };
+    if (!headBlocked(pos) && headBlocked(pos + mov))
+        return {0, 0, 0};
+
     Vec3 unit = mov.normalized();
     // mov = movSpeed * unit;
     // SceneRayHit movHit = stage->raytest({pos + Vec3({0, charaHeight-liftThreshold, 0}), unit});
@@ -1580,22 +1588,28 @@ void MainWindow::updateFrame(){
         }
     }
 
-    SceneRayHit upHit = stage->raytest({pos, {0, -1, 0}});
-    SceneRayHit downHit = stage->raytest({pos, {0, 1, 0}});
+    const SceneRayHit upHit = stage->raytest({pos, {0, -1, 0}});
 
-    if(ySpeed < 0.0f && !upHit.miss() && !downHit.miss() && upHit.dis < 100){
+    // 上升时撞到头顶遮挡只停止竖直速度，不能把相机吸附到命中点。
+    // 原来 camera->moveToLocalPos(upHit.pos + {0,1,0}) 会把玩家拉到天花板上。
+    if(ySpeed < 0.0f && !upHit.miss() && upHit.dis < headClearance){
         ySpeed = 0.0f;
-        camera->moveToLocalPos(upHit.pos+Vec3({0, 1, 0}));
-    }else if(ySpeed >= 0.0f && groundHit /*!downHit.miss() && downHit.dis > charaHeight - liftThreshold && downHit.dis < charaHeight + 100*/){
+    }else if(ySpeed >= 0.0f && groundHit){
+        const float targetEyeY = groundYMin - charaHeight;
+        const float rise = pos.y - targetEyeY;
+        // 台阶/地面把眼睛往上抬时，检查抬升后是否还会撞到头顶。
+        const bool overheadBlocked = rise > 1.0f && !upHit.miss()
+            && upHit.dis - rise < headClearance;
+        ySpeed = 0.0f;
         falling = false;
-        ySpeed = 0;
-        // camera->moveToLocalPos(downHit.pos + Vec3({0, -charaHeight, 0}));
-        // qDebug()<<"hit:"<<downHit.pos.y - charaHeight;
-        camera->moveToLocalPos({pos.x, groundYMin - charaHeight, pos.z});
+        if (overheadBlocked) {
+            camera->moveToLocalPos({pos.x, pos.y, pos.z});
+        } else {
+            camera->moveToLocalPos({pos.x, targetEyeY, pos.z});
+        }
     }else{
         falling = true;
         ySpeed += 2;
-        // if(downHit.actor != nullptr && upHit.dis + downHit.dis > charaHeight + 100)
         camera->translate(mov);
         camera->translate({0, ySpeed, 0});
     }

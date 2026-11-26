@@ -254,6 +254,10 @@ Puzzle 是挂在 SPR 上的可交互实体。`building.json` 的 `puzzles` 按
 绿色 `C` 是清空键；普通小写 `c` 和清除键 `C` 按大小写区分。解开会解锁
 旁边的台球室门 `5W_billard`，但不会自动开门，仍需玩家按 F。
 
+`kind: "chess"` 是一楼东走廊的井字棋机关：玩家先手执 X，机关执 O。
+机关优先走自己的胜着，其次堵玩家，否则随机选择非中心空格；玩家连成
+三子后机关解除。
+
 ### View events
 
 `PuzzleView` 与 puzzle 之间走通用事件，view 不需要 include `puzzle.h`：
