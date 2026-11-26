@@ -135,6 +135,7 @@ public:
                     finishedCount.fetch_add(1, std::memory_order_relaxed);
                     while(true){
                         if(this->finishedCount.load() == this->threadCount) break;
+                        std::this_thread::yield();
                         std::vector<int> ids;
                         for(auto [id, cxk]: enumerate(controls))
                             if(cxk->head <= cxk ->tail) ids.push_back(id);
