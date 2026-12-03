@@ -93,7 +93,12 @@ MSVC 的 `/showIncludes` 前缀会按当前控制台代码页输出 GBK 或 UTF-
 - 剧情生命周期会发布 `story.<plot:module>.started` / `.finished` 事件，
   需要时仍可写进 `building.json` 的 `connections`。
 - 拾取通用 item 会发布 `pickup.<itemId>`；`storyTriggers` 把事件映射到
-  `<plotId>[:<moduleName>]`，`once` 默认为 true。
+  `<plotId>[:<moduleName>]`，`once` 默认为 true。带 `room` 的 trigger 在进房、
+  拾取/移除道具和剧情结束时检查；`requiresItems` 要求这些 id 全在背包里，
+  适合做“条件满足才触发”的防软锁剧情。
+- 当前 `meet_shadow_ready` 在五楼西走廊检查粉色碎片、橙色碎片和临时门禁卡；
+  三者齐全才播放 `_5_MeetShadow:module_2`，并把玩家带进生命之歌后锁上
+  `5W_lifesong`。道具不齐不会锁门。
 - 开场白运行时读取 `assets/story/movie_text.json` 的 `KaiChangBai`；
   `opening.json` 只是兼容回退。`plots.json` / `movie_text.json` 由
   `python -I tools/extract_flash_story.py` 从 `flash_export/` 生成。
@@ -146,7 +151,15 @@ MSVC 的 `/showIncludes` 前缀会按当前控制台代码页输出 GBK 或 UTF-
 
 ```json
 "storyTriggers": [
-  { "event": "pickup.key_3", "story": "_5_MeetShadow:module_1", "once": true }
+  { "event": "pickup.key_3", "story": "_5_MeetShadow:module_1", "once": true },
+  {
+    "id": "meet_shadow_ready",
+    "event": "room.entered",
+    "room": "room_5wcorridor",
+    "requiresItems": ["shard_pink", "shard_orange", "idcard"],
+    "story": "_5_MeetShadow:module_2",
+    "once": true
+  }
 ]
 ```
 
@@ -160,6 +173,10 @@ MSVC 的 `/showIncludes` 前缀会按当前控制台代码页输出 GBK 或 UTF-
 - 首次拿起娱乐室的三号钥匙触发 `_5_MeetShadow:module_1`；手写脚本用
   `teleport` 把玩家送到五楼西走廊门外，再用 `lockDoor` 锁门并把门切到
   状态 2。之后交互娱乐室门只会提示“危险！不要把门打开……”。
+- 背包里同时有粉色碎片、橙色碎片和临时门禁卡后，进入五楼西走廊触发
+  `_5_MeetShadow:module_2`；剧情会播放黑影袭击，把玩家传送到生命之歌，
+  然后锁定 `5W_lifesong` 并切到状态 2。道具不齐不会触发，避免被关在
+  生命之歌里解不开 2041。
 
 开发测试：
 
@@ -211,8 +228,15 @@ Puzzle 是挂在 SPR 上的可交互实体。`building.json` 的 `puzzles` 按
 ```
 
 - `interactive: false` 是线索类 puzzle：准星靠近时会高亮，但不响应 F。
+- 解开后默认不再参与准星/交互（`Puzzle::blocksFurtherInteraction()`）；需要
+  解完后回来取道具的机关覆写 `allowsPostSolveInteraction()` 才能重新打开界面。
 - 每种 puzzle 继承 `Puzzle` 基类并实现自己的 `createView()`；目前实现了
   `KeypadPuzzle`（3×3 数字键盘，`KeypadPuzzleView`）、
+  `PoolKeypadPuzzle`（游泳池九宫格，滑开柜门取门禁卡；view、puzzle 逻辑
+  和绘制都在 `psw_pool/` 内）、
+  `LifesongPuzzle`（生命之歌双碎片槽 + 四位数字轮；同样全部在
+  `lifesong/` 内）、
+  `LabPuzzle`（六楼北走廊八数码 + 刷卡器；在 `lab/` 内）、
   `PasswordKeypadPuzzle`（可配置字母密码器）和 `CluePuzzle`。
 - `letter_keypad` / `password_keypad` 是可复用字母密码器：木纹面板和按键都由
   `puzzleart.cpp` 程序绘制，2D 界面和 3D sprite 共用同一张图。
@@ -257,6 +281,63 @@ Puzzle 是挂在 SPR 上的可交互实体。`building.json` 的 `puzzles` 按
 `kind: "chess"` 是一楼东走廊的井字棋机关：玩家先手执 X，机关执 O。
 机关优先走自己的胜着，其次堵玩家，否则随机选择非中心空格；玩家连成
 三子后机关解除。
+
+`kind: "tv"` 是 301 的电视：选中 5F lifesong 房间里的遥控器按 F 打开。
+它不打开全屏界面，雪花屏和字符直接显示在 3D 电视 sprite 上；屏幕按
+手机九宫格编号 1~9，把 "2 0 4 4 年 4 月 4 日" 依次显示在
+5 9 1 2 7 4 6 3 8 号格，每 0.5 秒一个字符。
+
+`kind: "pool_keypad"` 是游泳池的九宫格密码器（`puzzle_pool`），密码
+`591274638`。密码正确后面板向左滑开，露出临时门禁卡；点击面板中心只会
+发出一个通用 `click` 事件，由 `PoolKeypadPuzzle` 判断已解锁后再发道具。
+奖励道具写在 puzzle 代码里，不放进 manifest；后续四碎片顺序机关也由
+puzzle 自己维护规则。中途关闭界面不会丢失已解锁状态，再次打开会直接
+显示滑开后的柜子。
+
+```json
+{
+  "room": "room_pool",
+  "marker": "puzzle_pool",
+  "kind": "pool_keypad",
+  "solution": "591274638",
+  "solvedText": "密码正确。",
+  "errorText": "密码错误。"
+}
+```
+
+`kind: "lifesong"` 是五楼生命之歌机关（`puzzle_lifesong`）：上方矩形凹槽分成
+两个三角槽，粉色碎片在上、橙色碎片在下；下方四位数字每点一次 `+1`，密码是
+`2041`。碎片拖入会从背包扣除，点击已放入的碎片会退回背包。全部正确后发布
+`puzzle_lifesong.solved`，解锁 `room_lifesong/lifesong_manager`。所有规则都在
+`game/puzzle/views/lifesong/` 内，manifest 只写 kind 和 solution。
+
+```json
+{
+  "room": "room_lifesong",
+  "marker": "puzzle_lifesong",
+  "kind": "lifesong",
+  "solution": "2041",
+  "event": "puzzle_lifesong.solved",
+  "solvedText": "门锁解除。"
+}
+```
+
+`kind: "lab"` 是六楼北走廊的八数码华容道（`puzzle_6N_lab`）：滑块还原成
+白色正方形回路后，面板向上滑开露出刷卡器；可以点击刷卡器，或把临时门禁卡
+拖上去，两种操作都发同一个 `swipe` 事件，消耗卡片并解锁
+`room_6ncorridor/6N_lab`。初始/目标盘面、复位、刷卡逻辑都在
+`game/puzzle/views/lab/` 内。
+
+```json
+{
+  "room": "room_6ncorridor",
+  "marker": "puzzle_6N_lab",
+  "kind": "lab",
+  "requireItem": "idcard",
+  "event": "puzzle_6N_lab.solved",
+  "solvedText": "门锁解除。"
+}
+```
 
 ### View events
 
@@ -308,6 +389,44 @@ in:
   feedback { text: QString, durationMs: int }
 ```
 
+`PoolKeypadView` 的当前事件表：
+
+```text
+out:
+  digit    { value: int }
+  click    { }
+
+in:
+  setState { unlocked: bool, cardTaken: bool, animate: bool }
+  feedback { text: QString, durationMs: int }
+```
+
+`LifesongView` 的当前事件表：
+
+```text
+out:
+  place     { slot: int, itemId: QString }
+  take      { slot: int }
+  increment { index: int }
+
+in:
+  setState { topShard: QString, bottomShard: QString, digits: [int x4] }
+  feedback { text: QString, durationMs: int }
+```
+
+`LabView` 的当前事件表：
+
+```text
+out:
+  slide { index: int }
+  reset { }
+  swipe { itemId: QString }
+
+in:
+  setState { board: [int x9], readerOpen: bool }
+  feedback { text: QString, durationMs: int }
+```
+
 `ElevatorPanelView` 的当前事件表：
 
 ```text
@@ -321,8 +440,9 @@ in:
 ```
 
 view 只保存临时显示状态；密码、槽位等持久状态仍在 `Puzzle` 里。每个 view 的
-详细说明和参考图放在 `game/puzzle/views/<view>/README.md`；password 和
-elevator 已经迁入各自目录，keypad/shard_pink 暂时留在 `puzzleui.cpp`。
+详细说明和参考图放在 `game/puzzle/views/<view>/README.md`；password、
+elevator、chess、TV 和 psw_pool 已经迁入各自目录，keypad/shard_pink
+暂时留在 `puzzleui.cpp`。
 
 ## Item detail
 
@@ -339,6 +459,8 @@ elevator 已经迁入各自目录，keypad/shard_pink 暂时留在 `puzzleui.cpp
 - 可组合道具的下方会出现其它道具图标，点击即可组合。
 
 调试入口：`PIG4_GIVE=combine` 给遥控器和电池，
+`PIG4_GIVE=all` 发全部道具（场景 pickup + items.json + 1~9 号钥匙 + 八色碎片），
+`PIG4_GIVE=<任意道具 id>` 只发指定道具，例如 `PIG4_GIVE=key_8`。
 `PIG4_OPEN_ITEM=moon_block` / `PIG4_OPEN_ITEM=remote` 直接打开查看界面。
 `PIG4_ITEM_CLICK=1` 会点击内容区一次，用来验证纸团展开/月亮翻面。
 
@@ -346,6 +468,19 @@ elevator 已经迁入各自目录，keypad/shard_pink 暂时留在 `puzzleui.cpp
 `PIG4_PUZZLE_KEY=8` 在第一帧模拟点击数字 8。
 `PIG4_OPEN_PUZZLE=5W_puzzle1` 打开字母密码器，
 `PIG4_PUZZLE_TEXT=retaw` 逐键输入密码。
+`PIG4_OPEN_PUZZLE=puzzle_pool` 打开游泳池密码器，
+配合 `PIG4_PUZZLE_KEY=591274638`；`PIG4_POOL_CARD=1` 会持续点击面板中心，
+滑开动画结束后取走临时门禁卡。
+
+`PIG4_OPEN_PUZZLE=puzzle_lifesong` 打开生命之歌机关；`PIG4_PUZZLE_DROP_AT`
+可以按 `itemId,x,y` 的格式模拟把碎片放到面板坐标（多条用 `;` 分隔），
+`PIG4_PUZZLE_KEY=1133334` 让 1~4 号位分别 +1 得到 2041。例如：
+`PIG4_PUZZLE_DROP_AT=shard_pink,223,81;shard_orange,133,127`。
+
+`PIG4_OPEN_PUZZLE=puzzle_6N_lab` 打开六楼华容道；`PIG4_PUZZLE_KEY` 可以逐位
+模拟点击 1~9 号格，例如解序列
+`PIG4_PUZZLE_KEY=8963254785632147856985`。`PIG4_POOL_CARD=1` 会在刷卡器
+露出后点击面板中心完成刷卡。
 
 ## Assets
 

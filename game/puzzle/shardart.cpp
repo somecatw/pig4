@@ -13,6 +13,7 @@ namespace {
 const QColor kShardPink(0xf0, 0x6e, 0xa9);
 const QColor kShardBlue(0x00, 0x00, 0xff);
 const QColor kShardOrange(0xff, 0x66, 0x00);
+const QColor kShardCyan(0x00, 0xff, 0xff);
 const QColor kPanelPink(0xd9, 0x8c, 0x99);
 const QColor kOutline(0x2c, 0x24, 0x26);
 
@@ -31,6 +32,11 @@ const QColor &blueColor()
 const QColor &orangeColor()
 {
     return kShardOrange;
+}
+
+const QColor &cyanColor()
+{
+    return kShardCyan;
 }
 
 QRectF pinkPanelTriangleBox(qreal panelSize)

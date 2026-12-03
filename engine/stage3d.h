@@ -60,6 +60,8 @@ public:
     GameObject *loadObj(const QString &path, bool isStatic=false);
     // 注册运行时生成的网格（manifest sprite 等），同时建立射线测试 BVH
     int addRuntimeMesh(const Mesh &mesh);
+    // 运行时修改已有网格（例如按实际模型缩放 PH sprite）后同步渲染网格和射线 BVH。
+    void updateRuntimeMesh(int meshID, const Mesh &mesh);
     Ray pixelToRay(int x, int y)const;
     SceneRayHit raytest(const Ray &ray)const;
     // 只测单个 MeshActor（动态物体单独维护时用）

@@ -17,6 +17,10 @@ struct RoomDef
     QString scene;
     QString markers;
     int cell[3] = {0, 0, 0};
+    // 房间在 grid 中占用的单元数（col / row / 高度）。普通房间为 1×1×1；
+    // 泳池这类异形房间用它参与邻接和 cellSize 计算，避免把自己的大 AABB
+    // 算成整栋楼的基础格尺寸。
+    float span[3] = {1.0f, 1.0f, 1.0f};
     float yaw = 0.0f; // degrees，当前默认 0
 };
 
@@ -109,12 +113,16 @@ struct InteractionDef
     QString story;
 };
 
-// 事件到剧情的连接表。例如 pickup.key_3 -> _5_MeetShadow:module_1。
-// once 为 true 时，同一事件只触发一次剧情。
+// 事件/房间到剧情的连接表。例如 pickup.key_3 -> _5_MeetShadow:module_1。
+// room 非空时走房间条件检查；requiresItems 必须全部在背包里。
+// once 用 id（为空时用 event+story）记录，同一段只能触发一次。
 struct StoryTriggerDef
 {
+    QString id;
     QString event;
     QString story;
+    QString room;
+    QStringList requiresItems;
     bool once = true;
 };
 
@@ -172,6 +180,14 @@ struct PuzzleDef
     QString event;      // 完成后发布的 GameEvents 事件
     QString solvedText;
     QString errorText;  // password_keypad 输错时的提示
+    QString requiredItem;   // 需要先在背包里选中的物品，例如 TV 的遥控器
+    QString missingItemText;
+    bool highlight = true;  // 世界 sprite 是否参与准星 hover 高亮
+    // PH marker 只代表位置，尺寸不一定等于实际道具。spriteSize 用房间源
+    // 单位覆盖世界 sprite 的宽/高（任一轴 <=0 保持原值）；spriteOffset
+    // 是相对 marker 的源坐标偏移，用来把 sprite 对到实际模型表面。
+    float spriteSize[2] = {0.0f, 0.0f};
+    float spriteOffset[3] = {0.0f, 0.0f, 0.0f};
     QStringList floors; // elevator_panel 的楼层列表，例如 1F..6F
     QString item;       // 槽位 puzzle 接受/容纳的 item id，例如 shard_pink
     bool filled = false; // 槽位 puzzle 的初始状态

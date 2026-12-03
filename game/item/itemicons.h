@@ -26,11 +26,12 @@ QImage triangleShardIcon(const QColor &color, int variant);
 QImage pinkShardIcon();
 QImage blueShardIcon();       // #0000ff
 QImage orangeShardIcon();     // #ff6600
+QImage cyanShardIcon();       // #00ffff
 QImage colorfulShardIcon();
 
 // pickup 配置里的 icon 字段解析，世界 sprite 和背包图标共用：
 //   "key:3"          -> 数字钥匙图标
-//   "shard:blue"     -> 统一碎片图标（pink / blue / orange）
+//   "shard:blue"     -> 统一碎片图标（pink / blue / orange / cyan）
 //   "paper_fold.png" -> assets/images 下的图片
 // icon 为空时回退到 assets/images/<itemId>.png。
 QImage pickupIcon(const QString &icon, const QString &itemId = QString());

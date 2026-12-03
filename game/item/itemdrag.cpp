@@ -149,6 +149,7 @@ void ItemDropZone::dropEvent(QDropEvent *evt)
     evt->setDropAction(Qt::CopyAction);
     evt->accept();
     emit itemDropped(id);
+    emit itemDroppedAt(id, evt->position().toPoint());
 }
 
 void ItemDropZone::mousePressEvent(QMouseEvent *evt)
@@ -167,6 +168,7 @@ void ItemDropZone::mouseReleaseEvent(QMouseEvent *evt)
     if (evt->button() == Qt::LeftButton && rect().contains(evt->position().toPoint())) {
         evt->accept();
         emit clicked();
+        emit clickedAt(evt->position().toPoint());
         return;
     }
     QWidget::mouseReleaseEvent(evt);

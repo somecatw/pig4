@@ -9,7 +9,11 @@
 #include "password/passwordkeypadview.h"
 #include "puzzleart.h"
 #include "puzzleui.h"
+#include "lab/labpuzzle.h"
+#include "lifesong/lifesongpuzzle.h"
+#include "psw_pool/poolkeypadpuzzle.h"
 #include "shardart.h"
+#include "TV/tvart.h"
 
 #include <QDebug>
 #include <QRandomGenerator>
@@ -36,6 +40,13 @@ QString Puzzle::solvedNotice() const
     return m_def.solvedText.isEmpty()
         ? QStringLiteral("密码正确，门锁解除")
         : m_def.solvedText;
+}
+
+QString Puzzle::missingItemNotice() const
+{
+    if (!m_def.missingItemText.isEmpty())
+        return m_def.missingItemText;
+    return QStringLiteral("好像还需要别的东西。");
 }
 
 void Puzzle::finishPuzzle()
@@ -87,9 +98,27 @@ void Puzzle::setWorldTexture(const QImage &image)
     m_sprite->mesh.materialID = ushort(m_worldMaterialID);
 }
 
+PuzzleView *KeypadPuzzle::createKeypadView(QWidget *parent)
+{
+    return new KeypadPuzzleView(parent);
+}
+
+void KeypadPuzzle::onKeypadSolved(PuzzleView *)
+{
+    finishPuzzle();
+}
+
+QString KeypadPuzzle::keypadErrorText() const
+{
+    return m_def.errorText.isEmpty()
+        ? QStringLiteral("没有反应……") : m_def.errorText;
+}
+
 PuzzleView *KeypadPuzzle::createView(QWidget *parent)
 {
-    auto *view = new KeypadPuzzleView(parent);
+    PuzzleView *view = createKeypadView(parent);
+    if (view == nullptr)
+        return nullptr;
     m_input.clear();
 
     auto showFeedback = [view](const QString &text) {
@@ -101,7 +130,7 @@ PuzzleView *KeypadPuzzle::createView(QWidget *parent)
     };
 
     connect(view, &PuzzleView::viewEvent, this,
-            [this, showFeedback](const PuzzleViewEvent &event) {
+            [this, view, showFeedback](const PuzzleViewEvent &event) {
         if (m_solved
             || event.type != QLatin1String(KeypadViewEvents::Digit)) {
             return;
@@ -116,7 +145,7 @@ PuzzleView *KeypadPuzzle::createView(QWidget *parent)
         if (m_def.solution.isEmpty()) {
             // 当前 slice 的占位配置：还没写真正密码，任意按键都算启动。
             m_input.clear();
-            finishPuzzle();
+            onKeypadSolved(view);
             return;
         }
 
@@ -128,9 +157,9 @@ PuzzleView *KeypadPuzzle::createView(QWidget *parent)
         const bool ok = m_input == m_def.solution;
         m_input.clear();
         if (ok)
-            finishPuzzle();
+            onKeypadSolved(view);
         else
-            showFeedback(QStringLiteral("没有反应……"));
+            showFeedback(keypadErrorText());
     });
 
     return view;
@@ -392,6 +421,62 @@ void ChessPuzzle::showFeedback(const QString &text, int durationMs)
     });
 }
 
+TVPuzzle::TVPuzzle(const PuzzleDef &def, MeshActor *sprite, QObject *parent)
+    : Puzzle(def, sprite, parent)
+{
+}
+
+bool TVPuzzle::activateInWorld()
+{
+    if (m_snowTimer == nullptr) {
+        m_snowTimer = new QTimer(this);
+        m_snowTimer->setInterval(100);
+        connect(m_snowTimer, &QTimer::timeout, this, [this] {
+            m_seed = m_seed * 1664525u + 1013904223u;
+            refreshWorldFrame();
+        });
+    }
+    if (m_charTimer == nullptr) {
+        m_charTimer = new QTimer(this);
+        m_charTimer->setInterval(500);
+        connect(m_charTimer, &QTimer::timeout, this, [this] {
+            const QStringList chars = TVArt::tvSequenceCharacters();
+            if (!chars.isEmpty())
+                m_charIndex = (m_charIndex + 1) % chars.size();
+            refreshWorldFrame();
+        });
+    }
+
+    m_on = true;
+    m_seed = 0x51a7c3u;
+    m_charIndex = 0;
+    refreshWorldFrame();
+    m_snowTimer->start();
+    m_charTimer->start();
+    return true;
+}
+
+void TVPuzzle::applyWorldAppearance(MeshActor *sprite)
+{
+    if (sprite == nullptr)
+        return;
+    setWorldTexture(TVArt::tvOffImage());
+}
+
+void TVPuzzle::refreshWorldFrame()
+{
+    const QStringList chars = TVArt::tvSequenceCharacters();
+    const QVector<int> positions = TVArt::tvSequencePositions();
+    QString character;
+    int position = 0;
+    if (m_charIndex >= 0 && m_charIndex < chars.size()
+        && m_charIndex < positions.size()) {
+        character = chars.at(m_charIndex);
+        position = positions.at(m_charIndex);
+    }
+    setWorldTexture(TVArt::tvCanvasImage(m_seed, character, position));
+}
+
 void PasswordKeypadPuzzle::applyWorldAppearance(MeshActor *sprite)
 {
     if (sprite == nullptr)
@@ -629,8 +714,16 @@ Puzzle *createPuzzle(const PuzzleDef &def, MeshActor *sprite)
         return new CluePuzzle(def, sprite);
     if (def.kind.compare(QStringLiteral("keypad"), Qt::CaseInsensitive) == 0)
         return new KeypadPuzzle(def, sprite);
+    if (def.kind.compare(QStringLiteral("lab"), Qt::CaseInsensitive) == 0)
+        return createLabPuzzle(def, sprite);
+    if (def.kind.compare(QStringLiteral("lifesong"), Qt::CaseInsensitive) == 0)
+        return createLifesongPuzzle(def, sprite);
+    if (def.kind.compare(QStringLiteral("pool_keypad"), Qt::CaseInsensitive) == 0)
+        return createPoolKeypadPuzzle(def, sprite);
     if (def.kind.compare(QStringLiteral("chess"), Qt::CaseInsensitive) == 0)
         return new ChessPuzzle(def, sprite);
+    if (def.kind.compare(QStringLiteral("tv"), Qt::CaseInsensitive) == 0)
+        return new TVPuzzle(def, sprite);
     if (isPasswordKeypadKind(def.kind))
         return new PasswordKeypadPuzzle(def, sprite);
     if (def.kind.compare(QStringLiteral("elevator_panel"), Qt::CaseInsensitive) == 0)

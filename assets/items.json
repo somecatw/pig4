@@ -21,7 +21,7 @@
     "remote": {
       "name": "遥控器",
       "views": [
-        { "image": "remote.png", "caption": "一个遥控器。电池仓是空的。" }
+        { "image": "remote.png", "caption": "一个遥控器。" }
       ],
       "combines": [
         {
@@ -54,6 +54,15 @@
       "name": "门禁卡",
       "views": [
         { "image": "door_card.png", "caption": "一张门禁卡。" }
+      ]
+    },
+    "idcard": {
+      "name": "临时门禁卡",
+      "views": [
+        {
+          "image": "idcard.png",
+          "caption": "一张临时门禁卡，只能使用一次。"
+        }
       ]
     },
     "key_1": {

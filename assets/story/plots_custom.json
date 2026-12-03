@@ -39,6 +39,41 @@
             { "type": "line", "speaker": "丹", "text": "或者是……他还有其它同伙……" },
             { "type": "narration", "text": "【在丹的内心深处，似乎隐藏着一段不堪回首的过去。】" }
           ]
+        },
+        {
+          "name": "module_2",
+          "steps": [
+            { "type": "line", "speaker": "丹", "text": "谁？" },
+            { "type": "line", "speaker": "黑影", "text": "……" },
+            { "type": "line", "speaker": "丹", "text": "！" },
+            { "type": "line", "speaker": "丹", "text": "啊！" },
+            { "type": "line", "speaker": "丹", "text": "不要！" },
+            { "type": "narration", "text": "【黑影掐住了丹的脖子。】" },
+            { "type": "line", "speaker": "丹", "text": "救命！咳咳……" },
+            { "type": "line", "speaker": "黑影", "text": "……" },
+            { "type": "line", "speaker": "黑影", "text": "……！" },
+            { "type": "narration", "text": "……" },
+            { "type": "line", "speaker": "丹", "text": "啊！" },
+            { "type": "narration", "text": "【丹趁其不备，踹开黑影夺路而逃。】" },
+            {
+              "type": "command",
+              "name": "teleport",
+              "args": [2965, -2881, 650, 3770, -2821, 638]
+            },
+            {
+              "type": "command",
+              "name": "lockDoor",
+              "args": ["room_5wcorridor", "5W_lifesong"]
+            },
+            {
+              "type": "command",
+              "name": "setDoorState",
+              "args": ["room_5wcorridor", "5W_lifesong", 2]
+            },
+            { "type": "narration", "text": "【丹赶紧把门重新锁上。】" },
+            { "type": "line", "speaker": "丹", "text": "……" },
+            { "type": "line", "speaker": "丹", "text": "好……好可怕……差点就没命了……" }
+          ]
         }
       ]
     },

@@ -10,6 +10,7 @@ class MeshActor;
 class PuzzleView;
 class ChessPuzzleView;
 class QImage;
+class QTimer;
 class QWidget;
 
 // Puzzle 基类：场景里仍然是一张二维 sprite，这里只保存公共配置和运行状态。
@@ -30,8 +31,26 @@ public:
     QString promptText() const;
     QString solvedNotice() const;
 
+    // 需要先在背包里选中的物品（例如电视需要遥控器）；空表示没有要求。
+    const QString &requiredItem() const { return m_def.requiredItem; }
+    QString missingItemNotice() const;
+
     // 交互式 puzzle 的操作界面；非交互式线索返回 nullptr。
     virtual PuzzleView *createView(QWidget *parent) = 0;
+
+    // 不打开全屏 view、直接在 3D 世界里完成的交互（电视等）。
+    // 返回 true 表示已经在世界里处理，MainWindow 不再 openPuzzle。
+    virtual bool activateInWorld() { return false; }
+
+    // 已经启动的 3D 交互（例如电视开机后）不再响应准星，避免高亮/提示。
+    // 默认规则：解开后且不允许重新打开界面的机关，也直接退出交互。
+    virtual bool blocksFurtherInteraction() const
+    {
+        return solved() && !allowsPostSolveInteraction();
+    }
+
+    // 解开后是否还允许重新打开界面（例如生命之歌要把碎片取回来）。
+    virtual bool allowsPostSolveInteraction() const { return false; }
 
     // 让具体 puzzle 覆盖世界里的 sprite 外观。默认使用 marker 原本的贴图。
     virtual void applyWorldAppearance(MeshActor *sprite);
@@ -41,6 +60,9 @@ public:
 
 signals:
     void puzzleSolved();
+    // puzzle 自己决定奖励什么道具；MainWindow 只负责按 id 放进背包。
+    // 具体规则留在各自 puzzle 里，不写进 building.json。
+    void rewardItem(const QString &id);
 
 protected:
     void finishPuzzle();
@@ -66,6 +88,13 @@ public:
     using Puzzle::Puzzle;
     PuzzleView *createView(QWidget *parent) override;
     void applyWorldAppearance(MeshActor *sprite) override;
+
+protected:
+    // 不同面板外观可以替换 view 和 3D 贴图，但复用数字输入、
+    // 完整长度校验和反馈逻辑。
+    virtual PuzzleView *createKeypadView(QWidget *parent);
+    virtual void onKeypadSolved(PuzzleView *view);
+    virtual QString keypadErrorText() const;
 
 private:
     QString m_input;
@@ -98,6 +127,29 @@ private:
     int chooseAiMove() const;
     bool hasWinner(int mark) const;
     bool isFull() const;
+};
+
+// 301 电视雪花屏。没有全屏 view；用遥控器打开后直接在 3D sprite 上
+// 循环播放雪花和字符，玩家只能从房间里看。
+class TVPuzzle : public Puzzle
+{
+public:
+    explicit TVPuzzle(const PuzzleDef &def, MeshActor *sprite,
+                      QObject *parent = nullptr);
+
+    PuzzleView *createView(QWidget *parent) override { return nullptr; }
+    bool activateInWorld() override;
+    bool blocksFurtherInteraction() const override { return m_on; }
+    void applyWorldAppearance(MeshActor *sprite) override;
+
+private:
+    QTimer *m_snowTimer = nullptr;
+    QTimer *m_charTimer = nullptr;
+    quint32 m_seed = 0x51a7c3u;
+    int m_charIndex = 0;
+    bool m_on = false;
+
+    void refreshWorldFrame();
 };
 
 // 可配置字母密码器：键位、列数、密码和动作键都来自 building.json。

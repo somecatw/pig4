@@ -53,7 +53,144 @@ Transform lookAt(const Vec3 &pos, const Vec3 &target)
     return {pos, Mat3(axisX, axisY, axisZ)};
 }
 
+struct ShardPreview
+{
+    const char *id;
+    const char *name;
+    QColor color;
+};
+
+const ShardPreview kShardPreviews[] = {
+    {"shard_pink",   "粉色碎片", QColor(0xf0, 0x6e, 0xa9)},
+    {"shard_orange", "橙色碎片", QColor(0xf0, 0x8a, 0x3c)},
+    {"shard_cyan",   "青色碎片", QColor(0x00, 0xff, 0xff)},
+    {"shard_blue",   "蓝色碎片", QColor(0x3b, 0x6e, 0xe0)},
+    {"shard_red",    "红色碎片", QColor(0xd9, 0x4a, 0x4a)},
+    {"shard_yellow", "黄色碎片", QColor(0xf2, 0xd3, 0x3c)},
+    {"shard_purple", "紫色碎片", QColor(0x9b, 0x5d, 0xe5)},
+    {"shard_green",  "绿色碎片", QColor(0x4c, 0xc3, 0x6a)},
+};
+constexpr int kShardPreviewCount =
+    int(sizeof(kShardPreviews) / sizeof(kShardPreviews[0]));
+
+QImage shardPreviewIcon(int index)
+{
+    const QString id = QString::fromLatin1(kShardPreviews[index].id);
+    if (id == QStringLiteral("shard_pink"))
+        return ItemIcons::pinkShardIcon();
+    if (id == QStringLiteral("shard_blue"))
+        return ItemIcons::blueShardIcon();
+    if (id == QStringLiteral("shard_orange"))
+        return ItemIcons::orangeShardIcon();
+    if (id == QStringLiteral("shard_cyan"))
+        return ItemIcons::cyanShardIcon();
+    return ItemIcons::triangleShardIcon(kShardPreviews[index].color, index);
+}
+
+// 没有 items.json 视图、也不是场景 pickup 的 id，按命名规则现画图标。
+QImage iconForItemId(const QString &id)
+{
+    if (id == QStringLiteral("paper"))
+        return ItemIcons::imageIcon(QStringLiteral("paper_fold.png"));
+    if (id.startsWith(QStringLiteral("key_"))) {
+        bool ok = false;
+        const int number = id.mid(4).toInt(&ok);
+        if (ok && number > 0)
+            return ItemIcons::keyIcon(ItemIcons::silver(), number);
+    }
+    if (id.startsWith(QStringLiteral("shard_"))) {
+        for (int i = 0; i < kShardPreviewCount; ++i) {
+            if (id == QLatin1String(kShardPreviews[i].id))
+                return shardPreviewIcon(i);
+        }
+    }
+    return ItemIcons::pickupIcon(QString(), id);
+}
+
+QString nameForItemId(const QString &id)
+{
+    if (id.startsWith(QStringLiteral("key_"))) {
+        bool ok = false;
+        const int number = id.mid(4).toInt(&ok);
+        if (ok && number > 0)
+            return QStringLiteral("%1号钥匙").arg(number);
+    }
+    for (int i = 0; i < kShardPreviewCount; ++i) {
+        if (id == QLatin1String(kShardPreviews[i].id))
+            return QString::fromUtf8(kShardPreviews[i].name);
+    }
+    if (id == QStringLiteral("paper"))
+        return QStringLiteral("纸团");
+    return id;
+}
+
 } // namespace
+
+void DevHooks::giveShardPreview(MainWindow &window, int index)
+{
+    window.addItem(QString::fromLatin1(kShardPreviews[index].id),
+                   QString::fromUtf8(kShardPreviews[index].name),
+                   shardPreviewIcon(index));
+}
+
+// PIG4_GIVE=<任意道具 id>：优先 items.json 的视图，其次 building.json
+// 的 pickup 配置，最后按 id 规则生成图标。
+void DevHooks::giveItemById(MainWindow &window, const QString &id)
+{
+    const ItemDef *def = window.itemCatalog.find(id);
+    QString name = def != nullptr ? def->name : QString();
+    QImage icon;
+    if (def != nullptr && !def->views.isEmpty())
+        icon = def->views.first().image;
+
+    if ((name.isEmpty() || icon.isNull()) && window.roomManager != nullptr) {
+        for (const InteractTarget &target : window.roomManager->interactables()) {
+            if (target.pickupItem != id)
+                continue;
+            if (name.isEmpty())
+                name = target.pickupName;
+            if (icon.isNull())
+                icon = ItemIcons::pickupIcon(target.pickupIcon, id);
+            break;
+        }
+    }
+
+    if (icon.isNull())
+        icon = iconForItemId(id);
+    if (name.isEmpty())
+        name = nameForItemId(id);
+    window.addItem(id, name.isEmpty() ? id : name, icon);
+}
+
+// PIG4_GIVE=all：场景 pickup + items.json 定义 + 尚未做拾取点的钥匙/碎片。
+void DevHooks::giveAllItems(MainWindow &window)
+{
+    if (window.roomManager == nullptr)
+        return;
+
+    for (const InteractTarget &target : window.roomManager->interactables()) {
+        if (target.pickupItem.isEmpty())
+            continue;
+        window.addItem(target.pickupItem,
+                       target.pickupName.isEmpty() ? target.pickupItem
+                                                   : target.pickupName,
+                       ItemIcons::pickupIcon(target.pickupIcon, target.pickupItem));
+    }
+
+    for (const QString &id : window.itemCatalog.ids())
+        giveItemById(window, id);
+
+    for (int number = 1; number <= 9; ++number) {
+        const QString id = QStringLiteral("key_%1").arg(number);
+        window.addItem(id, QStringLiteral("%1号钥匙").arg(number),
+                       ItemIcons::keyIcon(ItemIcons::silver(), number));
+    }
+    for (int i = 0; i < kShardPreviewCount; ++i)
+        giveShardPreview(window, i);
+
+    window.inventoryIndex = 0;
+    window.refreshInventoryUi();
+}
 
 bool DevHooks::loadDebugScene(MainWindow &window)
 {
@@ -104,7 +241,7 @@ void DevHooks::startup(MainWindow &window)
         window.roomManager->doorSystem()->forceOpenAll();
     }
 
-    // PIG4_GIVE=silver_key 直接给物品，方便不跑拾取流程测试上锁的门窗。
+    // PIG4_GIVE=silver_key/combine/icons/all 预设，或任意道具 id。
     const QString giveItem = qEnvironmentVariable("PIG4_GIVE");
     if (window.roomManager != nullptr && giveItem == "silver_key") {
         window.addItem(QStringLiteral("silver_key"), QStringLiteral("银质小钥匙"),
@@ -114,6 +251,9 @@ void DevHooks::startup(MainWindow &window)
                        ItemIcons::imageIcon(QStringLiteral("remote.png")));
         window.addItem(QStringLiteral("battery"), QStringLiteral("电池"),
                        ItemIcons::imageIcon(QStringLiteral("battery.png")));
+    } else if (window.roomManager != nullptr
+               && (giveItem == "all" || giveItem == "all_icons")) {
+        giveAllItems(window);
     } else if (window.roomManager != nullptr && giveItem == "icons") {
         // 图标工厂预览：12 格刚好塞满右侧背包。
         window.addItem(QStringLiteral("bronze_key"), QStringLiteral("铜质小钥匙"),
@@ -125,33 +265,13 @@ void DevHooks::startup(MainWindow &window)
         window.addItem(QStringLiteral("moon_block"), QStringLiteral("月亮积木"),
                        ItemIcons::moonBlockIcon());
 
-        struct ShardPreview { const char *id; const char *name; QColor color; };
-        const ShardPreview shards[] = {
-            {"shard_pink",   "粉色碎片", QColor(0xf0, 0x6e, 0xa9)},
-            {"shard_orange", "橙色碎片", QColor(0xf0, 0x8a, 0x3c)},
-            {"shard_cyan",   "青色碎片", QColor(0x35, 0xc6, 0xc6)},
-            {"shard_blue",   "蓝色碎片", QColor(0x3b, 0x6e, 0xe0)},
-            {"shard_red",    "红色碎片", QColor(0xd9, 0x4a, 0x4a)},
-            {"shard_yellow", "黄色碎片", QColor(0xf2, 0xd3, 0x3c)},
-            {"shard_purple", "紫色碎片", QColor(0x9b, 0x5d, 0xe5)},
-            {"shard_green",  "绿色碎片", QColor(0x4c, 0xc3, 0x6a)},
-        };
-        for (int i = 0; i < int(sizeof(shards) / sizeof(shards[0])); ++i) {
-            const QString id = QString::fromLatin1(shards[i].id);
-            QImage icon;
-            if (id == QStringLiteral("shard_pink")) {
-                icon = ItemIcons::pinkShardIcon();
-            } else if (id == QStringLiteral("shard_blue")) {
-                icon = ItemIcons::blueShardIcon();
-            } else if (id == QStringLiteral("shard_orange")) {
-                icon = ItemIcons::orangeShardIcon();
-            } else {
-                icon = ItemIcons::triangleShardIcon(shards[i].color, i);
-            }
-            window.addItem(id, QString::fromUtf8(shards[i].name), icon);
-        }
+        for (int i = 0; i < kShardPreviewCount; ++i)
+            giveShardPreview(window, i);
         window.inventoryIndex = 0;
         window.refreshInventoryUi();
+    } else if (window.roomManager != nullptr && !giveItem.isEmpty()) {
+        // PIG4_GIVE=remote / note_2044 / key_8 ... 任意道具 id。
+        giveItemById(window, giveItem);
     }
 
     // PIG4_ADD_ITEM=key_8 / silver_key
@@ -162,6 +282,14 @@ void DevHooks::startup(MainWindow &window)
     } else if (window.roomManager != nullptr && extraItem == QStringLiteral("silver_key")) {
         window.addItem(QStringLiteral("silver_key"), QStringLiteral("银质小钥匙"),
                        ItemIcons::keyIcon(ItemIcons::silver()));
+    } else if (window.roomManager != nullptr
+               && extraItem == QStringLiteral("remote")) {
+        window.addItem(QStringLiteral("remote"), QStringLiteral("遥控器"),
+                       ItemIcons::imageIcon(QStringLiteral("remote.png")));
+        if (!window.inventory.isEmpty()) {
+            window.inventoryIndex = window.inventory.size() - 1;
+            window.refreshInventoryUi();
+        }
     }
 
     // PIG4_SOLVE=puzzle_303.solved
@@ -194,7 +322,8 @@ void DevHooks::startup(MainWindow &window)
     if (!openPuzzleTest.isEmpty() && window.roomManager != nullptr) {
         for (InteractTarget &target : window.roomManager->interactables()) {
             if (target.id == openPuzzleTest && target.puzzle != nullptr) {
-                window.openPuzzle(target.puzzle);
+                if (!target.puzzle->activateInWorld())
+                    window.openPuzzle(target.puzzle);
                 break;
             }
         }
@@ -287,6 +416,58 @@ void DevHooks::updateOverlay(MainWindow &window)
         }
     }
 
+    // PIG4_POOL_CARD=1：每帧向当前 puzzle 面板中心发送鼠标点击；未解锁
+    // 和滑开动画期间 puzzle 会忽略，解锁后才会取走门禁卡。
+    static const bool poolClickTest =
+        qEnvironmentVariableIsSet("PIG4_POOL_CARD");
+    if (poolClickTest) {
+        if (auto *view = qobject_cast<PuzzleView *>(
+                window.stageOverlay->content())) {
+            QWidget *panel = view->appearanceWidget();
+            if (panel != nullptr) {
+                const QPointF center(panel->width() / 2.0,
+                                     panel->height() / 2.0);
+                QMouseEvent click(QEvent::MouseButtonPress, center, center,
+                                  Qt::LeftButton, Qt::LeftButton,
+                                  Qt::NoModifier);
+                QCoreApplication::sendEvent(panel, &click);
+            }
+        }
+    }
+
+    // PIG4_PUZZLE_DROP_AT=itemId,x,y[;itemId,x,y...]：一次性向当前
+    // puzzle 外观面板模拟 itemDroppedAt，用来测多槽拖放机关。
+    static const QString puzzleDropAt =
+        qEnvironmentVariable("PIG4_PUZZLE_DROP_AT");
+    static bool puzzleDropsDone = false;
+    if (!puzzleDropsDone && !puzzleDropAt.isEmpty()) {
+        if (auto *view = qobject_cast<PuzzleView *>(
+                window.stageOverlay->content())) {
+            QWidget *panel = view->appearanceWidget();
+            if (panel != nullptr) {
+                for (const QString &spec : puzzleDropAt.split(
+                         QLatin1Char(';'), Qt::SkipEmptyParts)) {
+                    const QStringList parts = spec.split(QLatin1Char(','));
+                    if (parts.size() != 3)
+                        continue;
+                    bool okX = false;
+                    bool okY = false;
+                    const qreal x = parts.at(1).toDouble(&okX);
+                    const qreal y = parts.at(2).toDouble(&okY);
+                    if (!okX || !okY)
+                        continue;
+                    const bool invoked = QMetaObject::invokeMethod(
+                        panel, "itemDroppedAt", Qt::DirectConnection,
+                        Q_ARG(QString, parts.at(0)),
+                        Q_ARG(QPoint, QPoint(qRound(x), qRound(y))));
+                    qDebug() << "puzzle drop at:" << parts.at(0) << x << y
+                             << "invoked" << invoked;
+                }
+                puzzleDropsDone = true;
+            }
+        }
+    }
+
     // PIG4_STORY_ADVANCE=n / PIG4_STORY_FAST_FORWARD=1
     // PIG4_STORY_SKIP is the old name for the same fast-forward test.
     static const int storyAdvanceTest =
@@ -371,28 +552,15 @@ void DevHooks::unlockDoorCheat(MainWindow &window)
     Door *targetDoor = (window.hoveredTarget >= 0 && window.hoveredTarget < targets.size())
         ? targets[window.hoveredTarget].door : nullptr;
 
-    if (targetDoor != nullptr) {
-        targetDoor->unlock();
-        doors->syncCollider(targetDoor);
-        window.showGameNotice(QStringLiteral("外挂：已解锁 ") + targetDoor->markerId());
-        qDebug() << "cheat unlock:" << targetDoor->roomId()
-                 << targetDoor->markerId();
+    // 只解锁准星正对着的锁门；没瞄准锁门时什么也不做。
+    if (targetDoor == nullptr || !targetDoor->isLocked())
         return;
-    }
 
-    // 没有对准门时解锁所有还锁着的门，方便批量测门。
-    int unlocked = 0;
-    for (Door *door : window.roomManager->doors()) {
-        if (door == nullptr || !door->isLocked())
-            continue;
-        door->unlock();
-        doors->syncCollider(door);
-        ++unlocked;
-    }
-    window.showGameNotice(unlocked > 0
-        ? QStringLiteral("外挂：已解锁 %1 扇门").arg(unlocked)
-        : QStringLiteral("外挂：没有锁住的门"));
-    qDebug() << "cheat unlock all:" << unlocked;
+    targetDoor->unlock();
+    doors->syncCollider(targetDoor);
+    window.showGameNotice(QStringLiteral("外挂：已解锁 ") + targetDoor->markerId());
+    qDebug() << "cheat unlock:" << targetDoor->roomId()
+             << targetDoor->markerId();
 }
 
 bool DevHooks::handleKey(MainWindow &window, QKeyEvent *event)

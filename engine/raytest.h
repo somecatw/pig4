@@ -286,6 +286,8 @@ public:
     BVHTree<Triangle> staticSceneBVH;
 
     void appendMesh(const Mesh &mesh);
+    // 原地改了运行时网格（例如按实际模型缩放 sprite）后重建它的射线 BVH。
+    void rebuildMesh(uint meshID, const Mesh &mesh);
     void buildStaticBVH(const QList<Mesh> &lst);
     RaytestResult<Triangle> meshIntersect(uint meshID, const Ray &ray)const;
     std::set<BoxtestResult> sceneBoxIntersect(const BBox3D &box)const;

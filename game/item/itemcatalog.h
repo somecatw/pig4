@@ -5,6 +5,7 @@
 #include <QImage>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 struct ItemViewDef
 {
@@ -40,6 +41,8 @@ public:
     const ItemDef *find(const QString &id) const;
     ItemDef definitionFor(const QString &id, const QString &fallbackName,
                           const QImage &fallbackIcon) const;
+    // 已配置的全部道具 id（字典序），调试发全道具时用。
+    QStringList ids() const;
 
 private:
     QHash<QString, ItemDef> m_items;

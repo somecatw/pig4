@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QDebug>
+#include <algorithm>
 
 BuildingDef BuildingManifest::load(const QString &path)
 {
@@ -43,6 +44,11 @@ BuildingDef BuildingManifest::load(const QString &path)
             room.cell[0] = cell[0].toInt();
             room.cell[1] = cell[1].toInt();
             room.cell[2] = cell[2].toInt();
+        }
+        const QJsonArray span = o.value("span").toArray();
+        if (span.size() == 3) {
+            for (int i = 0; i < 3; ++i)
+                room.span[i] = std::max(0.01f, float(span[i].toDouble(1.0)));
         }
         room.yaw = float(o.value("yaw").toDouble(0.0));
         if (room.id.isEmpty() || room.scene.isEmpty()) {
@@ -170,9 +176,17 @@ BuildingDef BuildingManifest::load(const QString &path)
         if (!v.isObject()) continue;
         const QJsonObject o = v.toObject();
         StoryTriggerDef trigger;
+        trigger.id = o.value("id").toString();
         trigger.event = o.value("event").toString();
         trigger.story = o.value("story").toString();
+        trigger.room = o.value("room").toString();
         trigger.once = o.value("once").toBool(true);
+        const QJsonArray requiresItems = o.value("requiresItems").toArray();
+        for (const QJsonValue &itemValue : requiresItems) {
+            const QString item = itemValue.toString();
+            if (!item.isEmpty())
+                trigger.requiresItems.push_back(item);
+        }
         if (!trigger.event.isEmpty() && !trigger.story.isEmpty())
             def.storyTriggers.push_back(trigger);
         else
@@ -285,6 +299,19 @@ BuildingDef BuildingManifest::load(const QString &path)
         puzzle.event = o.value("event").toString();
         puzzle.solvedText = o.value("solvedText").toString();
         puzzle.errorText = o.value("errorText").toString();
+        puzzle.requiredItem = o.value("requireItem").toString();
+        puzzle.missingItemText = o.value("missingItemText").toString();
+        puzzle.highlight = o.value("highlight").toBool(true);
+        const QJsonArray spriteSize = o.value("spriteSize").toArray();
+        if (spriteSize.size() == 2) {
+            for (int i = 0; i < 2; ++i)
+                puzzle.spriteSize[i] = float(spriteSize[i].toDouble(0.0));
+        }
+        const QJsonArray spriteOffset = o.value("spriteOffset").toArray();
+        if (spriteOffset.size() == 3) {
+            for (int i = 0; i < 3; ++i)
+                puzzle.spriteOffset[i] = float(spriteOffset[i].toDouble(0.0));
+        }
         puzzle.item = o.value("item").toString();
         puzzle.filled = o.value("filled").toBool(false);
         puzzle.columns = o.value("columns").toInt(3);

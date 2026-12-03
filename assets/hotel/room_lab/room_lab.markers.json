@@ -1,0 +1,74 @@
+{
+  "room": "room_lab",
+  "markers": [
+    {
+      "name": "PH_SPR_char_lab",
+      "type": "SPR",
+      "id": "char_lab",
+      "position": [
+        150.4585,
+        18.4641,
+        -611.4004
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "char_lab",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_DOOR_lab_doc",
+      "type": "DOOR",
+      "id": "lab_doc",
+      "position": [
+        152.5288,
+        15.0,
+        -596.4757
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14.6,
+        30.0
+      ],
+      "thickness": 4.0,
+      "side": "",
+      "openAngle": 1.57,
+      "style": "default",
+      "asset": "../shared/props/door_9_engine.obj"
+    }
+  ]
+}

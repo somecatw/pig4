@@ -40,6 +40,11 @@ void RaytestManager::appendMesh(const Mesh &mesh){
     qDebug()<<"built BVH tree for mesh"<<mesh.meshID<<"with"<<meshTrees.back().nodes.size()<<"nodes";
 }
 
+void RaytestManager::rebuildMesh(uint meshID, const Mesh &mesh){
+    if(meshID < meshTrees.size())
+        meshTrees[meshID] = BVHTree<Triangle>(toLeafVec(mesh));
+}
+
 RaytestResult<Triangle> RaytestManager::meshIntersect(uint meshID, const Ray &ray)const{
     return meshTrees[meshID].intersect(ray);
 }

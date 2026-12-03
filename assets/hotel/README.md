@@ -72,6 +72,13 @@ Current 5F west wing: `room_5wcorridor` is cell `[2, 0, 2]`,
 The lifesong room's east-wall opening lines up with the corridor's
 `5W_lifesong` door; its own `lifesong_manager` marker is an interior door.
 
+Current 6F north wing: `room_6ncorridor` is cell `[0, -1, 3]`,
+`room_lab` is cell `[1, -1, 3]` (east of the corridor, through `6N_lab`),
+and `room_doc` is cell `[2, -1, 3]` (east of the lab, through `lab_doc`).
+The archive's west wall is the open connection to the lab; its marked
+`doc_6W` / `doc_6E` doors point north/south and stay as event locks until
+those corridors exist.
+
 ### Render room set
 
 Rendering is culled by room without baking visibility. The engine submits the
@@ -222,15 +229,27 @@ publish `pickup.<itemId>`; the story runtime also publishes
 
 ```json
 "storyTriggers": [
-  { "event": "pickup.key_3", "story": "_5_MeetShadow:module_1", "once": true }
+  { "event": "pickup.key_3", "story": "_5_MeetShadow:module_1", "once": true },
+  {
+    "id": "meet_shadow_ready",
+    "event": "room.entered",
+    "room": "room_5wcorridor",
+    "requiresItems": ["shard_pink", "shard_orange", "idcard"],
+    "story": "_5_MeetShadow:module_2",
+    "once": true
+  }
 ]
 ```
 
-`once` defaults to true. The story module itself is hand-authored in
-`assets/story/plots_custom.json`; commands such as `teleport`, `giveItem`,
-`lockDoor` and `setDoorState` belong there rather than in the door connection
-table. Unknown story commands are passed, so a module can be wired before every
-command has a handler.
+Triggers with a non-empty `room` are evaluated when the current room changes,
+after item pickup/removal, and when a story closes. `requiresItems` must all be
+in the inventory. `once` defaults to true and is keyed by `id` (falling back to
+`event + story`), so a condition-gated trigger and a plain event trigger can
+share an event without consuming each other. The story module itself is
+hand-authored in `assets/story/plots_custom.json`; commands such as `teleport`,
+`giveItem`, `lockDoor` and `setDoorState` belong there rather than in the door
+connection table. Unknown story commands are passed, so a module can be wired
+before every command has a handler.
 
 ## Interactable props (INTERACT_ / HOT)
 
@@ -325,6 +344,12 @@ is lifted by a very small offset (1.4 world units at the default scale) to
 avoid z-fighting. Other sprites (items, clocks, text cards, paintings) keep the
 old marker-thickness offset.
 
+A `PH_SPR_*` marker is often only a placeholder and its box may be smaller than
+the real prop. Optional `spriteSize` (`[width, height]` in room source units)
+and `spriteOffset` (`[x, y, z]` in source space, relative to the marker) resize
+and move the puzzle's world sprite onto the actual model surface. The 301 TV
+uses these to cover the larger TV mesh instead of its 5×5 marker.
+
 ```json
 "puzzles": [
   {
@@ -339,9 +364,11 @@ old marker-thickness offset.
 ]
 ```
 
-`kind` selects the runtime subclass (`keypad` → `KeypadPuzzle`). The completed
-puzzle publishes `event`; the existing locks/connections table unlocks the
-door. The current solution is `9132`, revealed on the back of the moon block.
+`kind` selects the runtime subclass (`keypad` → `KeypadPuzzle`,
+`pool_keypad` → `PoolKeypadPuzzle`, `lifesong` → `LifesongPuzzle`,
+`lab` → `LabPuzzle`). The completed puzzle publishes `event`; the existing
+locks/connections table unlocks the door. The current solution is `9132`,
+revealed on the back of the moon block.
 
 For a reusable letter password pad, use `letter_keypad` (alias
 `password_keypad`). The wood panel and key faces are generated; no PNG is
@@ -373,6 +400,60 @@ entered character, not the letters themselves. Action labels are matched
 exactly, so the normal `c` key and the clear key `C` can coexist on the same
 pad. Solving it unlocks the adjacent billiard-room door `5W_billard`, but does
 not open it; the player still opens the door explicitly with F.
+
+The pool keypad uses `kind: "pool_keypad"` with the same 9-key input shape.
+Its solution is `591274638`; on success the panel slides left and reveals the
+temporary access card. The view only emits a generic panel `click`; the
+`PoolKeypadPuzzle` logic decides when the card can be taken and emits the
+`idcard` reward. Item rules live in code rather than in this manifest, which
+also keeps future multi-shard ordering puzzles out of the data file.
+
+```json
+{
+  "room": "room_pool",
+  "marker": "puzzle_pool",
+  "kind": "pool_keypad",
+  "interactive": true,
+  "solution": "591274638",
+  "solvedText": "密码正确。",
+  "errorText": "密码错误。"
+}
+```
+
+The lifesong mechanism uses `kind: "lifesong"` (`puzzle_lifesong`). Its two
+triangular shard slots and four digit wheels are implemented in
+`game/puzzle/views/lifesong/`; the manifest only supplies the solution
+`2041`. Solving publishes `puzzle_lifesong.solved`, which unlocks
+`room_lifesong/lifesong_manager`.
+
+```json
+{
+  "room": "room_lifesong",
+  "marker": "puzzle_lifesong",
+  "kind": "lifesong",
+  "interactive": true,
+  "solution": "2041",
+  "event": "puzzle_lifesong.solved",
+  "solvedText": "门锁解除。"
+}
+```
+
+The 6F north corridor 8-puzzle uses `kind: "lab"` (`puzzle_6N_lab`). Its tile
+layout, slide/reset rules, slide-up reader animation and card swipe all live in
+`game/puzzle/views/lab/`; the manifest only selects `idcard` as the required
+item and names the event. Swiping the card unlocks `room_6ncorridor/6N_lab`.
+
+```json
+{
+  "room": "room_6ncorridor",
+  "marker": "puzzle_6N_lab",
+  "kind": "lab",
+  "interactive": true,
+  "requireItem": "idcard",
+  "event": "puzzle_6N_lab.solved",
+  "solvedText": "门锁解除。"
+}
+```
 
 Elevators use the panel itself as the teleport anchor. There is no separate
 trigger volume: selecting a floor finds `elevator_panel_<floor>` in the target

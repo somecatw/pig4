@@ -251,6 +251,11 @@ QImage orangeShardIcon()
     return ShardArt::shardIcon(ShardArt::orangeColor(), IconSize);
 }
 
+QImage cyanShardIcon()
+{
+    return ShardArt::shardIcon(ShardArt::cyanColor(), IconSize);
+}
+
 QImage pickupIcon(const QString &icon, const QString &itemId)
 {
     if (icon.startsWith(QStringLiteral("key:"))) {
@@ -266,6 +271,20 @@ QImage pickupIcon(const QString &icon, const QString &itemId)
             return blueShardIcon();
         if (color.compare(QStringLiteral("orange"), Qt::CaseInsensitive) == 0)
             return orangeShardIcon();
+        if (color.compare(QStringLiteral("cyan"), Qt::CaseInsensitive) == 0)
+            return cyanShardIcon();
+
+        struct ShardColor { const char *name; QColor color; int variant; };
+        static const ShardColor extraShards[] = {
+            {"red",    QColor(0xd9, 0x4a, 0x4a), 4},
+            {"yellow", QColor(0xf2, 0xd3, 0x3c), 5},
+            {"purple", QColor(0x9b, 0x5d, 0xe5), 6},
+            {"green",  QColor(0x4c, 0xc3, 0x6a), 7},
+        };
+        for (const ShardColor &shard : extraShards) {
+            if (color.compare(QLatin1String(shard.name), Qt::CaseInsensitive) == 0)
+                return triangleShardIcon(shard.color, shard.variant);
+        }
     }
     if (!icon.isEmpty())
         return imageIcon(icon);

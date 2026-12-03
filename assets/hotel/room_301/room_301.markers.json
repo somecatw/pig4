@@ -2,7 +2,7 @@
   "room": "room_301",
   "markers": [
     {
-      "name": "PH_DOOR_301_9L",
+      "name": "PH_DOOR_301_9R",
       "type": "DOOR",
       "id": "9",
       "position": [
@@ -30,8 +30,8 @@
         30.0
       ],
       "thickness": 5.0,
-      "side": "L",
-      "openAngle": 1.4,
+      "side": "R",
+      "openAngle": 1.57,
       "style": "9",
       "asset": "../shared/props/door_9_engine.obj"
     },
@@ -65,7 +65,7 @@
       ],
       "thickness": 2.7979,
       "side": "L",
-      "openAngle": 1.4,
+      "openAngle": 1.57,
       "style": "default",
       "asset": "../shared/props/window_1_engine.obj"
     },
@@ -102,6 +102,41 @@
       "openAngle": 0.0,
       "style": "silver_key",
       "texture": "../../images/silver_key.png",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_TV",
+      "type": "SPR",
+      "id": "TV",
+      "position": [
+        29.9327,
+        16.9197,
+        25.1007
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "TV",
+      "texture": "",
       "billboard": false
     }
   ]

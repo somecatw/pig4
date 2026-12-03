@@ -31,6 +31,7 @@ class StoryView;
 class StoryCatalog;
 struct StoryCommand;
 struct StoryScript;
+struct StoryTriggerDef;
 class DevHooks;
 
 class MainWindow : public QMainWindow
@@ -141,6 +142,8 @@ private:
                          const QString &action);
     void startIntroStory();
     void checkRoomStoryTriggers();
+    QString storyTriggerKey(const StoryTriggerDef &trigger) const;
+    bool tryFireStoryTrigger(const StoryTriggerDef &trigger);
     bool storyTriggersSuppressed() const;
     bool introStarted = false;
     bool lobbyCryPlayed = false;

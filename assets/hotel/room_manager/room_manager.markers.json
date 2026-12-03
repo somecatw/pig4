@@ -1,0 +1,108 @@
+{
+  "room": "room_manager",
+  "markers": [
+    {
+      "name": "PH_DOOR_manager_stairblock",
+      "type": "DOOR",
+      "id": "manager_stairblock",
+      "position": [
+        511.6278,
+        0.0765,
+        48.7907
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisZ": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "size": [
+        13.3198,
+        37.0106
+      ],
+      "thickness": 4.0,
+      "side": "",
+      "openAngle": 1.57,
+      "style": "default",
+      "asset": "../shared/props/door_9_engine.obj"
+    },
+    {
+      "name": "PH_SPR_item_cyan_shard",
+      "type": "SPR",
+      "id": "item_cyan_shard",
+      "position": [
+        497.999775,
+        11.0938,
+        -15.70595
+      ],
+      "basisX": [
+        0.922365,
+        0.053039,
+        -0.382662
+      ],
+      "basisY": [
+        -0.386023,
+        0.165341,
+        -0.907551
+      ],
+      "basisZ": [
+        0.015134,
+        0.984809,
+        0.172979
+      ],
+      "size": [
+        6.288395,
+        6.288318
+      ],
+      "thickness": 1.000002,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "item_cyan_shard",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_DOOR_manager_5N",
+      "type": "DOOR",
+      "id": "manager_5N",
+      "position": [
+        451.1539,
+        15.0,
+        -43.9745
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "size": [
+        14.6,
+        30.0
+      ],
+      "thickness": 4.0,
+      "side": "",
+      "openAngle": 1.57,
+      "style": "default",
+      "asset": "../shared/props/door_9_engine.obj"
+    }
+  ]
+}

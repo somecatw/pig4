@@ -74,6 +74,16 @@ const ItemDef *ItemCatalog::find(const QString &id) const
     return it == m_items.constEnd() ? nullptr : &it.value();
 }
 
+QStringList ItemCatalog::ids() const
+{
+    QStringList result;
+    result.reserve(m_items.size());
+    for (auto it = m_items.constBegin(); it != m_items.constEnd(); ++it)
+        result.append(it.key());
+    result.sort();
+    return result;
+}
+
 ItemDef ItemCatalog::definitionFor(const QString &id, const QString &fallbackName,
                                    const QImage &fallbackIcon) const
 {

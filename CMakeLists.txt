@@ -83,6 +83,16 @@ set(PIG4_SOURCES
     game/puzzle/views/elevator/elevatorpanelview.h game/puzzle/views/elevator/elevatorpanelview.cpp
     game/puzzle/views/chess/chessart.h game/puzzle/views/chess/chessart.cpp
     game/puzzle/views/chess/chesspuzzleview.h game/puzzle/views/chess/chesspuzzleview.cpp
+    game/puzzle/views/lab/labart.h game/puzzle/views/lab/labart.cpp
+    game/puzzle/views/lab/labview.h game/puzzle/views/lab/labview.cpp
+    game/puzzle/views/lab/labpuzzle.h game/puzzle/views/lab/labpuzzle.cpp
+    game/puzzle/views/lifesong/lifesongart.h game/puzzle/views/lifesong/lifesongart.cpp
+    game/puzzle/views/lifesong/lifesongview.h game/puzzle/views/lifesong/lifesongview.cpp
+    game/puzzle/views/lifesong/lifesongpuzzle.h game/puzzle/views/lifesong/lifesongpuzzle.cpp
+    game/puzzle/views/psw_pool/poolart.h game/puzzle/views/psw_pool/poolart.cpp
+    game/puzzle/views/psw_pool/poolkeypadview.h game/puzzle/views/psw_pool/poolkeypadview.cpp
+    game/puzzle/views/psw_pool/poolkeypadpuzzle.h game/puzzle/views/psw_pool/poolkeypadpuzzle.cpp
+    game/puzzle/views/TV/tvart.h game/puzzle/views/TV/tvart.cpp
     game/dev/devhooks.h game/dev/devhooks.cpp
     game/main.cpp
 )

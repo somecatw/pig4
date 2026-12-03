@@ -6,9 +6,14 @@
 #include "textart.h"
 #include "door.h"
 #include "elevator/elevatorart.h"
+#include "lab/labart.h"
+#include "lab/labpuzzle.h"
+#include "lifesong/lifesongart.h"
 #include "password/passwordart.h"
 #include "puzzle.h"
+#include "psw_pool/poolart.h"
 #include "shardart.h"
+#include "TV/tvart.h"
 #include "stage3d.h"
 #include "assetmanager.h"
 
@@ -46,6 +51,47 @@ static bool objectLocalBounds(const GameObject *obj, Vec3 &lo, Vec3 &hi)
         }
     });
     return any;
+}
+
+// 普通 1×1×1 房间负责定义基础 grid 尺寸；异形房间只按自己的 span 占格。
+static bool roomIsRegularCell(const RoomDef &def)
+{
+    return std::abs(def.span[0] - 1.0f) < 1e-4f
+        && std::abs(def.span[1] - 1.0f) < 1e-4f
+        && std::abs(def.span[2] - 1.0f) < 1e-4f;
+}
+
+// 房间在 col/row 方向实际覆盖的 cell 范围（右开区间）。高度 span 只用于
+// 基础格尺寸/调试，不产生额外的楼层占格。
+static void roomCellRange(const RoomDef &def,
+                          int &col0, int &col1, int &row0, int &row1)
+{
+    col0 = def.cell[0];
+    row0 = def.cell[1];
+    col1 = col0 + std::max(1, int(std::ceil(def.span[0])));
+    row1 = row0 + std::max(1, int(std::ceil(def.span[1])));
+}
+
+static bool roomsShareRowOrCol(const RoomDef &a, const RoomDef &b)
+{
+    int ac0, ac1, ar0, ar1, bc0, bc1, br0, br1;
+    roomCellRange(a, ac0, ac1, ar0, ar1);
+    roomCellRange(b, bc0, bc1, br0, br1);
+    return (ac0 < bc1 && bc0 < ac1) || (ar0 < br1 && br0 < ar1);
+}
+
+static bool roomCellsManhattanAdjacent(const RoomDef &a, const RoomDef &b)
+{
+    int ac0, ac1, ar0, ar1, bc0, bc1, br0, br1;
+    roomCellRange(a, ac0, ac1, ar0, ar1);
+    roomCellRange(b, bc0, bc1, br0, br1);
+    for (int ac = ac0; ac < ac1; ++ac)
+        for (int ar = ar0; ar < ar1; ++ar)
+            for (int bc = bc0; bc < bc1; ++bc)
+                for (int br = br0; br < br1; ++br)
+                    if (std::abs(ac - bc) + std::abs(ar - br) == 1)
+                        return true;
+    return false;
 }
 
 static const ClockDef *findClock(const BuildingDef &building, const QString &roomId,
@@ -186,6 +232,34 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
         }
     }
     if (img.isNull()) {
+        // 游泳池密码器同样由代码绘制。
+        if (const PuzzleDef *puzzle = findPuzzle(building, room->def.id, m.id);
+            puzzle != nullptr
+            && puzzle->kind.compare(QStringLiteral("pool_keypad"),
+                                    Qt::CaseInsensitive) == 0) {
+            img = PoolArt::keypadImage();
+        }
+    }
+    if (img.isNull()) {
+        // 生命之歌机关也由代码绘制；初始状态是两个空槽和 0000。
+        if (const PuzzleDef *puzzle = findPuzzle(building, room->def.id, m.id);
+            puzzle != nullptr
+            && puzzle->kind.compare(QStringLiteral("lifesong"),
+                                    Qt::CaseInsensitive) == 0) {
+            img = LifesongArt::panelImage(QString(), QString(),
+                                          QVector<int>(4, 0));
+        }
+    }
+    if (img.isNull()) {
+        // 六楼北走廊的八数码华容道。
+        if (const PuzzleDef *puzzle = findPuzzle(building, room->def.id, m.id);
+            puzzle != nullptr
+            && puzzle->kind.compare(QStringLiteral("lab"),
+                                    Qt::CaseInsensitive) == 0) {
+            img = LabArt::gridPanelImage(labInitialBoard());
+        }
+    }
+    if (img.isNull()) {
         // 大堂钟表按 building.json 的 clocks 参数现场绘制。
         if (const ClockDef *clock = findClock(building, room->def.id, m.id))
             img = ClockArt::clockFace(clock->hour, clock->minute);
@@ -199,6 +273,11 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
             if (sprite->rotate != 0)
                 img = img.transformed(QTransform().rotate(sprite->rotate));
         }
+    }
+    if (img.isNull() && m.id == QStringLiteral("TV")) {
+        // 301 电视没有导出 PNG；先用关机画面创建 sprite，打开后由
+        // TVPuzzle 的 2D 外观同步覆盖。
+        img = TVArt::tvOffImage();
     }
     if (img.isNull() && m.id == QStringLiteral("item_key1")) {
         // 1号钥匙先复用钥匙图标工厂，保证桌面 SPR 和背包图标一致。
@@ -311,6 +390,52 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
                                 // | ShaderConfig::DisableMipmap
 
     return actor;
+}
+
+// PH marker 的 size 只是占位；按配置把 sprite 四边形缩放到实际道具尺寸。
+// 同时更新 assetManager 的渲染网格和 actor 自己的射线检测网格。
+static void resizeSpriteQuad(Stage3D *stage, MeshActor *sprite,
+                             float width, float height)
+{
+    if (sprite == nullptr || sprite->meshID < 0)
+        return;
+
+    Mesh updated = sprite->mesh;
+    if (updated.vertices.empty())
+        return;
+    float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
+    for (const Vertex &v : updated.vertices) {
+        minX = std::min(minX, v.pos.x);
+        maxX = std::max(maxX, v.pos.x);
+        minY = std::min(minY, v.pos.y);
+        maxY = std::max(maxY, v.pos.y);
+    }
+    const float sx = (width > 0.0f && maxX > minX)
+        ? width / (maxX - minX) : 1.0f;
+    const float sy = (height > 0.0f && maxY > minY)
+        ? height / (maxY - minY) : 1.0f;
+    for (Vertex &v : updated.vertices) {
+        v.pos.x *= sx;
+        v.pos.y *= sy;
+    }
+    sprite->mesh = updated;
+
+    if (stage != nullptr) {
+        stage->updateRuntimeMesh(sprite->meshID, updated);
+    } else {
+        auto &meshes = assetManager.getMeshes();
+        if (sprite->meshID < int(meshes.size()))
+            meshes[sprite->meshID] = updated;
+    }
+}
+
+static void offsetSpriteQuad(MeshActor *sprite, const float offset[3], float scale)
+{
+    if (sprite == nullptr)
+        return;
+    Transform t = sprite->getTransform();
+    t.translation += Vec3{offset[0], offset[1], offset[2]} * scale;
+    sprite->setTransform(t);
 }
 
 struct DoorAssetCacheEntry {
@@ -602,10 +727,8 @@ void RoomManager::updateRenderRooms(const QString &currentRoomId)
             continue;
         if (room->def.cell[2] != currentDef.cell[2])
             continue;
-        if (room->def.cell[0] == currentDef.cell[0]
-            || room->def.cell[1] == currentDef.cell[1]) {
+        if (roomsShareRowOrCol(room->def, currentDef))
             visible.insert(room->def.id);
-        }
     }
 
     for (const VerticalLinkDef &link : m_def.verticalLinks) {
@@ -659,9 +782,7 @@ void RoomManager::updateCollisionRooms(const QString &currentRoomId)
         for (Room *room : m_roomOrder) {
             if (room == current || room->def.cell[2] != currentDef.cell[2])
                 continue;
-            const int dc = qAbs(room->def.cell[0] - currentDef.cell[0]);
-            const int dr = qAbs(room->def.cell[1] - currentDef.cell[1]);
-            if (dc + dr == 1)
+            if (roomCellsManhattanAdjacent(room->def, currentDef))
                 wanted.insert(room->def.id);
         }
         for (const VerticalLinkDef &link : m_def.verticalLinks) {
@@ -1023,13 +1144,27 @@ bool RoomManager::loadBuilding(const QString &path)
     }
     if (m_roomOrder.isEmpty()) return false;
 
-    // grid cell 尺寸取所有房间非 PH AABB 的各轴最大值。
+    // grid cell 尺寸取普通 1×1×1 房间非 PH AABB 的各轴最大值。
+    // 泳池这类 1×2×1.5 的异形房间不参与，避免把自己的大 AABB 算成
+    // 整栋楼的基础格尺寸、把所有楼层顶高。
     Vec3 cellSize;
+    bool hasRegularRoom = false;
     for (Room *room : m_roomOrder) {
+        if (!roomIsRegularCell(room->def))
+            continue;
         const Vec3 size = room->localMax - room->localMin;
         cellSize.x = std::max(cellSize.x, size.x);
         cellSize.y = std::max(cellSize.y, size.y);
         cellSize.z = std::max(cellSize.z, size.z);
+        hasRegularRoom = true;
+    }
+    if (!hasRegularRoom) {
+        for (Room *room : m_roomOrder) {
+            const Vec3 size = room->localMax - room->localMin;
+            cellSize.x = std::max(cellSize.x, size.x);
+            cellSize.y = std::max(cellSize.y, size.y);
+            cellSize.z = std::max(cellSize.z, size.z);
+        }
     }
 
     Room *anchor = room(m_def.anchorRoom);
@@ -1129,6 +1264,16 @@ bool RoomManager::loadBuilding(const QString &path)
         Puzzle *puzzle = createPuzzle(def, target->sprite);
         if (puzzle == nullptr)
             continue;
+
+        // marker 只是占位；需要时按配置把世界 sprite 对到实际模型尺寸/表面。
+        if (target->sprite != nullptr) {
+            if (def.spriteSize[0] > 0.0f || def.spriteSize[1] > 0.0f)
+                resizeSpriteQuad(m_stage, target->sprite, def.spriteSize[0],
+                                 def.spriteSize[1]);
+            if (def.spriteOffset[0] != 0.0f || def.spriteOffset[1] != 0.0f
+                || def.spriteOffset[2] != 0.0f)
+                offsetSpriteQuad(target->sprite, def.spriteOffset, m_def.scale);
+        }
 
         // 具体 puzzle 自己决定 3D 世界里长什么样。
         puzzle->applyWorldAppearance(target->sprite);

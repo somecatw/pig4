@@ -44,9 +44,12 @@ public:
 
 signals:
     void itemDropped(const QString &id);
+    // 位置版本给一个面板里有多个槽的机关使用。
+    void itemDroppedAt(const QString &id, const QPoint &pos);
     // 物品 id 对但没落在命中区域（例如粉色槽的三角形外）。
     void dropMissed(const QString &id);
     void clicked();
+    void clickedAt(const QPoint &pos);
 
 protected:
     void dragEnterEvent(QDragEnterEvent *evt) override;

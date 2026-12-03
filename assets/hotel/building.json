@@ -44,6 +44,23 @@
       "yaw": 0.0
     },
     {
+      "id": "room_kitchen",
+      "label": "一楼·厨房",
+      "scene": "room_kitchen/room_kitchen_engine.obj",
+      "markers": "room_kitchen/room_kitchen.markers.json",
+      "cell": [1, -2, -2],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_pool",
+      "label": "一楼·游泳池",
+      "scene": "room_pool/room_pool_engine.obj",
+      "markers": "room_pool/room_pool.markers.json",
+      "cell": [0, -2, -2],
+      "span": [1, 2, 1.5],
+      "yaw": 0.0
+    },
+    {
       "id": "room_2ecorridor",
       "label": "二楼·东走廊",
       "scene": "room_2ecorridor/room_2ecorridor_engine.obj",
@@ -82,12 +99,58 @@
       "markers": "room_lifesong/room_lifesong.markers.json",
       "cell": [1, 0, 2],
       "yaw": 0.0
+    },
+    {
+      "id": "room_manager",
+      "label": "五楼·经理室",
+      "scene": "room_manager/room_manager_engine.obj",
+      "markers": "room_manager/room_manager.markers.json",
+      "cell": [0, 0, 2],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_5ncorridor",
+      "label": "五楼·北走廊",
+      "scene": "room_5ncorridor/room_5ncorridor_engine.obj",
+      "markers": "room_5ncorridor/room_5ncorridor.markers.json",
+      "cell": [0, -1, 2],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_6ncorridor",
+      "label": "六楼·北走廊",
+      "scene": "room_6ncorridor/room_6ncorridor_engine.obj",
+      "markers": "room_6ncorridor/room_6ncorridor.markers.json",
+      "cell": [0, -1, 3],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_lab",
+      "label": "六楼·研究室",
+      "scene": "room_lab/room_lab_engine.obj",
+      "markers": "room_lab/room_lab.markers.json",
+      "cell": [1, -1, 3],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_doc",
+      "label": "六楼·档案室",
+      "scene": "room_doc/room_doc_engine.obj",
+      "markers": "room_doc/room_doc.markers.json",
+      "cell": [2, -1, 3],
+      "yaw": 0.0
     }
   ],
   "blockers": [
     {
       "room": "room_2ecorridor",
       "marker": "2E_stairblock",
+      "color": "#8a5a32",
+      "depth": 8.0
+    },
+    {
+      "room": "room_manager",
+      "marker": "manager_stairblock",
       "color": "#8a5a32",
       "depth": 8.0
     }
@@ -189,12 +252,62 @@
       "prompt": "下棋",
       "event": "puzzle_1E.solved",
       "solvedText": "三子连线，机关解除"
+    },
+    {
+      "room": "room_pool",
+      "marker": "puzzle_pool",
+      "kind": "pool_keypad",
+      "interactive": true,
+      "title": "密码器",
+      "prompt": "输入密码",
+      "solution": "591274638",
+      "solvedText": "密码正确。",
+      "errorText": "密码错误。"
+    },
+    {
+      "room": "room_lifesong",
+      "marker": "puzzle_lifesong",
+      "kind": "lifesong",
+      "interactive": true,
+      "title": "生命之歌机关",
+      "prompt": "查看",
+      "solution": "2041",
+      "event": "puzzle_lifesong.solved",
+      "solvedText": "门锁解除。"
+    },
+    {
+      "room": "room_6ncorridor",
+      "marker": "puzzle_6N_lab",
+      "kind": "lab",
+      "interactive": true,
+      "title": "华容道",
+      "prompt": "查看",
+      "requireItem": "idcard",
+      "missingItemText": "需要一个门禁卡。",
+      "event": "puzzle_6N_lab.solved",
+      "solvedText": "门锁解除。"
+    },
+    {
+      "room": "room_301",
+      "marker": "TV",
+      "kind": "tv",
+      "interactive": true,
+      "title": "电视",
+      "prompt": "打开电视",
+      "requireItem": "remote",
+      "missingItemText": "电视没有反应。也许需要遥控器。",
+      "spriteSize": [19.1, 13.3],
+      "spriteOffset": [0.0, -0.7, -0.35]
     }
   ],
   "verticalLinks": [
     {
       "lower": "room_1ecorridor",
       "upper": "room_2ecorridor"
+    },
+    {
+      "lower": "room_5ncorridor",
+      "upper": "room_6ncorridor"
     }
   ],
   "portals": [
@@ -282,8 +395,80 @@
       "label": "3号钥匙"
     },
     {
+      "room": "room_1ecorridor",
+      "marker": "1E_kitchen",
+      "type": "event",
+      "label": "井字棋机关"
+    },
+    {
+      "room": "room_lifesong",
+      "marker": "lifesong_manager",
+      "type": "event",
+      "label": "机关"
+    },
+    {
       "room": "room_billard",
       "marker": "billard_5E",
+      "type": "event"
+    },
+    {
+      "room":"room_5ncorridor",
+      "marker":"5N_office",
+      "type": "key",
+      "id": "key_7",
+      "label": "7号钥匙"
+    },
+    {
+      "room":"room_5ncorridor",
+      "marker":"5N_secret",
+      "type": "key",
+      "id": "key_9",
+      "label": "9号钥匙"
+    },
+    {
+      "room": "room_2ecorridor",
+      "marker": "2E_dining1",
+      "type": "event"
+    },
+    {
+      "room":"room_kitchen",
+      "marker":"kitchen_garden",
+      "type": "key",
+      "id": "key_2",
+      "label": "2号钥匙"
+    },
+    {
+      "room":"room_pool",
+      "marker":"pool_shower",
+      "type": "key",
+      "id": "key_6",
+      "label": "6号钥匙"
+    },
+    {
+      "room":"room_6ncorridor",
+      "marker":"6N_lab",
+      "type": "event"
+    },
+    {
+      "room":"room_6ncorridor",
+      "marker":"6N_study",
+      "type": "key",
+      "id": "key_2",
+      "label": "2号钥匙"
+    },
+    {
+      "room":"room_6ncorridor",
+      "marker":"6N_conference",
+      "type": "event"
+    },
+    {
+      "room":"room_doc",
+      "marker":"doc_6W",
+      "type": "event"
+    },
+    {
+      "room":"room_doc",
+      "marker":"doc_6E",
       "type": "event"
     }
   ],
@@ -291,6 +476,14 @@
     {
       "room": "room_5wcorridor",
       "marker": "5W_billard",
+      "state": 2,
+      "prompt": "[F] 开门",
+      "notice": "危险！不要把门打开……",
+      "action": "none"
+    },
+    {
+      "room": "room_5wcorridor",
+      "marker": "5W_lifesong",
       "state": 2,
       "prompt": "[F] 开门",
       "notice": "危险！不要把门打开……",
@@ -321,12 +514,38 @@
       "room": "room_5wcorridor",
       "marker": "5W_billard",
       "action": "unlock"
+    },
+    {
+      "event": "puzzle_1E.solved",
+      "room": "room_1ecorridor",
+      "marker": "1E_kitchen",
+      "action": "unlock"
+    },
+    {
+      "event": "puzzle_lifesong.solved",
+      "room": "room_lifesong",
+      "marker": "lifesong_manager",
+      "action": "unlock"
+    },
+    {
+      "event": "puzzle_6N_lab.solved",
+      "room": "room_6ncorridor",
+      "marker": "6N_lab",
+      "action": "unlock"
     }
   ],
   "storyTriggers": [
     {
       "event": "pickup.key_3",
       "story": "_5_MeetShadow:module_1",
+      "once": true
+    },
+    {
+      "id": "meet_shadow_ready",
+      "event": "room.entered",
+      "room": "room_5wcorridor",
+      "requiresItems": ["shard_pink", "shard_orange", "idcard"],
+      "story": "_5_MeetShadow:module_2",
       "once": true
     }
   ],
@@ -337,6 +556,12 @@
       "prompt": "查看 大门",
       "notice": "酒店大门被封死了。",
       "story": "_7_Ruby:module_6"
+    },
+    {
+      "room": "room_pool",
+      "marker": "water",
+      "prompt": "查看 水面",
+      "notice": "池水很浅，水面轻轻晃动。"
     }
   ],
   "clocks": [
@@ -394,6 +619,20 @@
       "item": "shard_orange",
       "name": "橙色碎片",
       "icon": "shard:orange"
+    },
+    {
+      "room": "room_lifesong",
+      "marker": "remote",
+      "item": "remote",
+      "name": "遥控器",
+      "icon": "remote.png"
+    },
+    {
+      "room": "room_manager",
+      "marker": "item_cyan_shard",
+      "item": "shard_cyan",
+      "name": "青色碎片",
+      "icon": "shard:cyan"
     }
   ]
 }

@@ -63,10 +63,6 @@ newmtl Window_Small2
 Kd 1.0 1.0 1.0
 map_Kd Window_Small2_VRayCompleteMap.png
 
-newmtl Rectangle024
-Kd 1.0 1.0 1.0
-map_Kd Rectangle024_VRayCompleteMap.png
-
 newmtl Rectangle005
 Kd 1.0 1.0 1.0
 map_Kd Rectangle005_VRayCompleteMap.png
@@ -75,7 +71,7 @@ newmtl Rectangle001
 Kd 1.0 1.0 1.0
 map_Kd Rectangle001_VRayCompleteMap.png
 
-newmtl Houseplant_7
+newmtl Rectangle024
 Kd 1.0 1.0 1.0
-map_Kd Houseplant_7_VRayCompleteMap.png
+map_Kd Rectangle024_VRayCompleteMap.png
 

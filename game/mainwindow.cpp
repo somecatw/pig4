@@ -6,6 +6,8 @@
 #include "dev/devhooks.h"
 #include "itemicons.h"
 #include "itemui.h"
+#include "lab/labpuzzle.h"
+#include "lifesong/lifesongpuzzle.h"
 #include "overlayui.h"
 #include "elevator/elevatorpanelview.h"
 #include "puzzle.h"
@@ -218,25 +220,60 @@ MainWindow::MainWindow(QWidget *parent)
         // Puzzle 本身不依赖背包，MainWindow 作为中介连接一次即可。
         if (roomManager != nullptr) {
             for (Puzzle *puzzle : roomManager->puzzles()) {
-                auto *shard = qobject_cast<ShardPinkPuzzle *>(puzzle);
-                if (shard == nullptr)
+                if (auto *shard = qobject_cast<ShardPinkPuzzle *>(puzzle)) {
+                    connect(shard, &ShardPinkPuzzle::itemTaken, this,
+                            [this](const QString &id) {
+                        addItem(id, QStringLiteral("粉色碎片"),
+                                ItemIcons::pinkShardIcon());
+                        showGameNotice(QStringLiteral("取走了粉色碎片。"));
+                        if (roomManager != nullptr)
+                            roomManager->events().publish(
+                                QStringLiteral("shard_pink.removed"));
+                    });
+                    connect(shard, &ShardPinkPuzzle::itemInserted, this,
+                            [this](const QString &id) {
+                        removeItem(id);
+                        showGameNotice(QStringLiteral("碎片归位了。"));
+                        if (roomManager != nullptr)
+                            roomManager->events().publish(
+                                QStringLiteral("shard_pink.inserted"));
+                    });
                     continue;
-                connect(shard, &ShardPinkPuzzle::itemTaken, this,
+                }
+
+                if (auto *lab = qobject_cast<LabPuzzle *>(puzzle)) {
+                    connect(lab, &LabPuzzle::itemConsumed, this,
+                            [this](const QString &id) {
+                        removeItem(id);
+                    });
+                }
+
+                if (auto *lifesong = qobject_cast<LifesongPuzzle *>(puzzle)) {
+                    connect(lifesong, &LifesongPuzzle::itemConsumed, this,
+                            [this](const QString &id) {
+                        removeItem(id);
+                    });
+                    connect(lifesong, &LifesongPuzzle::itemReturned, this,
+                            [this](const QString &id, const QString &name,
+                                   const QImage &icon) {
+                        addItem(id, name, icon);
+                        showGameNotice(QStringLiteral("取回了“%1”。").arg(name));
+                    });
+                }
+
+                // puzzle 自己决定奖励哪个 id；这里只做背包入账。
+                connect(puzzle, &Puzzle::rewardItem, this,
                         [this](const QString &id) {
-                    addItem(id, QStringLiteral("粉色碎片"),
-                            ItemIcons::pinkShardIcon());
-                    showGameNotice(QStringLiteral("取走了粉色碎片。"));
-                    if (roomManager != nullptr)
-                        roomManager->events().publish(
-                            QStringLiteral("shard_pink.removed"));
-                });
-                connect(shard, &ShardPinkPuzzle::itemInserted, this,
-                        [this](const QString &id) {
-                    removeItem(id);
-                    showGameNotice(QStringLiteral("碎片归位了。"));
-                    if (roomManager != nullptr)
-                        roomManager->events().publish(
-                            QStringLiteral("shard_pink.inserted"));
+                    const ItemDef *def = itemCatalog.find(id);
+                    const QString name = (def != nullptr && !def->name.isEmpty())
+                        ? def->name : id;
+                    QImage icon;
+                    if (def != nullptr && !def->views.isEmpty())
+                        icon = def->views.first().image;
+                    if (icon.isNull())
+                        icon = ItemIcons::pickupIcon(QString(), id);
+                    addItem(id, name, icon);
+                    showGameNotice(QStringLiteral("得到“%1”。").arg(name));
                 });
             }
         }
@@ -347,6 +384,10 @@ bool MainWindow::raycastTarget(const InteractTarget &target, const Ray &ray, flo
 
 void MainWindow::setTargetHighlight(const InteractTarget &target, bool on)
 {
+    // 电视等需要保持原色的 puzzle 可以关闭 hover 高亮；提示仍然正常显示。
+    if (target.puzzle != nullptr && !target.puzzle->def().highlight)
+        return;
+
     auto apply = [&](GameObject *obj) {
         if (obj == nullptr) return;
         obj->forEach([&](MeshActor *actor) {
@@ -445,6 +486,9 @@ void MainWindow::updateInteraction()
     int best = -1;
     for (int i = 0; i < targets.size(); ++i) {
         if (targets[i].collected) continue;
+        if (targets[i].puzzle != nullptr
+            && targets[i].puzzle->blocksFurtherInteraction())
+            continue;
         float dis = 0.0f;
         if (!raycastTarget(targets[i], ray, dis)) continue;
         if (dis <= maxInteractDis && dis <= bestDis + surfaceTolerance) {
@@ -498,6 +542,7 @@ void MainWindow::addItem(const QString &id, const QString &name, const QImage &i
     inventory.push_back(item);
     inventoryIndex = inventory.size() - 1;
     refreshInventoryUi();
+    checkRoomStoryTriggers();
 }
 
 void MainWindow::cycleInventory(int delta)
@@ -593,8 +638,16 @@ void MainWindow::interactHovered()
     if (target.puzzle != nullptr) {
         if (!target.puzzle->interactive())
             return;
-        if (target.puzzle->solved()) {
-            showGameNotice(QStringLiteral("门锁已经解除了。"));
+        if (target.puzzle->blocksFurtherInteraction())
+            return;
+        if (!target.puzzle->requiredItem().isEmpty()
+            && selectedItemId() != target.puzzle->requiredItem()) {
+            showGameNotice(target.puzzle->missingItemNotice());
+            return;
+        }
+        if (target.puzzle->activateInWorld()) {
+            // 电视开机后不再参与准星/高亮；立刻清掉当前 hover 状态。
+            setHoveredTarget(-1);
             return;
         }
         openPuzzle(target.puzzle);
@@ -745,7 +798,8 @@ void MainWindow::hideOverlay(OverlayContent *content)
 
 void MainWindow::openPuzzle(Puzzle *puzzle)
 {
-    if (puzzle == nullptr || stageOverlay == nullptr || puzzle->solved())
+    if (puzzle == nullptr || stageOverlay == nullptr
+        || (puzzle->solved() && !puzzle->allowsPostSolveInteraction()))
         return;
     if (stageOverlay->hasContent())
         return;
@@ -916,23 +970,57 @@ void MainWindow::installStoryTriggers()
         return;
 
     for (const StoryTriggerDef &trigger : roomManager->building().storyTriggers) {
-        roomManager->events().on(trigger.event, [this, trigger] {
-            if (storyTriggersSuppressed())
-                return;
-            if (trigger.once && firedStoryTriggers.contains(trigger.event))
-                return;
-            if (stageOverlay == nullptr || stageOverlay->hasContent())
-                return;
-
-            if (trigger.once)
-                firedStoryTriggers.insert(trigger.event);
-            qDebug() << "story trigger:" << trigger.event
+        // 带 room 的触发由 checkRoomStoryTriggers 在进房/背包变化时检查。
+        if (!trigger.room.isEmpty()) {
+            qDebug() << "story room trigger:" << trigger.id << trigger.room
                      << "->" << trigger.story;
-            playStoryRequest(trigger.story);
+            continue;
+        }
+
+        roomManager->events().on(trigger.event, [this, trigger] {
+            tryFireStoryTrigger(trigger);
         });
         qDebug() << "story trigger connection:" << trigger.event
                  << "->" << trigger.story << "once" << trigger.once;
     }
+}
+
+QString MainWindow::storyTriggerKey(const StoryTriggerDef &trigger) const
+{
+    if (!trigger.id.isEmpty())
+        return trigger.id;
+    return trigger.event + QLatin1Char('\n') + trigger.story;
+}
+
+bool MainWindow::tryFireStoryTrigger(const StoryTriggerDef &trigger)
+{
+    if (storyTriggersSuppressed())
+        return false;
+    if (stageOverlay == nullptr || stageOverlay->hasContent())
+        return false;
+    if (trigger.once && firedStoryTriggers.contains(storyTriggerKey(trigger)))
+        return false;
+    if (!trigger.room.isEmpty() && currentRoom != trigger.room)
+        return false;
+
+    for (const QString &required : trigger.requiresItems) {
+        bool owned = false;
+        for (const InventoryItem &item : inventory) {
+            if (item.id == required) {
+                owned = true;
+                break;
+            }
+        }
+        if (!owned)
+            return false;
+    }
+
+    if (trigger.once)
+        firedStoryTriggers.insert(storyTriggerKey(trigger));
+    qDebug() << "story trigger:" << trigger.id << trigger.event
+             << "->" << trigger.story;
+    playStoryRequest(trigger.story);
+    return true;
 }
 
 void MainWindow::handleStoryCommand(const StoryCommand &command,
@@ -1180,15 +1268,26 @@ void MainWindow::startIntroStory()
 
 void MainWindow::checkRoomStoryTriggers()
 {
-    if (lobbyCryPlayed || storyTriggersSuppressed()
-        || currentRoom != QStringLiteral("room_lobby")) {
+    if (storyTriggersSuppressed())
         return;
-    }
     if (stageOverlay == nullptr || stageOverlay->hasContent())
         return;
 
-    lobbyCryPlayed = true;
-    playStoryRequest(QStringLiteral("_7_Ruby:module_2"));
+    // 大堂哭声是早期的硬编码示例；数据驱动的房间触发放在它后面。
+    if (!lobbyCryPlayed && currentRoom == QStringLiteral("room_lobby")) {
+        lobbyCryPlayed = true;
+        playStoryRequest(QStringLiteral("_7_Ruby:module_2"));
+        return;
+    }
+
+    if (roomManager == nullptr)
+        return;
+    for (const StoryTriggerDef &trigger : roomManager->building().storyTriggers) {
+        if (trigger.room.isEmpty())
+            continue;
+        if (tryFireStoryTrigger(trigger))
+            return;
+    }
 }
 
 void MainWindow::closeStory()
@@ -1229,6 +1328,7 @@ bool MainWindow::removeItem(const QString &id)
         else if (inventoryIndex >= inventory.size())
             inventoryIndex = inventory.size() - 1;
         refreshInventoryUi();
+        checkRoomStoryTriggers();
         return true;
     }
     return false;
@@ -1949,6 +2049,13 @@ void MainWindow::updateDebugOverlay()
             cellText = QStringLiteral("[%1, %2, %3]")
                 .arg(room->def.cell[0]).arg(room->def.cell[1])
                 .arg(room->def.cell[2]);
+            if (room->def.span[0] != 1.0f || room->def.span[1] != 1.0f
+                || room->def.span[2] != 1.0f) {
+                cellText += QStringLiteral(" span [%1, %2, %3]")
+                    .arg(QString::number(room->def.span[0], 'g', 3),
+                         QString::number(room->def.span[1], 'g', 3),
+                         QString::number(room->def.span[2], 'g', 3));
+            }
         }
     }
     const QStringList renderRooms = roomManager != nullptr

@@ -408,3 +408,12 @@ int Stage3D::addRuntimeMesh(const Mesh &mesh){
     raytestManager.appendMesh(assetManager.getMeshes()[id]);
     return id;
 }
+
+void Stage3D::updateRuntimeMesh(int meshID, const Mesh &mesh){
+    auto &meshes = assetManager.getMeshes();
+    if(meshID < 0 || meshID >= int(meshes.size())) return;
+    Mesh updated = mesh;
+    updated.meshID = uint(meshID);
+    meshes[meshID] = updated;
+    raytestManager.rebuildMesh(meshID, updated);
+}
