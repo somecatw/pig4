@@ -1,0 +1,104 @@
+#include "keypadpuzzle.h"
+#include "keypadart.h"
+#include "keypadview.h"
+
+KeypadPuzzle::KeypadPuzzle(const PuzzleDef &def, MeshActor *sprite,
+                           QObject *parent)
+    : Puzzle(def, sprite, parent)
+    , m_solution(def.config.value("solution").toString())
+    , m_event(def.config.value("event").toString())
+    , m_solvedText(def.config.value("solvedText").toString(
+          QStringLiteral("密码正确，门锁解除")))
+    , m_errorText(def.config.value("errorText").toString(
+          QStringLiteral("没有反应……")))
+    , m_prompt(def.config.value("prompt").toString(QStringLiteral("交互")))
+{
+}
+
+QString KeypadPuzzle::debugStateText() const
+{
+    return m_solved ? QStringLiteral("Solved") : QString();
+}
+
+void KeypadPuzzle::applyWorldAppearance(MeshActor *sprite)
+{
+    if (sprite == nullptr)
+        return;
+    setWorldTexture(keypadPuzzleImage());
+}
+
+PuzzleView *KeypadPuzzle::createKeypadView(QWidget *parent)
+{
+    return new KeypadPuzzleView(parent);
+}
+
+void KeypadPuzzle::markKeypadCompleted()
+{
+    if (m_solved)
+        return;
+    m_solved = true;
+    emit closeViewRequested();
+    if (!m_event.isEmpty())
+        emit eventPublished(m_event);
+    if (!m_solvedText.isEmpty())
+        emit noticeRequested(m_solvedText);
+}
+
+void KeypadPuzzle::onKeypadSolved(PuzzleView *)
+{
+    markKeypadCompleted();
+}
+
+PuzzleView *KeypadPuzzle::createView(QWidget *parent)
+{
+    PuzzleView *view = createKeypadView(parent);
+    if (view == nullptr)
+        return nullptr;
+    m_input.clear();
+
+    auto showFeedback = [view](const QString &text) {
+        view->applyEvent(PuzzleViewEvent{
+            QString::fromLatin1(KeypadViewEvents::Feedback),
+            {{QString::fromLatin1(KeypadViewEvents::Text), text},
+             {QString::fromLatin1(KeypadViewEvents::DurationMs), 900}}
+        });
+    };
+
+    connect(view, &PuzzleView::viewEvent, this,
+            [this, view, showFeedback](const PuzzleViewEvent &event) {
+        if (m_solved
+            || event.type != QLatin1String(KeypadViewEvents::Digit)) {
+            return;
+        }
+
+        const int digit = event.payload.value(
+            QString::fromLatin1(KeypadViewEvents::Value)).toInt();
+        if (digit < 1 || digit > 9)
+            return;
+
+        m_input += QString::number(digit);
+        if (m_solution.isEmpty()) {
+            m_input.clear();
+            onKeypadSolved(view);
+            return;
+        }
+
+        // 只有输入完整长度后才统一判断对错，避免逐位泄露密码空间。
+        if (m_input.size() < m_solution.size())
+            return;
+
+        const bool ok = m_input == m_solution;
+        m_input.clear();
+        if (ok)
+            onKeypadSolved(view);
+        else
+            showFeedback(keypadErrorText());
+    });
+
+    return view;
+}
+
+Puzzle *createKeypadPuzzle(const PuzzleDef &def, MeshActor *sprite)
+{
+    return new KeypadPuzzle(def, sprite);
+}

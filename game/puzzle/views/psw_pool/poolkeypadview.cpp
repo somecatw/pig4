@@ -1,5 +1,6 @@
 #include "poolkeypadview.h"
 
+#include "keypad/keypadview.h"
 #include "poolart.h"
 
 #include <QHBoxLayout>

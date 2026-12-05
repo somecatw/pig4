@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QHash>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 #include <QList>
@@ -167,42 +168,19 @@ struct PickupDef
     QString icon;
 };
 
-// Puzzle 配置。Puzzle 本体是 SPR，interactive=false 时只作为可高亮线索。
+// Puzzle 挂载信息：只描述场景定位、机关类型和可选的原始 JSON 参数。
+// 交互提示、事件、道具规则和状态全部由具体 Puzzle 子类自己维护。
 struct PuzzleDef
 {
     QString room;
     QString marker;
-    QString kind = QStringLiteral("keypad");
-    bool interactive = true;
-    QString title;
-    QString prompt;
-    QString solution;   // keypad 密码；暂时留空表示任意输入都完成
-    QString event;      // 完成后发布的 GameEvents 事件
-    QString solvedText;
-    QString errorText;  // password_keypad 输错时的提示
-    QString requiredItem;   // 需要先在背包里选中的物品，例如 TV 的遥控器
-    QString missingItemText;
-    bool highlight = true;  // 世界 sprite 是否参与准星 hover 高亮
+    QString kind;
     // PH marker 只代表位置，尺寸不一定等于实际道具。spriteSize 用房间源
     // 单位覆盖世界 sprite 的宽/高（任一轴 <=0 保持原值）；spriteOffset
     // 是相对 marker 的源坐标偏移，用来把 sprite 对到实际模型表面。
     float spriteSize[2] = {0.0f, 0.0f};
     float spriteOffset[3] = {0.0f, 0.0f, 0.0f};
-    QStringList floors; // elevator_panel 的楼层列表，例如 1F..6F
-    QString item;       // 槽位 puzzle 接受/容纳的 item id，例如 shard_pink
-    bool filled = false; // 槽位 puzzle 的初始状态
-
-    // 字母密码器（letter_keypad / password_keypad）：
-    // keys 按行优先排列；columns 是每行按键数；solution 的长度就是密码位数。
-    // 特殊键是可选的，标签必须出现在 keys 里：
-    //   clearKey     清空当前输入
-    //   backspaceKey 删除一位
-    //   submitKey    提交；不配置时输满 solution 长度自动校验
-    QStringList keys;
-    int columns = 3;
-    QString clearKey;
-    QString backspaceKey;
-    QString submitKey;
+    QJsonObject config;
 };
 
 struct BuildingDef

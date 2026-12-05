@@ -1,4 +1,4 @@
-#include "puzzleart.h"
+#include "keypadart.h"
 
 #include <QFont>
 #include <QPainter>

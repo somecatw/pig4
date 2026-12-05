@@ -1,5 +1,5 @@
-#ifndef PUZZLEART_H
-#define PUZZLEART_H
+#ifndef KEYPADART_H
+#define KEYPADART_H
 
 #include <QImage>
 
@@ -7,4 +7,4 @@
 // 尺寸和 KeypadPuzzleView 的布局严格对应：356 = 18*2 + 100*3 + 10*2。
 QImage keypadPuzzleImage();
 
-#endif // PUZZLEART_H
+#endif // KEYPADART_H

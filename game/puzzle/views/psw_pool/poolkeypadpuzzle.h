@@ -1,16 +1,15 @@
 #ifndef POOLKEYPADPUZZLE_H
 #define POOLKEYPADPUZZLE_H
 
-#include "puzzle.h"
+#include "keypad/keypadpuzzle.h"
 
-// 游泳池密码器的 puzzle 逻辑和外观都在 psw_pool 目录内，中央只保留
-// createPoolKeypadPuzzle 工厂入口。密码正确后柜门滑开，露出临时门禁卡；
-// 点击面板只上报通用 click，是否取卡由这里判断。
+// 游泳池密码柜：密码正确后柜门向左滑开露出临时门禁卡，点击取走卡片后完成。
 class PoolKeypadPuzzle : public KeypadPuzzle
 {
     Q_OBJECT
 public:
-    using KeypadPuzzle::KeypadPuzzle;
+    explicit PoolKeypadPuzzle(const PuzzleDef &def, MeshActor *sprite,
+                              QObject *parent = nullptr);
 
     void applyWorldAppearance(MeshActor *sprite) override;
 
@@ -25,6 +24,7 @@ private:
     void takeReward();
 };
 
+QImage initialPoolKeypadImage();
 Puzzle *createPoolKeypadPuzzle(const PuzzleDef &def, MeshActor *sprite);
 
 #endif // POOLKEYPADPUZZLE_H

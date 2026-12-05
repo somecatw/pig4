@@ -160,142 +160,81 @@
       "room": "room_303",
       "marker": "puzzle_303",
       "kind": "keypad",
-      "interactive": true,
-      "title": "机关",
-      "prompt": "交互",
       "solution": "9132",
-      "event": "puzzle_303.solved",
-      "solvedText": "密码正确，门锁解除"
+      "event": "puzzle_303.solved"
     },
     {
       "room": "room_1wcorridor",
       "marker": "elevator_panel_1F",
       "kind": "elevator_panel",
-      "interactive": true,
-      "title": "电梯",
-      "prompt": "选择楼层",
       "floors": ["1F", "3F", "5F"]
     },
     {
       "room": "room_3wcorridor",
       "marker": "elevator_panel_3F",
       "kind": "elevator_panel",
-      "interactive": true,
-      "title": "电梯",
-      "prompt": "选择楼层",
       "floors": ["1F", "3F", "5F"]
     },
     {
       "room": "room_5wcorridor",
       "marker": "elevator_panel_5F",
       "kind": "elevator_panel",
-      "interactive": true,
-      "title": "电梯",
-      "prompt": "选择楼层",
       "floors": ["1F", "3F", "5F"]
     },
     {
       "room": "room_1wcorridor",
       "marker": "call_elevator_1F",
-      "kind": "elevator_call",
-      "interactive": true,
-      "title": "电梯",
-      "prompt": "按电梯"
+      "kind": "elevator_call"
     },
     {
       "room": "room_3wcorridor",
       "marker": "call_elevator_3F",
-      "kind": "elevator_call",
-      "interactive": true,
-      "title": "电梯",
-      "prompt": "按电梯"
+      "kind": "elevator_call"
     },
     {
       "room": "room_5wcorridor",
       "marker": "call_elevator_5F",
-      "kind": "elevator_call",
-      "interactive": true,
-      "title": "电梯",
-      "prompt": "按电梯"
+      "kind": "elevator_call"
     },
     {
       "room": "room_3wcorridor",
       "marker": "puzzle_3W",
-      "kind": "shard_pink",
-      "interactive": true,
-      "title": "粉色碎片",
-      "prompt": "查看",
-      "item": "shard_pink",
-      "filled": true
+      "kind": "shard_pink"
     },
     {
       "room": "room_5wcorridor",
       "marker": "5W_puzzle1",
       "kind": "letter_keypad",
-      "interactive": true,
-      "title": "密码器",
-      "prompt": "输入密码",
       "solution": "retaw",
       "keys": ["a", "b", "c", "d", "e", "f", "r", "s", "t", "w", "z", "C"],
       "columns": 3,
       "clearKey": "C",
-      "event": "5W_puzzle1.solved",
-      "solvedText": "密码正确，门锁解除",
-      "errorText": "没有反应……"
+      "event": "5W_puzzle1.solved"
     },
     {
       "room": "room_1ecorridor",
       "marker": "puzzle_1E",
-      "kind": "chess",
-      "interactive": true,
-      "title": "井字棋机关",
-      "prompt": "下棋",
-      "event": "puzzle_1E.solved",
-      "solvedText": "三子连线，机关解除"
+      "kind": "chess"
     },
     {
       "room": "room_pool",
       "marker": "puzzle_pool",
-      "kind": "pool_keypad",
-      "interactive": true,
-      "title": "密码器",
-      "prompt": "输入密码",
-      "solution": "591274638",
-      "solvedText": "密码正确。",
-      "errorText": "密码错误。"
+      "kind": "pool_keypad"
     },
     {
       "room": "room_lifesong",
       "marker": "puzzle_lifesong",
-      "kind": "lifesong",
-      "interactive": true,
-      "title": "生命之歌机关",
-      "prompt": "查看",
-      "solution": "2041",
-      "event": "puzzle_lifesong.solved",
-      "solvedText": "门锁解除。"
+      "kind": "lifesong"
     },
     {
       "room": "room_6ncorridor",
       "marker": "puzzle_6N_lab",
-      "kind": "lab",
-      "interactive": true,
-      "title": "华容道",
-      "prompt": "查看",
-      "requireItem": "idcard",
-      "missingItemText": "需要一个门禁卡。",
-      "event": "puzzle_6N_lab.solved",
-      "solvedText": "门锁解除。"
+      "kind": "lab"
     },
     {
       "room": "room_301",
       "marker": "TV",
       "kind": "tv",
-      "interactive": true,
-      "title": "电视",
-      "prompt": "打开电视",
-      "requireItem": "remote",
-      "missingItemText": "电视没有反应。也许需要遥控器。",
       "spriteSize": [19.1, 13.3],
       "spriteOffset": [0.0, -0.7, -0.35]
     }
@@ -536,6 +475,13 @@
   ],
   "storyTriggers": [
     {
+      "id": "lobby_cry",
+      "event": "room.entered",
+      "room": "room_lobby",
+      "story": "_7_Ruby:module_2",
+      "once": true
+    },
+    {
       "event": "pickup.key_3",
       "story": "_5_MeetShadow:module_1",
       "once": true
@@ -585,6 +531,20 @@
     }
   ],
   "pickups": [
+    {
+      "room": "room_301",
+      "marker": "silver_key",
+      "item": "silver_key",
+      "name": "银质小钥匙",
+      "icon": "silver_key.png"
+    },
+    {
+      "room": "room_303",
+      "marker": "moon",
+      "item": "moon_block",
+      "name": "月亮积木",
+      "icon": "moon.png"
+    },
     {
       "room": "room_lobby",
       "marker": "item_key1",

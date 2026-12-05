@@ -1,4 +1,5 @@
 #include "itemcatalog.h"
+#include "itemicons.h"
 
 #include <QDebug>
 #include <QDir>
@@ -110,4 +111,27 @@ ItemDef ItemCatalog::definitionFor(const QString &id, const QString &fallbackNam
         def.views.push_back(fallback);
     }
     return def;
+}
+
+ItemCatalog::Display ItemCatalog::resolveDisplay(const QString &id) const
+{
+    Display result;
+    const ItemDef *def = find(id);
+    if (def != nullptr && !def->name.isEmpty())
+        result.name = def->name;
+    else
+        result.name = ItemIcons::nameForItemId(id);
+
+    // 数字钥匙优先走程序化钥匙图标，其次 items.json 视图，最后按 id 回退。
+    if (id.startsWith(QStringLiteral("key_"))) {
+        bool ok = false;
+        const int number = id.mid(4).toInt(&ok);
+        if (ok && number > 0)
+            result.icon = ItemIcons::keyIcon(ItemIcons::silver(), number);
+    }
+    if (result.icon.isNull() && def != nullptr && !def->views.isEmpty())
+        result.icon = def->views.first().image;
+    if (result.icon.isNull())
+        result.icon = ItemIcons::iconForItemId(id);
+    return result;
 }

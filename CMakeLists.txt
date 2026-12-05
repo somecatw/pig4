@@ -55,6 +55,10 @@ set(PIG4_SOURCES
     engine/stage3d.h engine/stage3d.cpp
 
     game/mainwindow.h game/mainwindow.cpp game/mainwindow.ui
+    game/playercontroller.h game/playercontroller.cpp
+    game/elevatorsystem.h game/elevatorsystem.cpp
+    game/storydirector.h game/storydirector.cpp
+    game/debugoverlayinfo.h game/debugoverlayinfo.cpp
     game/gameui.h game/gameui.cpp
     game/dialoguepanel.h game/dialoguepanel.cpp
     game/gameevents.h game/gameevents.cpp
@@ -75,14 +79,19 @@ set(PIG4_SOURCES
     game/item/itemui.h game/item/itemui.cpp
     game/puzzle/puzzle.h game/puzzle/puzzle.cpp
     game/puzzle/puzzleui.h game/puzzle/puzzleui.cpp
-    game/puzzle/puzzleart.h game/puzzle/puzzleart.cpp
     game/puzzle/shardart.h game/puzzle/shardart.cpp
+    game/puzzle/views/keypad/keypadart.h game/puzzle/views/keypad/keypadart.cpp
+    game/puzzle/views/keypad/keypadview.h game/puzzle/views/keypad/keypadview.cpp
+    game/puzzle/views/keypad/keypadpuzzle.h game/puzzle/views/keypad/keypadpuzzle.cpp
     game/puzzle/views/password/passwordart.h game/puzzle/views/password/passwordart.cpp
     game/puzzle/views/password/passwordkeypadview.h game/puzzle/views/password/passwordkeypadview.cpp
+    game/puzzle/views/password/passwordkeypadpuzzle.h game/puzzle/views/password/passwordkeypadpuzzle.cpp
     game/puzzle/views/elevator/elevatorart.h game/puzzle/views/elevator/elevatorart.cpp
     game/puzzle/views/elevator/elevatorpanelview.h game/puzzle/views/elevator/elevatorpanelview.cpp
+    game/puzzle/views/elevator/elevatorpuzzle.h game/puzzle/views/elevator/elevatorpuzzle.cpp
     game/puzzle/views/chess/chessart.h game/puzzle/views/chess/chessart.cpp
     game/puzzle/views/chess/chesspuzzleview.h game/puzzle/views/chess/chesspuzzleview.cpp
+    game/puzzle/views/chess/chesspuzzle.h game/puzzle/views/chess/chesspuzzle.cpp
     game/puzzle/views/lab/labart.h game/puzzle/views/lab/labart.cpp
     game/puzzle/views/lab/labview.h game/puzzle/views/lab/labview.cpp
     game/puzzle/views/lab/labpuzzle.h game/puzzle/views/lab/labpuzzle.cpp
@@ -92,7 +101,10 @@ set(PIG4_SOURCES
     game/puzzle/views/psw_pool/poolart.h game/puzzle/views/psw_pool/poolart.cpp
     game/puzzle/views/psw_pool/poolkeypadview.h game/puzzle/views/psw_pool/poolkeypadview.cpp
     game/puzzle/views/psw_pool/poolkeypadpuzzle.h game/puzzle/views/psw_pool/poolkeypadpuzzle.cpp
+    game/puzzle/views/shard_pink/shardpinkview.h game/puzzle/views/shard_pink/shardpinkview.cpp
+    game/puzzle/views/shard_pink/shardpinkpuzzle.h game/puzzle/views/shard_pink/shardpinkpuzzle.cpp
     game/puzzle/views/TV/tvart.h game/puzzle/views/TV/tvart.cpp
+    game/puzzle/views/TV/tvpuzzle.h game/puzzle/views/TV/tvpuzzle.cpp
     game/dev/devhooks.h game/dev/devhooks.cpp
     game/main.cpp
 )

@@ -13,6 +13,7 @@
 #include "puzzleui.h"
 #include "room.h"
 #include "roommanager.h"
+#include "shard_pink/shardpinkpuzzle.h"
 #include "stage3d.h"
 #include "storyui.h"
 #include "transform.h"
@@ -87,43 +88,6 @@ QImage shardPreviewIcon(int index)
     return ItemIcons::triangleShardIcon(kShardPreviews[index].color, index);
 }
 
-// 没有 items.json 视图、也不是场景 pickup 的 id，按命名规则现画图标。
-QImage iconForItemId(const QString &id)
-{
-    if (id == QStringLiteral("paper"))
-        return ItemIcons::imageIcon(QStringLiteral("paper_fold.png"));
-    if (id.startsWith(QStringLiteral("key_"))) {
-        bool ok = false;
-        const int number = id.mid(4).toInt(&ok);
-        if (ok && number > 0)
-            return ItemIcons::keyIcon(ItemIcons::silver(), number);
-    }
-    if (id.startsWith(QStringLiteral("shard_"))) {
-        for (int i = 0; i < kShardPreviewCount; ++i) {
-            if (id == QLatin1String(kShardPreviews[i].id))
-                return shardPreviewIcon(i);
-        }
-    }
-    return ItemIcons::pickupIcon(QString(), id);
-}
-
-QString nameForItemId(const QString &id)
-{
-    if (id.startsWith(QStringLiteral("key_"))) {
-        bool ok = false;
-        const int number = id.mid(4).toInt(&ok);
-        if (ok && number > 0)
-            return QStringLiteral("%1号钥匙").arg(number);
-    }
-    for (int i = 0; i < kShardPreviewCount; ++i) {
-        if (id == QLatin1String(kShardPreviews[i].id))
-            return QString::fromUtf8(kShardPreviews[i].name);
-    }
-    if (id == QStringLiteral("paper"))
-        return QStringLiteral("纸团");
-    return id;
-}
-
 } // namespace
 
 void DevHooks::giveShardPreview(MainWindow &window, int index)
@@ -133,8 +97,7 @@ void DevHooks::giveShardPreview(MainWindow &window, int index)
                    shardPreviewIcon(index));
 }
 
-// PIG4_GIVE=<任意道具 id>：优先 items.json 的视图，其次 building.json
-// 的 pickup 配置，最后按 id 规则生成图标。
+// PIG4_GIVE=<任意道具 id>：优先 items.json，其次场景 pickup 配置，最后按 id 规则生成。
 void DevHooks::giveItemById(MainWindow &window, const QString &id)
 {
     const ItemDef *def = window.itemCatalog.find(id);
@@ -155,10 +118,11 @@ void DevHooks::giveItemById(MainWindow &window, const QString &id)
         }
     }
 
+    const auto fallback = window.itemCatalog.resolveDisplay(id);
     if (icon.isNull())
-        icon = iconForItemId(id);
+        icon = fallback.icon;
     if (name.isEmpty())
-        name = nameForItemId(id);
+        name = fallback.name;
     window.addItem(id, name.isEmpty() ? id : name, icon);
 }
 
@@ -317,13 +281,12 @@ void DevHooks::startup(MainWindow &window)
         window.updateDebugOverlay();
     }
 
-    // PIG4_OPEN_PUZZLE=puzzle_303 直接打开某个 puzzle 的操作界面。
+    // PIG4_OPEN_PUZZLE=puzzle_303 直接触发某个 puzzle。
     const QString openPuzzleTest = qEnvironmentVariable("PIG4_OPEN_PUZZLE");
     if (!openPuzzleTest.isEmpty() && window.roomManager != nullptr) {
         for (InteractTarget &target : window.roomManager->interactables()) {
             if (target.id == openPuzzleTest && target.puzzle != nullptr) {
-                if (!target.puzzle->activateInWorld())
-                    window.openPuzzle(target.puzzle);
+                target.puzzle->debugActivate();
                 break;
             }
         }

@@ -286,11 +286,60 @@ QImage pickupIcon(const QString &icon, const QString &itemId)
                 return triangleShardIcon(shard.color, shard.variant);
         }
     }
-    if (!icon.isEmpty())
-        return imageIcon(icon);
+    if (!icon.isEmpty()) {
+        const QImage loaded = imageIcon(icon);
+        if (!loaded.isNull())
+            return loaded;
+    }
+    if (itemId == QStringLiteral("silver_key") || icon == QStringLiteral("silver_key.png"))
+        return keyIcon(silver());
+    if (itemId == QStringLiteral("moon_block") || icon == QStringLiteral("moon.png"))
+        return moonBlockIcon();
     if (!itemId.isEmpty())
         return imageIcon(itemId + QStringLiteral(".png"));
     return {};
+}
+
+QImage iconForItemId(const QString &itemId)
+{
+    if (itemId == QStringLiteral("paper"))
+        return imageIcon(QStringLiteral("paper_fold.png"));
+    if (itemId.startsWith(QStringLiteral("key_"))) {
+        bool ok = false;
+        const int number = itemId.mid(4).toInt(&ok);
+        if (ok && number > 0)
+            return keyIcon(silver(), number);
+    }
+    if (itemId.startsWith(QStringLiteral("shard_")))
+        return pickupIcon(QStringLiteral("shard:") + itemId.mid(6), itemId);
+    return pickupIcon(QString(), itemId);
+}
+
+QString nameForItemId(const QString &itemId)
+{
+    if (itemId.startsWith(QStringLiteral("key_"))) {
+        bool ok = false;
+        const int number = itemId.mid(4).toInt(&ok);
+        if (ok && number > 0)
+            return QStringLiteral("%1号钥匙").arg(number);
+    }
+    static const struct { const char *id; const char *name; } kShards[] = {
+        {"shard_pink",   "粉色碎片"},
+        {"shard_orange", "橙色碎片"},
+        {"shard_cyan",   "青色碎片"},
+        {"shard_blue",   "蓝色碎片"},
+        {"shard_red",    "红色碎片"},
+        {"shard_yellow", "黄色碎片"},
+        {"shard_purple", "紫色碎片"},
+        {"shard_green",  "绿色碎片"},
+    };
+    for (const auto &s : kShards) {
+        if (itemId == QLatin1String(s.id))
+            return QString::fromUtf8(s.name);
+    }
+    if (itemId == QStringLiteral("paper"))
+        return QStringLiteral("纸团");
+    return itemId;
 }
 
 QImage triangleShardIcon(const QColor &color, int variant)

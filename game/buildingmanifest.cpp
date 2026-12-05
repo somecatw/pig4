@@ -292,16 +292,6 @@ BuildingDef BuildingManifest::load(const QString &path)
         puzzle.room = o.value("room").toString();
         puzzle.marker = o.value("marker").toString();
         puzzle.kind = o.value("kind").toString(QStringLiteral("keypad"));
-        puzzle.interactive = o.value("interactive").toBool(true);
-        puzzle.title = o.value("title").toString();
-        puzzle.prompt = o.value("prompt").toString();
-        puzzle.solution = o.value("solution").toString();
-        puzzle.event = o.value("event").toString();
-        puzzle.solvedText = o.value("solvedText").toString();
-        puzzle.errorText = o.value("errorText").toString();
-        puzzle.requiredItem = o.value("requireItem").toString();
-        puzzle.missingItemText = o.value("missingItemText").toString();
-        puzzle.highlight = o.value("highlight").toBool(true);
         const QJsonArray spriteSize = o.value("spriteSize").toArray();
         if (spriteSize.size() == 2) {
             for (int i = 0; i < 2; ++i)
@@ -312,26 +302,7 @@ BuildingDef BuildingManifest::load(const QString &path)
             for (int i = 0; i < 3; ++i)
                 puzzle.spriteOffset[i] = float(spriteOffset[i].toDouble(0.0));
         }
-        puzzle.item = o.value("item").toString();
-        puzzle.filled = o.value("filled").toBool(false);
-        puzzle.columns = o.value("columns").toInt(3);
-        if (puzzle.columns < 1)
-            puzzle.columns = 1;
-        puzzle.clearKey = o.value("clearKey").toString();
-        puzzle.backspaceKey = o.value("backspaceKey").toString();
-        puzzle.submitKey = o.value("submitKey").toString();
-        const QJsonArray floors = o.value("floors").toArray();
-        for (const QJsonValue &floorValue : floors) {
-            const QString floor = floorValue.toString();
-            if (!floor.isEmpty())
-                puzzle.floors.push_back(floor);
-        }
-        const QJsonArray keys = o.value("keys").toArray();
-        for (const QJsonValue &keyValue : keys) {
-            const QString key = keyValue.toString();
-            if (!key.isEmpty())
-                puzzle.keys.push_back(key);
-        }
+        puzzle.config = o;
         if (!puzzle.room.isEmpty() && !puzzle.marker.isEmpty())
             def.puzzles.push_back(puzzle);
         else

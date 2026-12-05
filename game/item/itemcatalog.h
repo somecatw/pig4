@@ -44,6 +44,14 @@ public:
     // 已配置的全部道具 id（字典序），调试发全道具时用。
     QStringList ids() const;
 
+    struct Display
+    {
+        QString name;
+        QImage icon;
+    };
+    // 按 id 解析入包用的名称和图标：优先 items.json，回退 ItemIcons 规则。
+    Display resolveDisplay(const QString &id) const;
+
 private:
     QHash<QString, ItemDef> m_items;
 };

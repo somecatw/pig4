@@ -7,20 +7,38 @@
 
 QVector<int> labInitialBoard()
 {
-    // 参考图 1：B G H / F 空 E / A C D。
     return {2, 7, 8, 6, 0, 5, 1, 3, 4};
 }
 
 QVector<int> labTargetBoard()
 {
-    // 参考图 2：A B C / D 空 E / F G H。
     return {1, 2, 3, 4, 0, 5, 6, 7, 8};
 }
 
 LabPuzzle::LabPuzzle(const PuzzleDef &def, MeshActor *sprite, QObject *parent)
     : Puzzle(def, sprite, parent)
     , m_board(labInitialBoard())
+    , m_event(def.config.value("event").toString(
+          QStringLiteral("puzzle_6N_lab.solved")))
+    , m_solvedText(def.config.value("solvedText").toString(
+          QStringLiteral("门锁解除。")))
 {
+}
+
+QString LabPuzzle::debugStateText() const
+{
+    return m_solved ? QStringLiteral("Solved") : QString();
+}
+
+void LabPuzzle::interact(const QString &selectedItemId)
+{
+    if (m_solved)
+        return;
+    if (selectedItemId != QStringLiteral("idcard")) {
+        emit noticeRequested(QStringLiteral("需要一个门禁卡。"));
+        return;
+    }
+    emit openViewRequested();
 }
 
 bool LabPuzzle::isSolved() const
@@ -96,7 +114,6 @@ PuzzleView *LabPuzzle::createView(QWidget *parent)
             const bool solvedNow = isSolved();
             if (solvedNow) {
                 m_readerOpen = true;
-                // 即使玩家在滑开动画中途关掉界面，世界里的面板也要变成刷卡器。
                 applyWorldAppearance(sprite());
             }
             sendState(view, solvedNow);
@@ -113,7 +130,7 @@ PuzzleView *LabPuzzle::createView(QWidget *parent)
         }
 
         if (event.type == QLatin1String(LabViewEvents::Swipe)) {
-            if (!m_readerOpen)
+            if (!m_readerOpen || m_solved)
                 return;
             const QString itemId = event.payload.value(
                 QString::fromLatin1(LabViewEvents::ItemId)).toString();
@@ -121,8 +138,13 @@ PuzzleView *LabPuzzle::createView(QWidget *parent)
                 sendFeedback(QStringLiteral("这里只认临时门禁卡。"));
                 return;
             }
+            m_solved = true;
             emit itemConsumed(itemId);
-            finishPuzzle();
+            emit closeViewRequested();
+            if (!m_event.isEmpty())
+                emit eventPublished(m_event);
+            if (!m_solvedText.isEmpty())
+                emit noticeRequested(m_solvedText);
         }
     });
 
@@ -138,6 +160,11 @@ void LabPuzzle::applyWorldAppearance(MeshActor *sprite)
         return;
     setWorldTexture(m_readerOpen ? LabArt::readerImage()
                                  : LabArt::gridPanelImage(m_board));
+}
+
+QImage initialLabImage()
+{
+    return LabArt::gridPanelImage(labInitialBoard());
 }
 
 Puzzle *createLabPuzzle(const PuzzleDef &def, MeshActor *sprite)

@@ -1,19 +1,10 @@
 #include "roommanager.h"
-#include "chess/chessart.h"
 #include "clockart.h"
 #include "itemicons.h"
 #include "roommanifest.h"
 #include "textart.h"
 #include "door.h"
-#include "elevator/elevatorart.h"
-#include "lab/labart.h"
-#include "lab/labpuzzle.h"
-#include "lifesong/lifesongart.h"
-#include "password/passwordart.h"
 #include "puzzle.h"
-#include "psw_pool/poolart.h"
-#include "shardart.h"
-#include "TV/tvart.h"
 #include "stage3d.h"
 #include "assetmanager.h"
 
@@ -200,64 +191,10 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
         texturePath = QDir(roomDir).absoluteFilePath("sprites/" + m.id + ".png");
         img = QImage(texturePath);
     }
-    if (img.isNull() && m.id.startsWith(QStringLiteral("elevator_panel"))) {
-        // 电梯面板由代码绘制，不需要导出贴图；这里只用来创建 sprite 网格，
-        // 具体到达/当前楼层颜色会在 Puzzle 初始化时再覆盖。
-        img = elevatorPanelImage({}, QString());
-    }
-    if (img.isNull() && m.id.startsWith(QStringLiteral("call_elevator"))) {
-        // 召梯按钮同样由代码绘制。
-        img = elevatorCallButtonImage();
-    }
-    if (img.isNull() && m.id == QStringLiteral("puzzle_3W")) {
-        // 粉色碎片槽也没有导出贴图；先用程序绘制的初始外观保证 sprite 存在，
-        // 之后 ShardPinkPuzzle::applyWorldAppearance 会按实际的 filled 状态覆盖。
-        img = ShardArt::pinkPanelImage(true);
-    }
     if (img.isNull()) {
-        // 井字棋棋盘同样由代码绘制；没有导出贴图也要保证 sprite 可交互。
-        if (const PuzzleDef *puzzle = findPuzzle(building, room->def.id, m.id);
-            puzzle != nullptr
-            && puzzle->kind.compare(QStringLiteral("chess"), Qt::CaseInsensitive) == 0) {
-            img = chessBoardImage(QVector<int>(9, 0));
-        }
-    }
-    if (img.isNull()) {
-        // 字母密码器通常也没有单独导出贴图，按键面配置现场绘制。
-        if (const PuzzleDef *puzzle = findPuzzle(building, room->def.id, m.id);
-            puzzle != nullptr && isPasswordKeypadKind(puzzle->kind)) {
-            img = passwordPanelImage(puzzle->keys, puzzle->columns, QString(),
-                                     puzzle->clearKey, puzzle->backspaceKey,
-                                     puzzle->submitKey);
-        }
-    }
-    if (img.isNull()) {
-        // 游泳池密码器同样由代码绘制。
-        if (const PuzzleDef *puzzle = findPuzzle(building, room->def.id, m.id);
-            puzzle != nullptr
-            && puzzle->kind.compare(QStringLiteral("pool_keypad"),
-                                    Qt::CaseInsensitive) == 0) {
-            img = PoolArt::keypadImage();
-        }
-    }
-    if (img.isNull()) {
-        // 生命之歌机关也由代码绘制；初始状态是两个空槽和 0000。
-        if (const PuzzleDef *puzzle = findPuzzle(building, room->def.id, m.id);
-            puzzle != nullptr
-            && puzzle->kind.compare(QStringLiteral("lifesong"),
-                                    Qt::CaseInsensitive) == 0) {
-            img = LifesongArt::panelImage(QString(), QString(),
-                                          QVector<int>(4, 0));
-        }
-    }
-    if (img.isNull()) {
-        // 六楼北走廊的八数码华容道。
-        if (const PuzzleDef *puzzle = findPuzzle(building, room->def.id, m.id);
-            puzzle != nullptr
-            && puzzle->kind.compare(QStringLiteral("lab"),
-                                    Qt::CaseInsensitive) == 0) {
-            img = LabArt::gridPanelImage(labInitialBoard());
-        }
+        // 没有导出 PNG 的机关由各自模块提供初始贴图。
+        if (const PuzzleDef *puzzle = findPuzzle(building, room->def.id, m.id))
+            img = initialPuzzleSpriteImage(*puzzle);
     }
     if (img.isNull()) {
         // 大堂钟表按 building.json 的 clocks 参数现场绘制。
@@ -273,15 +210,6 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
             if (sprite->rotate != 0)
                 img = img.transformed(QTransform().rotate(sprite->rotate));
         }
-    }
-    if (img.isNull() && m.id == QStringLiteral("TV")) {
-        // 301 电视没有导出 PNG；先用关机画面创建 sprite，打开后由
-        // TVPuzzle 的 2D 外观同步覆盖。
-        img = TVArt::tvOffImage();
-    }
-    if (img.isNull() && m.id == QStringLiteral("item_key1")) {
-        // 1号钥匙先复用钥匙图标工厂，保证桌面 SPR 和背包图标一致。
-        img = ItemIcons::keyIcon(ItemIcons::silver(), 1);
     }
     if (img.isNull()) {
         // Generic generated pickup sprite: lets a marker like PH_SPR_key3 use
@@ -1280,9 +1208,7 @@ bool RoomManager::loadBuilding(const QString &path)
 
         target->puzzle = puzzle;
         m_puzzles.push_back(puzzle);
-        qDebug() << "puzzle:" << def.room << def.marker
-                 << "kind" << def.kind
-                 << "interactive" << def.interactive;
+        qDebug() << "puzzle:" << def.room << def.marker << "kind" << def.kind;
     }
 
     // portal 挂到门/窗实体上，交互时由 DoorSystem 决定是否翻窗/进入。

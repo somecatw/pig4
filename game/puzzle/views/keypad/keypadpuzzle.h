@@ -1,0 +1,41 @@
+#ifndef KEYPADPUZZLE_H
+#define KEYPADPUZZLE_H
+
+#include "puzzle.h"
+
+// 九宫格数字键盘。派生类（如游泳池密码柜）可覆写面板视图、错误文案和解开回调。
+class KeypadPuzzle : public Puzzle
+{
+    Q_OBJECT
+public:
+    explicit KeypadPuzzle(const PuzzleDef &def, MeshActor *sprite,
+                          QObject *parent = nullptr);
+
+    bool targetable() const override { return !m_solved; }
+    QString promptText(const QString &) const override { return m_prompt; }
+    QString debugStateText() const override;
+
+    PuzzleView *createView(QWidget *parent) override;
+    void applyWorldAppearance(MeshActor *sprite) override;
+
+protected:
+    virtual PuzzleView *createKeypadView(QWidget *parent);
+    virtual void onKeypadSolved(PuzzleView *view);
+    virtual QString keypadErrorText() const { return m_errorText; }
+
+    void markKeypadCompleted();
+
+    QString m_solution;
+    QString m_event;
+    QString m_solvedText;
+    QString m_errorText;
+    QString m_prompt;
+    bool m_solved = false;
+
+private:
+    QString m_input;
+};
+
+Puzzle *createKeypadPuzzle(const PuzzleDef &def, MeshActor *sprite);
+
+#endif // KEYPADPUZZLE_H

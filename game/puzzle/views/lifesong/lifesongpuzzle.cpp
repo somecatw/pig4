@@ -2,7 +2,6 @@
 
 #include "lifesongart.h"
 #include "lifesongview.h"
-#include "shardart.h"
 
 namespace {
 
@@ -18,16 +17,23 @@ QString shardName(const QString &id)
     return id;
 }
 
-QImage shardIcon(const QString &id)
+} // namespace
+
+LifesongPuzzle::LifesongPuzzle(const PuzzleDef &def, MeshActor *sprite,
+                               QObject *parent)
+    : Puzzle(def, sprite, parent)
+    , m_solution(def.config.value("solution").toString(QStringLiteral("2041")))
+    , m_event(def.config.value("event").toString(
+          QStringLiteral("puzzle_lifesong.solved")))
+    , m_solvedText(def.config.value("solvedText").toString(
+          QStringLiteral("门锁解除。")))
 {
-    if (id == kPinkShard)
-        return ShardArt::pinkIcon();
-    if (id == kOrangeShard)
-        return ShardArt::shardIcon(ShardArt::orangeColor());
-    return {};
 }
 
-} // namespace
+QString LifesongPuzzle::debugStateText() const
+{
+    return m_solved ? QStringLiteral("Solved") : QString();
+}
 
 void LifesongPuzzle::sendState(PuzzleView *view)
 {
@@ -48,12 +54,10 @@ void LifesongPuzzle::sendState(PuzzleView *view)
 
 bool LifesongPuzzle::codeCorrect() const
 {
-    const QString expected = m_def.solution.isEmpty()
-        ? QStringLiteral("2041") : m_def.solution;
-    if (expected.size() != 4)
+    if (m_solution.size() != 4)
         return false;
     for (int i = 0; i < 4; ++i) {
-        if (m_digits.at(i) != expected.at(i).digitValue())
+        if (m_digits.at(i) != m_solution.at(i).digitValue())
             return false;
     }
     return true;
@@ -61,11 +65,16 @@ bool LifesongPuzzle::codeCorrect() const
 
 void LifesongPuzzle::checkSolved()
 {
-    if (solved())
+    if (m_solved)
         return;
     if (m_topShard == kPinkShard && m_bottomShard == kOrangeShard
         && codeCorrect()) {
-        finishPuzzle();
+        m_solved = true;
+        emit closeViewRequested();
+        if (!m_event.isEmpty())
+            emit eventPublished(m_event);
+        if (!m_solvedText.isEmpty())
+            emit noticeRequested(m_solvedText);
     }
 }
 
@@ -84,7 +93,7 @@ PuzzleView *LifesongPuzzle::createView(QWidget *parent)
     connect(view, &PuzzleView::viewEvent, this,
             [this, view, sendFeedback](const PuzzleViewEvent &event) {
         if (event.type == QLatin1String(LifesongViewEvents::Place)) {
-            if (solved())
+            if (m_solved)
                 return;
             const int slot = event.payload.value(
                 QString::fromLatin1(LifesongViewEvents::Slot)).toInt();
@@ -136,13 +145,14 @@ PuzzleView *LifesongPuzzle::createView(QWidget *parent)
             }
             if (id.isEmpty())
                 return;
-            emit itemReturned(id, shardName(id), shardIcon(id));
+            emit itemGranted(id);
+            emit noticeRequested(QStringLiteral("取回了“%1”。").arg(shardName(id)));
             sendState(view);
             return;
         }
 
         if (event.type == QLatin1String(LifesongViewEvents::Increment)) {
-            if (solved())
+            if (m_solved)
                 return;
             const int index = event.payload.value(
                 QString::fromLatin1(LifesongViewEvents::Index)).toInt();
@@ -163,6 +173,11 @@ void LifesongPuzzle::applyWorldAppearance(MeshActor *sprite)
     if (sprite == nullptr)
         return;
     setWorldTexture(LifesongArt::panelImage(m_topShard, m_bottomShard, m_digits));
+}
+
+QImage initialLifesongImage()
+{
+    return LifesongArt::panelImage(QString(), QString(), QVector<int>(4, 0));
 }
 
 Puzzle *createLifesongPuzzle(const PuzzleDef &def, MeshActor *sprite)

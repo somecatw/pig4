@@ -35,6 +35,10 @@ QImage colorfulShardIcon();
 //   "paper_fold.png" -> assets/images 下的图片
 // icon 为空时回退到 assets/images/<itemId>.png。
 QImage pickupIcon(const QString &icon, const QString &itemId = QString());
+
+// 按道具 id 推导默认图标和显示名（如 key_3 -> 3号钥匙、shard_pink -> 粉色碎片）。
+QImage iconForItemId(const QString &itemId);
+QString nameForItemId(const QString &itemId);
 }
 
 #endif // ITEMICONS_H

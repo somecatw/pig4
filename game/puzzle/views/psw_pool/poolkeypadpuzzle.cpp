@@ -3,6 +3,18 @@
 #include "poolart.h"
 #include "poolkeypadview.h"
 
+PoolKeypadPuzzle::PoolKeypadPuzzle(const PuzzleDef &def, MeshActor *sprite,
+                                   QObject *parent)
+    : KeypadPuzzle(def, sprite, parent)
+{
+    if (m_solution.isEmpty())
+        m_solution = QStringLiteral("591274638");
+    if (!def.config.contains("errorText"))
+        m_errorText = QStringLiteral("密码错误。");
+    if (!def.config.contains("prompt"))
+        m_prompt = QStringLiteral("输入密码");
+}
+
 PuzzleView *PoolKeypadPuzzle::createKeypadView(QWidget *parent)
 {
     auto *view = new PoolKeypadView(parent);
@@ -14,7 +26,6 @@ PuzzleView *PoolKeypadPuzzle::createKeypadView(QWidget *parent)
     });
     connect(view, &PuzzleView::viewEvent, this,
             [this](const PuzzleViewEvent &event) {
-        // view 只报告面板被点了一下，能不能取卡由 puzzle 自己判断。
         if (event.type == QLatin1String(PoolKeypadViewEvents::Click))
             takeReward();
     });
@@ -36,7 +47,8 @@ void PoolKeypadPuzzle::onKeypadSolved(PuzzleView *view)
              {QString::fromLatin1(PoolKeypadViewEvents::Animate), true}}
         });
     } else {
-        finishPuzzle();
+        m_solved = true;
+        emit closeViewRequested();
     }
 }
 
@@ -45,12 +57,12 @@ void PoolKeypadPuzzle::takeReward()
     if (!m_unlocked || m_rewardTaken)
         return;
 
-    // 奖励道具规则属于 puzzle 逻辑，不写进 building.json；以后四碎片
-    // 顺序机关也由各自的 puzzle 类维护物品规则。
     m_rewardTaken = true;
+    m_solved = true;
     applyWorldAppearance(sprite());
-    finishPuzzle();
-    emit rewardItem(QStringLiteral("idcard"));
+    emit closeViewRequested();
+    emit itemGranted(QStringLiteral("idcard"));
+    emit noticeRequested(QStringLiteral("得到“临时门禁卡”。"));
 }
 
 void PoolKeypadPuzzle::applyWorldAppearance(MeshActor *sprite)
@@ -59,6 +71,11 @@ void PoolKeypadPuzzle::applyWorldAppearance(MeshActor *sprite)
         return;
     setWorldTexture(m_unlocked ? PoolArt::openImage(!m_rewardTaken)
                                : PoolArt::keypadImage());
+}
+
+QImage initialPoolKeypadImage()
+{
+    return PoolArt::keypadImage();
 }
 
 Puzzle *createPoolKeypadPuzzle(const PuzzleDef &def, MeshActor *sprite)
