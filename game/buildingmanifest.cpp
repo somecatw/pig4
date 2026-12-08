@@ -311,3 +311,26 @@ BuildingDef BuildingManifest::load(const QString &path)
 
     return def;
 }
+
+QString roomDisplayLabel(const RoomDef &def)
+{
+    if (!def.label.isEmpty())
+        return def.label;
+
+    QString digits;
+    for (QChar c : def.id) {
+        if (c.isDigit())
+            digits += c;
+    }
+    if (digits.isEmpty())
+        return def.id;
+
+    const int floor = digits.at(0).digitValue();
+    static const QStringList floorNames = {
+        QStringLiteral("一"), QStringLiteral("二"), QStringLiteral("三"),
+        QStringLiteral("四"), QStringLiteral("五")
+    };
+    const QString floorName = (floor >= 1 && floor <= floorNames.size())
+        ? floorNames.at(floor - 1) : QString::number(floor);
+    return floorName + QStringLiteral("楼·") + digits + QStringLiteral("房");
+}

@@ -7,6 +7,7 @@
 #include <QTimer>
 #include "gameui.h"
 #include "itemcatalog.h"
+#include "map/mapstate.h"
 #include "playercontroller.h"
 #include "roommanager.h"
 #include "stage3d.h"
@@ -28,6 +29,9 @@ class StoryDirector;
 class StoryView;
 class SaveController;
 class MapView;
+class OptionsOverlay;
+class QStackedWidget;
+class TitleView;
 class DevHooks;
 
 class MainWindow : public QMainWindow
@@ -68,6 +72,11 @@ private:
     ItemDetailView *itemDetailView = nullptr;
     StoryView *storyView = nullptr;
     MapView *mapView = nullptr;
+    OptionsOverlay *optionsOverlay = nullptr;
+    QStackedWidget *rootStack = nullptr;
+    TitleView *titleView = nullptr;
+    bool hasSavedStoryCamera = false;
+    Transform savedStoryCamera;
     QLabel *roomLabel = nullptr;
 
     ItemCatalog itemCatalog;
@@ -76,6 +85,7 @@ private:
     StoryDirector *storyDirector = nullptr;
     SaveController *saveController = nullptr;
     PlayerController player;
+    MapState mapState;
 
     QString activeItemId;
     QList<InventoryItem> inventory;
@@ -120,6 +130,8 @@ private:
     void closePuzzle();
     void openMap();
     void closeMap();
+    void openOptionsMenu();
+    void closeOptionsMenu();
     void playStoryRequest(const QString &request);
 };
 

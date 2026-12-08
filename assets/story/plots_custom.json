@@ -10,10 +10,23 @@
             { "type": "narration", "text": "【有人解开了门锁。】" },
             { "type": "narration", "text": "【门被打开了。】" },
             { "type": "line", "speaker": "丹", "text": "！" },
+            {
+              "type": "command",
+              "name": "setCamera",
+              "args": [5296, -2874, 1900, 5296, -2874, 2900]
+            },
             { "type": "line", "speaker": "丹", "text": "你是谁？" },
+            { "type": "command", "name": "showPortraits", "args": [["黑影", "黑影1"]] },
             { "type": "line", "speaker": "黑影", "text": "……" },
+            { "type": "command", "name": "showCg", "args": ["黑屏", "迅速"] },
             { "type": "line", "speaker": "丹", "text": "啊！" },
+            { "type": "command", "name": "clearCg", "args": ["迅速"] },
             { "type": "narration", "text": "【黑影猛地向丹扑来，丹吓得夺路而逃。】" },
+            {
+              "type": "command",
+              "name": "setCamera",
+              "args": [5296, -2874, 2141, 5296, -2874, 1141]
+            },
             {
               "type": "command",
               "name": "teleport",
@@ -35,6 +48,7 @@
             { "type": "narration", "text": "【黑影的出现，让丹产生了莫名的恐惧。】" },
             { "type": "line", "speaker": "丹", "text": "这个黑影……" },
             { "type": "line", "speaker": "丹", "text": "难……难道，是……" },
+            { "type": "command", "name": "showCg", "args": ["绑匪"] },
             { "type": "line", "speaker": "丹", "text": "不……不会吧……他不是已经死了吗？" },
             { "type": "line", "speaker": "丹", "text": "或者是……他还有其它同伙……" },
             { "type": "narration", "text": "【在丹的内心深处，似乎隐藏着一段不堪回首的过去。】" }
@@ -44,8 +58,10 @@
           "name": "module_2",
           "steps": [
             { "type": "line", "speaker": "丹", "text": "谁？" },
+            { "type": "command", "name": "showPortraits", "args": [["黑影", "黑影1"]] },
             { "type": "line", "speaker": "黑影", "text": "……" },
             { "type": "line", "speaker": "丹", "text": "！" },
+            { "type": "command", "name": "clearPortraits", "args": [] },
             { "type": "line", "speaker": "丹", "text": "啊！" },
             { "type": "line", "speaker": "丹", "text": "不要！" },
             { "type": "narration", "text": "【黑影掐住了丹的脖子。】" },

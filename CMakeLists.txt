@@ -65,11 +65,16 @@ set(PIG4_SOURCES
     game/clockart.h game/clockart.cpp
     game/textart.h game/textart.cpp
     game/overlayui.h game/overlayui.cpp
+    game/optionsui.h game/optionsui.cpp
+    game/titleview.h game/titleview.cpp
     game/storycatalog.h game/storycatalog.cpp
     game/storyui.h game/storyui.cpp
     game/savegame.h game/savegame.cpp
     game/savecontroller.h game/savecontroller.cpp
+    game/map/mapstate.h game/map/mapstate.cpp
     game/map/mapdocument.h game/map/mapdocument.cpp
+    game/map/maprender.h game/map/maprender.cpp
+    game/map/minimapwidget.h game/map/minimapwidget.cpp
     game/map/mapview.h game/map/mapview.cpp
     game/door.h game/door.cpp
     game/doorsystem.h game/doorsystem.cpp

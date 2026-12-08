@@ -8,9 +8,10 @@
 #include <QString>
 
 class Door;
+class MapState;
 class Room;
 class RoomManager;
-struct Vec3;
+class Vec3;
 
 struct MapDoor
 {
@@ -29,9 +30,9 @@ struct MapStair
 struct MapRoom
 {
     QString id;
+    QString name;
     int floor = 0;
     QRectF rect;
-    QList<QLineF> walls;
     QList<MapStair> stairs;
     Room *room = nullptr;
 };
@@ -41,17 +42,19 @@ struct MapFloor
     int level = 0;
     QString label;
     QList<MapRoom> rooms;
+    // 已合并近重合双面墙线的楼层墙线。
+    QList<QLineF> walls;
     QList<MapDoor> doors;
 
     QRectF bounds() const;
 };
 
-// 从房间模型提取的平面图。房间内部墙线来自“包围盒近似整间房”的壳体
-// object，绿色区域暂时使用 cell/span 的矩形；后续可替换为地板 polygon。
+// 从房间模型提取的平面图。房间内部墙线来自“包围盒近似整间房”的壳体 object
 class MapDocument
 {
 public:
-    bool build(RoomManager *roomManager);
+    // state 为空时显示全部房间；传入 MapState 后只显示访问过的房间。
+    bool build(RoomManager *roomManager, const MapState *state = nullptr);
 
     const QList<MapFloor> &floors() const { return m_floors; }
     // 所有楼层共用同一个 3×3 平面范围，不在每层重新自动适配。
@@ -64,10 +67,11 @@ public:
     static QString floorLabel(int level);
 
 private:
-    void buildRoom(MapRoom &out, Room *room);
+    void buildRoom(MapRoom &out, Room *room, QList<QLineF> &walls);
     void buildDoors(MapFloor &floor);
 
     RoomManager *m_roomManager = nullptr;
+    const MapState *m_state = nullptr;
     float m_scale = 28.0f;
     QRectF m_gridBounds;
     QList<MapFloor> m_floors;

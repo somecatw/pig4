@@ -71,26 +71,43 @@ MSVC 的 `/showIncludes` 前缀会按当前控制台代码页输出 GBK 或 UTF-
 `M` 打开当前楼层平面图。地图由 `game/map/mapdocument.*` 从房间 OBJ 提取：
 
 - 房间壳体 object 按“XZ 包围盒≈整间房、Y 覆盖整层高度”识别；
-- 壳体里的垂直墙面投影成黑色墙线，内墙和门洞自然保留；
+- 壳体里的垂直墙面投影成黑色墙线，内墙和门洞自然保留；同一楼层内
+  近重合、平行的内外墙面会合并成单条中心线，避免墙线时粗时细；
 - 绿色区域暂用 `cell/span` 矩形，后续可以换地板 polygon；
 - 门来自 `PH_DOOR_*` / `Door`；楼梯按房间 object 名里的 `stair`/`楼梯`
   识别，不用门的标注；楼梯符号按 XZ 投影长边旋转，箭头指向较高的一端；
   电梯门不特殊标注，按未锁定门显示；
 - 门状态直接引用运行时 `Door`，地图重绘会反映锁定/打开；未锁定门是白框黑块，
   钥匙锁是黑框 + 对应钥匙颜色（数字钥匙中间显示数字），其他锁定门是黑框
-  `0xffcc00` 黄底 + 右上到左下黑对角线；
-- 地图整体顺时针旋转 90°，所有楼层固定使用建筑的 3×3 平面范围，不按
-  单层内容自动缩放。
+  `0xffcc00` 黄底 + 右上到左下黑对角线；窗户也按门显示。
+- 鼠标悬浮房间时显示房间名；悬浮门时显示锁状态：未锁为绿色，钥匙锁和其他
+  锁定门为 `0x8B008B`，钥匙名来自 `building.json` 的 lock label。
+- 地图整体顺时针旋转 90°，缩放和平移都固定按建筑的整个 3×3 平面范围
+  计算；所有楼层的 3×3 区域大小一致并居中。
+- 只绘制已访问过的房间及其墙线、门和楼梯；访问状态由
+  `game/map/mapstate.*` 维护，随存档保存/恢复。
+- 如果房间本身只有向下的楼梯（无向上楼梯），按 `building.json` 的
+  `verticalLinks` 检查下方房间并把通向本层的楼梯也绘制出来。
+- 右侧道具栏顶部嵌入常驻小地图（`game/map/minimapwidget.*`），与全屏地图
+  共用 `game/map/maprender.*` 绘制逻辑：玩家居中、固定朝向（不旋转）、
+  固定比例，按需刷新。
 
 当前暂不做旗帜、房间预览、任务文本和缩放。调试：`PIG4_OPEN_MAP=1` 启动时
-直接打开地图。
+直接打开地图；`PIG4_VISIT_ALL=1` 把所有房间标记为已访问，便于截完整地图。
 
-## Save / Load
+## Title / Top Bar / Save & Load
 
-状态序列化由 `game/savecontroller.*` 采集/恢复，`game/savegame.*` 负责
-版本化 JSON 和原子写入；主页面/存档槽 UI 还没接。默认目录是
-`QStandardPaths::AppDataLocation/saves/`，预留 1–3 号手动槽和 0–2 号
-轮换自动槽路径。
+- **主页面 (`game/titleview.*`)**：启动默认进入主页面（`assets/cg/主界面.jpg`
+  + 旋转黑色底衬 + `assets/cg/logo.png`），提供“新的游戏 / 读取进度 / 成就一览 /
+  后日谈”入口；设置了 `PIG4_STORY`、`PIG4_OPEN_MAP`、`PIG4_LOAD`、
+  `PIG4_SKIP_TITLE` 等调试环境变量时自动跳过主页面。
+- **顶部栏与外层比例容器**：左侧为 60px 独立黑色顶栏（房间名 + 居中自绘的
+  相册 / 拍照 / 选项三图标）+ 3D 视口（严格 3:2），右侧为小地图与道具栏；
+  窗口比例不匹配时黑边统一留在最外圈。
+- **选项与 SL 界面 (`game/optionsui.*`)**：点击顶栏第三个图标或按 `Esc` 打开
+  “选项”菜单，支持 1–3 号手动存档槽与 0–2 号自动存档槽的保存与读取。
+- 状态序列化由 `game/savecontroller.*` 采集/恢复，`game/savegame.*` 负责
+  版本化 JSON 和原子写入；默认目录是 `QStandardPaths::AppDataLocation/saves/`。
 
 已保存：
 
@@ -117,15 +134,27 @@ PIG4_LOAD=build/test_save.json   # 启动时读档
 剧情命令可以传送玩家（例如 `teleport`）。剧情期间移动、交互和背包
 拖放被冻结，但 3D 场景继续渲染。
 
+- 有说话人时逐字打出（打字机效果），旁白整行直接显示；打字过程中按推进键先
+  补全当前整行，再按一次进入下一行。
 - 点击画面、`Space`、`F` 或回车推进；最后一行的下一次推进结束剧情。
-- 右上角“快进”按钮和 `Esc` 会按原顺序执行剩余剧情命令，然后结束剧情；
-  命令表里没有的命令直接 pass，不会中断剧情。
+- 右上角“快进”按钮和 `Esc` 切换 **8 倍速自动播放**（打字机、立绘/CG 淡入淡出
+  同步提速 8×）；再次点按钮、按 `Esc` 或点击画面可取消快进。
+- 剧情层自底向上为 **CG / 黑白屏层 → 立绘层 → 对话框与快进按钮**；立绘按
+  AVG 比例（1.25×）显示，两人及以上同屏时在对话框顶上显示白色说话人指示三角
+  并轻微压暗非说话人。
 - `plots.json` 里的原始 `raw` 步骤只是 export 迁移参考，运行时不会执行。
   手写脚本放在 `assets/story/plots_custom.json`，按 `<plotId>` / `<module>`
   覆盖同名内容，并可以包含我们自己的命令步骤。
-- 命令表在 `MainWindow::handleStoryCommand()`，目前支持：
+- 命令表在 `StoryDirector::handleCommand()`，目前支持：
   - `teleport x y z [lookX lookY lookZ]`：直接传送到世界坐标；可选的三个
     look 参数用来指定朝向，不写则保留当前朝向。
+  - `setCamera x y z lookX lookY lookZ` / `resetCamera`：临时切到指定剧情机位，
+    不改变玩家实际站位，剧情结束时自动恢复（若期间执行了 `teleport` 则不恢复）。
+  - `showPortraits [...]` / `clearPortraits`：从 `assets/chara/` 显示或淡出
+    单人/多人立绘。
+  - `showCg name [transition]`（别名 `pic`）/ `clearCg [transition]`：显示
+    `assets/cg/<name>.png/.jpg` 或内置 `黑屏`/`白屏`；`transition` 支持
+    `迅速`/`立即` 或默认淡入。
   - `giveItem itemId`：把 `items.json` 里定义的道具发进背包，名字和图标
     也从道具定义解析。
   - `setDoorState roomId doorId state`：设置门的剧情交互状态。0/1 对应
@@ -532,4 +561,13 @@ elevator、chess、TV 和 psw_pool 已经迁入各自目录，keypad/shard_pink
 - `assets/hotel/styles.json`：全局门/窗样式表；
 - `assets/items.json`：道具放大视图和组合配方；
 - `assets/images/`：原版导出的道具图；
+- `assets/chara/`：角色立绘与表情差分；
+- `assets/cg/`：剧情 CG 与主页面背景/Logo；
 - `assets/hotel/README.md`：PH marker、manifest 和烘焙流程。
+
+## Roadmap（待完成系统）
+
+- **成就一览页面**：结局与成就记录展示；
+- **拍照与相册**：游戏内截图拍照、共享媒体池去重（存档只存 `ref`）与相册查看；
+- **笔记功能**：游戏内玩家手记/线索备忘；
+- **树形存档系统**：类似 5D Chess 的 2D 时间线分支树存档界面（横向时间顺序、纵向衍生分支）。

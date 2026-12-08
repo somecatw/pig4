@@ -6,6 +6,7 @@
 
 class Camera;
 class MapCanvas;
+class MapState;
 class QLabel;
 class QToolButton;
 class RoomManager;
@@ -17,7 +18,7 @@ class MapView : public OverlayContent
     Q_OBJECT
 public:
     MapView(RoomManager *roomManager, Camera *camera,
-            QWidget *parent = nullptr);
+            const MapState *state, QWidget *parent = nullptr);
 
 protected:
     bool handleContentKey(QKeyEvent *evt) override;
@@ -26,9 +27,11 @@ protected:
 private:
     void changeFloor(int delta);
     void updateFloorControls();
+    void rebuildMap();
 
     RoomManager *m_roomManager = nullptr;
     Camera *m_camera = nullptr;
+    const MapState *m_state = nullptr;
     MapDocument m_document;
     MapCanvas *m_canvas = nullptr;
     QLabel *m_floorLabel = nullptr;

@@ -205,6 +205,15 @@ void DevHooks::startup(MainWindow &window)
         window.roomManager->doorSystem()->forceOpenAll();
     }
 
+    // PIG4_VISIT_ALL=1：把所有房间标成已访问，方便截图/调试完整地图。
+    if (window.roomManager != nullptr
+        && qEnvironmentVariableIsSet("PIG4_VISIT_ALL")) {
+        for (Room *room : window.roomManager->rooms()) {
+            if (room != nullptr)
+                window.mapState.markVisited(room->def.id);
+        }
+    }
+
     // PIG4_GIVE=silver_key/combine/icons/all 预设，或任意道具 id。
     const QString giveItem = qEnvironmentVariable("PIG4_GIVE");
     if (window.roomManager != nullptr && giveItem == "silver_key") {

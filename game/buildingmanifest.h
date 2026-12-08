@@ -25,6 +25,10 @@ struct RoomDef
     float yaw = 0.0f; // degrees，当前默认 0
 };
 
+// 房间顶栏和地图 tooltip 共用的名字。label 为空时从 id 数字推导，
+// 例如 room_301 -> “三楼·301房”。
+QString roomDisplayLabel(const RoomDef &def);
+
 // 窗户两侧各有一个落点/看向点，坐标使用该房间模型自身的 OBJ 源坐标。
 // 同一扇窗可以从任一侧翻到另一侧，动画路径为 当前相机 -> 本侧 end -> 对侧 end。
 struct PortalEnd

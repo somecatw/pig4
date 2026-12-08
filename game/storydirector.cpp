@@ -231,6 +231,11 @@ void StoryDirector::closeActiveStory()
         return;
 
     const QString finishedKey = m_activeKey;
+    if (m_cameraOverridden) {
+        m_cameraOverridden = false;
+        if (m_ctx.resetStoryCamera)
+            m_ctx.resetStoryCamera();
+    }
     if (m_ctx.hideStoryOverlay)
         m_ctx.hideStoryOverlay(m_ctx.storyView);
     m_ctx.storyView->clearScript();
@@ -304,6 +309,13 @@ void StoryDirector::handleCommand(const StoryCommand &command,
         {QStringLiteral("setDoorState"), &StoryDirector::cmdSetDoorState},
         {QStringLiteral("lockDoor"), &StoryDirector::cmdLockDoor},
         {QStringLiteral("unlockDoor"), &StoryDirector::cmdUnlockDoor},
+        {QStringLiteral("showPortraits"), &StoryDirector::cmdShowPortraits},
+        {QStringLiteral("clearPortraits"), &StoryDirector::cmdClearPortraits},
+        {QStringLiteral("showCg"), &StoryDirector::cmdShowCg},
+        {QStringLiteral("pic"), &StoryDirector::cmdShowCg},
+        {QStringLiteral("clearCg"), &StoryDirector::cmdClearCg},
+        {QStringLiteral("setCamera"), &StoryDirector::cmdSetCamera},
+        {QStringLiteral("resetCamera"), &StoryDirector::cmdResetCamera},
     };
 
     const auto it = commands.constFind(command.name);
@@ -342,6 +354,7 @@ void StoryDirector::cmdTeleport(const StoryCommand &command,
                     float(args.at(5).toDouble())};
     }
 
+    m_cameraOverridden = false;
     if (m_ctx.teleportPlayer)
         m_ctx.teleportPlayer(pos, look);
     qDebug() << "story teleport:" << pos.to_string().c_str()
@@ -439,4 +452,120 @@ void StoryDirector::applyDoorAction(const StoryCommand &command,
     m_ctx.roomManager->doorSystem()->applyAction(door, action);
     qDebug() << "story" << action << "door:" << roomId << doorId
              << "story" << storyKey;
+}
+
+void StoryDirector::cmdShowPortraits(const StoryCommand &command,
+                                     const QString &)
+{
+    if (m_ctx.storyView == nullptr)
+        return;
+
+    QList<StoryPortraitSpec> specs;
+    for (const QJsonValue &entry : command.args) {
+        StoryPortraitSpec spec;
+        if (entry.isString()) {
+            const QString key = entry.toString().trimmed();
+            if (key.isEmpty())
+                continue;
+            spec.imageKey = key;
+            const int sep = key.indexOf(QLatin1Char('_'));
+            spec.speaker = sep > 0 ? key.left(sep) : key;
+        } else if (entry.isArray()) {
+            const QJsonArray pair = entry.toArray();
+            if (pair.isEmpty())
+                continue;
+            spec.speaker = pair.at(0).toString().trimmed();
+            spec.imageKey = pair.size() >= 2
+                ? pair.at(1).toString().trimmed()
+                : spec.speaker;
+            if (spec.imageKey.isEmpty())
+                continue;
+        } else if (entry.isObject()) {
+            const QJsonObject obj = entry.toObject();
+            spec.speaker = obj.value(QStringLiteral("speaker")).toString().trimmed();
+            spec.imageKey = obj.value(QStringLiteral("image")).toString().trimmed();
+            if (spec.imageKey.isEmpty())
+                spec.imageKey = spec.speaker;
+            if (spec.imageKey.isEmpty())
+                continue;
+            if (spec.speaker.isEmpty()) {
+                const int sep = spec.imageKey.indexOf(QLatin1Char('_'));
+                spec.speaker = sep > 0 ? spec.imageKey.left(sep) : spec.imageKey;
+            }
+        } else {
+            continue;
+        }
+        specs.append(spec);
+    }
+
+    m_ctx.storyView->setPortraits(specs);
+}
+
+void StoryDirector::cmdClearPortraits(const StoryCommand &, const QString &)
+{
+    if (m_ctx.storyView != nullptr)
+        m_ctx.storyView->clearPortraits(false);
+}
+
+void StoryDirector::cmdShowCg(const StoryCommand &command,
+                              const QString &storyKey)
+{
+    if (m_ctx.storyView == nullptr)
+        return;
+    if (command.args.isEmpty() || !command.args.first().isString()) {
+        qWarning() << "story showCg needs a cg name, story" << storyKey;
+        return;
+    }
+    const QString name = command.args.at(0).toString().trimmed();
+    const QString transition = command.args.size() >= 2
+        ? command.args.at(1).toString().trimmed() : QString();
+    m_ctx.storyView->showCg(name, transition);
+}
+
+void StoryDirector::cmdClearCg(const StoryCommand &command, const QString &)
+{
+    if (m_ctx.storyView == nullptr)
+        return;
+    const QString transition = !command.args.isEmpty()
+        ? command.args.at(0).toString().trimmed() : QString();
+    const bool immediate = transition == QStringLiteral("迅速")
+        || transition == QStringLiteral("立即")
+        || transition == QStringLiteral("immediate");
+    m_ctx.storyView->clearCg(immediate);
+}
+
+void StoryDirector::cmdSetCamera(const StoryCommand &command,
+                                 const QString &storyKey)
+{
+    const QJsonArray &args = command.args;
+    if (args.size() < 6) {
+        qWarning() << "story setCamera needs x y z lookX lookY lookZ, got"
+                   << args.size() << "args in" << storyKey;
+        return;
+    }
+    for (int i = 0; i < 6; ++i) {
+        if (!args.at(i).isDouble()) {
+            qWarning() << "story setCamera argument" << i << "is not a number";
+            return;
+        }
+    }
+
+    const Vec3 pos{float(args.at(0).toDouble()),
+                   float(args.at(1).toDouble()),
+                   float(args.at(2).toDouble())};
+    const Vec3 look{float(args.at(3).toDouble()),
+                    float(args.at(4).toDouble()),
+                    float(args.at(5).toDouble())};
+    m_cameraOverridden = true;
+    if (m_ctx.setStoryCamera)
+        m_ctx.setStoryCamera(pos, look);
+}
+
+void StoryDirector::cmdResetCamera(const StoryCommand &, const QString &)
+{
+    if (!m_cameraOverridden)
+        return;
+    m_cameraOverridden = false;
+    if (m_ctx.resetStoryCamera)
+        m_ctx.resetStoryCamera();
 }

@@ -2,6 +2,7 @@
 
 #include "assetmanager.h"
 #include "door.h"
+#include "mapstate.h"
 #include "room.h"
 #include "roommanager.h"
 
@@ -10,6 +11,7 @@
 #include <QVector>
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace {
 
@@ -53,6 +55,127 @@ QRectF roomMapRect(const Room *room)
     return QRectF(def.cell[0], -(def.cell[1] + spanZ), spanX, spanZ);
 }
 
+// 壳体墙面有内外两层，投影后相距约 0.01 个地图单位；相邻房间也可能各自
+// 贡献一段。把近重合且重叠的平行线段并成一条中心线，避免同一堵墙时粗时细。
+bool isSameWall(const QLineF &a, const QLineF &b)
+{
+    constexpr double kParallel = 0.12; // |sin(angle)|，约 7°
+    constexpr double kDistance = 0.02;
+    constexpr double kOverlap = 0.02;
+
+    const double ax = a.x2() - a.x1();
+    const double ay = a.y2() - a.y1();
+    const double bx = b.x2() - b.x1();
+    const double by = b.y2() - b.y1();
+    const double al = std::hypot(ax, ay);
+    const double bl = std::hypot(bx, by);
+    if (al < kOverlap || bl < kOverlap)
+        return false;
+    if (std::abs(ax * by - ay * bx) / (al * bl) > kParallel)
+        return false;
+
+    const auto distanceToA = [&](double px, double py) {
+        return std::abs(ax * (py - a.y1()) - ay * (px - a.x1())) / al;
+    };
+    if (distanceToA(b.x1(), b.y1()) > kDistance
+        || distanceToA(b.x2(), b.y2()) > kDistance) {
+        return false;
+    }
+
+    const double ux = ax / al;
+    const double uy = ay / al;
+    const double t0 = (b.x1() - a.x1()) * ux + (b.y1() - a.y1()) * uy;
+    const double t1 = (b.x2() - a.x1()) * ux + (b.y2() - a.y1()) * uy;
+    const double overlap = std::min(al, std::max(t0, t1))
+                         - std::max(0.0, std::min(t0, t1));
+    return overlap > kOverlap;
+}
+
+QList<QLineF> normalizeWalls(const QList<QLineF> &walls)
+{
+    const int n = int(walls.size());
+    if (n <= 1)
+        return walls;
+
+    std::vector<int> parent(n);
+    for (int i = 0; i < n; ++i)
+        parent[i] = i;
+    const auto findRoot = [&](int x) {
+        int root = x;
+        while (parent[root] != root)
+            root = parent[root];
+        while (parent[x] != x) {
+            const int next = parent[x];
+            parent[x] = root;
+            x = next;
+        }
+        return root;
+    };
+
+    for (int i = 0; i < n; ++i) {
+        for (int j = i + 1; j < n; ++j) {
+            if (!isSameWall(walls.at(i), walls.at(j)))
+                continue;
+            const int ri = findRoot(i);
+            const int rj = findRoot(j);
+            if (ri != rj)
+                parent[rj] = ri;
+        }
+    }
+
+    QHash<int, QList<int>> groups;
+    for (int i = 0; i < n; ++i)
+        groups[findRoot(i)].append(i);
+
+    QList<QLineF> result;
+    result.reserve(n);
+    for (const QList<int> &group : groups) {
+        int repIndex = group.first();
+        double repLength = 0.0;
+        for (int index : group) {
+            const QLineF &line = walls.at(index);
+            const double length = std::hypot(line.x2() - line.x1(),
+                                             line.y2() - line.y1());
+            if (length > repLength) {
+                repLength = length;
+                repIndex = index;
+            }
+        }
+
+        const QLineF &rep = walls.at(repIndex);
+        if (group.size() == 1 || repLength < 1e-6) {
+            result.append(rep);
+            continue;
+        }
+
+        const double dx = rep.x2() - rep.x1();
+        const double dy = rep.y2() - rep.y1();
+        const double ux = dx / repLength;
+        const double uy = dy / repLength;
+        const double nx = -uy;
+        const double ny = ux;
+
+        double weightedOffset = 0.0;
+        double totalWeight = 0.0;
+        for (int index : group) {
+            const QLineF &line = walls.at(index);
+            const double length = std::hypot(line.x2() - line.x1(),
+                                             line.y2() - line.y1());
+            const double offset = (line.x1() - rep.x1()) * nx
+                                + (line.y1() - rep.y1()) * ny;
+            weightedOffset += offset * length;
+            totalWeight += length;
+        }
+        const double shift = totalWeight > 0.0
+            ? weightedOffset / totalWeight : 0.0;
+        result.append(QLineF(rep.x1() + nx * shift,
+                             rep.y1() + ny * shift,
+                             rep.x2() + nx * shift,
+                             rep.y2() + ny * shift));
+    }
+    return result;
+}
+
 } // namespace
 
 QRectF MapFloor::bounds() const
@@ -71,9 +194,10 @@ QString MapDocument::floorLabel(int level)
     return QString::number(level + 3) + QStringLiteral("F");
 }
 
-bool MapDocument::build(RoomManager *roomManager)
+bool MapDocument::build(RoomManager *roomManager, const MapState *state)
 {
     m_roomManager = roomManager;
+    m_state = state;
     m_floors.clear();
     if (roomManager == nullptr)
         return false;
@@ -96,7 +220,7 @@ bool MapDocument::build(RoomManager *roomManager)
     }
     if (minCol <= maxCol && minRow <= maxRow) {
         // mapY = -row，所以 QRectF 的 y 从 -maxRow 开始。
-        m_gridBounds = QRectF(minCol, -(maxRow - 1),
+        m_gridBounds = QRectF(minCol, -maxRow,
                               maxCol - minCol, maxRow - minRow);
     }
 
@@ -117,19 +241,26 @@ bool MapDocument::build(RoomManager *roomManager)
         const auto it = floorIndex.constFind(room->def.cell[2]);
         if (it == floorIndex.constEnd())
             continue;
+        if (m_state != nullptr && !m_state->isVisited(room->def.id))
+            continue;
+        QList<QLineF> rawWalls;
         MapRoom mapRoom;
-        buildRoom(mapRoom, room);
+        buildRoom(mapRoom, room, rawWalls);
         m_floors[*it].rooms.append(mapRoom);
+        m_floors[*it].walls.append(rawWalls);
     }
 
-    for (MapFloor &floor : m_floors)
+    for (MapFloor &floor : m_floors) {
+        floor.walls = normalizeWalls(floor.walls);
         buildDoors(floor);
+    }
     return !m_floors.isEmpty();
 }
 
-void MapDocument::buildRoom(MapRoom &out, Room *room)
+void MapDocument::buildRoom(MapRoom &out, Room *room, QList<QLineF> &walls)
 {
     out.id = room->def.id;
+    out.name = roomDisplayLabel(room->def);
     out.floor = room->def.cell[2];
     out.room = room;
     out.rect = roomMapRect(room);
@@ -209,17 +340,18 @@ void MapDocument::buildRoom(MapRoom &out, Room *room)
                     if (seenSegments.contains(key))
                         continue;
                     seenSegments.insert(key);
-                    out.walls.append(QLineF(q0, q1));
+                    walls.append(QLineF(q0, q1));
                 }
             }
         });
     }
 
     // 楼梯是房间里的独立 object（当前资产为 StraightStair*），不是门。
-    // 只在本房间内找，按 object 的源坐标包围盒中心画楼梯图标。
-    QSet<QString> stairCenters;
-    if (room->sceneRoot != nullptr) {
-        room->sceneRoot->forEach([&](MeshActor *actor) {
+    // 按 object 的源坐标包围盒中心画楼梯图标。
+    auto collectRoomStairs = [&](Room *sourceRoom, QSet<QString> &stairCenters) {
+        if (sourceRoom == nullptr || sourceRoom->sceneRoot == nullptr)
+            return;
+        sourceRoom->sceneRoot->forEach([&](MeshActor *actor) {
             if (actor == nullptr || actor->mesh.vertices.empty())
                 return;
             const QString name = actor->objectName();
@@ -232,7 +364,7 @@ void MapDocument::buildRoom(MapRoom &out, Room *room)
             Vec3 lo{1e30f, 1e30f, 1e30f};
             Vec3 hi{-1e30f, -1e30f, -1e30f};
             for (const Vertex &vertex : actor->mesh.vertices) {
-                const Vec3 p = roomLocalFromWorld(room, vertex.pos, m_scale);
+                const Vec3 p = roomLocalFromWorld(sourceRoom, vertex.pos, m_scale);
                 points.push_back(p);
                 lo.x = std::min(lo.x, p.x);
                 lo.y = std::min(lo.y, p.y);
@@ -283,7 +415,7 @@ void MapDocument::buildRoom(MapRoom &out, Room *room)
             }
 
             const QPointF point = roomSourceToMap(
-                room, (lo.x + hi.x) * 0.5f, (lo.z + hi.z) * 0.5f);
+                sourceRoom, (lo.x + hi.x) * 0.5f, (lo.z + hi.z) * 0.5f);
             const QString key = QStringLiteral("%1,%2")
                 .arg(point.x(), 0, 'f', 2).arg(point.y(), 0, 'f', 2);
             if (!stairCenters.contains(key)) {
@@ -291,6 +423,20 @@ void MapDocument::buildRoom(MapRoom &out, Room *room)
                 out.stairs.append({point, direction});
             }
         });
+    };
+
+    QSet<QString> stairCenters;
+    collectRoomStairs(room, stairCenters);
+
+    // 如果本房间本身没有向上楼梯，按 verticalLinks 检查下方房间，
+    // 把通向本层的向下楼梯也显示出来。
+    if (out.stairs.isEmpty() && m_roomManager != nullptr) {
+        for (const VerticalLinkDef &link : m_roomManager->building().verticalLinks) {
+            if (link.upper != room->def.id)
+                continue;
+            Room *lowerRoom = m_roomManager->room(link.lower);
+            collectRoomStairs(lowerRoom, stairCenters);
+        }
     }
 }
 
@@ -299,10 +445,13 @@ void MapDocument::buildDoors(MapFloor &floor)
     if (m_roomManager == nullptr)
         return;
     for (Door *door : m_roomManager->doors()) {
-        if (door == nullptr || door->isWindow())
+        // 窗户也按门显示：翻窗入口同样有锁状态和钥匙。
+        if (door == nullptr)
             continue;
         Room *room = m_roomManager->room(door->roomId());
         if (room == nullptr || room->def.cell[2] != floor.level)
+            continue;
+        if (m_state != nullptr && !m_state->isVisited(door->roomId()))
             continue;
         const Vec3 world = door->colliderTransform().translation;
         const Vec3 local = roomLocalFromWorld(room, world, m_scale);

@@ -10,7 +10,9 @@
 #include "itemicons.h"
 #include "itemui.h"
 #include "map/mapview.h"
+#include "optionsui.h"
 #include "overlayui.h"
+#include "titleview.h"
 #include "puzzle.h"
 #include "puzzleui.h"
 #include "room.h"
@@ -28,6 +30,10 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QPainter>
+#include <QPainterPath>
+#include <QStackedWidget>
+#include <QToolButton>
 #include <QMouseEvent>
 #include <algorithm>
 #include <chrono>
@@ -105,16 +111,99 @@ MainWindow::MainWindow(QWidget *parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+    ui->centralwidget->setStyleSheet(QStringLiteral("QWidget#centralwidget { background-color: #000000; }"));
 
-    auto *mainRow = new QHBoxLayout(ui->centralwidget);
+    // 外层容器负责在窗口比例不匹配时把黑边留在最外面，
+    // 保证内部「顶栏 + 3D 画面(3:2) + 右侧道具栏」严丝合缝紧密排列。
+    class AspectFrameHost : public QWidget
+    {
+    public:
+        AspectFrameHost(QWidget *content, int topBarH, int sidebarW, qreal stageAspect, QWidget *parent)
+            : QWidget(parent)
+            , m_content(content)
+            , m_topBarH(topBarH)
+            , m_sidebarW(sidebarW)
+            , m_stageAspect(stageAspect)
+        {
+            setObjectName(QStringLiteral("aspectFrameHost"));
+            setAttribute(Qt::WA_StyledBackground, true);
+            setStyleSheet(QStringLiteral("QWidget#aspectFrameHost { background-color: #000000; }"));
+            m_content->setParent(this);
+        }
+
+    protected:
+        void resizeEvent(QResizeEvent *) override
+        {
+            const int availW = std::max(1, width() - m_sidebarW);
+            const int availH = std::max(1, height() - m_topBarH);
+            int stageH = std::min(availH, int(std::floor(availW / m_stageAspect)));
+            stageH = std::max(1, stageH);
+            const int stageW = std::min(availW, int(std::round(stageH * m_stageAspect)));
+            const int contentW = stageW + m_sidebarW;
+            const int contentH = stageH + m_topBarH;
+            const int x = (width() - contentW) / 2;
+            const int y = (height() - contentH) / 2;
+            m_content->setGeometry(x, y, contentW, contentH);
+        }
+
+    private:
+        QWidget *m_content = nullptr;
+        int m_topBarH = 60;
+        int m_sidebarW = 216;
+        qreal m_stageAspect = 1.5;
+    };
+
+    rootStack = new QStackedWidget(ui->centralwidget);
+    auto *frameContent = new QWidget(rootStack);
+    auto *mainRow = new QHBoxLayout(frameContent);
     mainRow->setContentsMargins(0, 0, 0, 0);
     mainRow->setSpacing(0);
 
-    stage = new Stage3D(ui->centralwidget);
-    mainRow->addWidget(stage, 1);
+    auto *leftContainer = new QWidget(frameContent);
+    auto *leftCol = new QVBoxLayout(leftContainer);
+    leftCol->setContentsMargins(0, 0, 0, 0);
+    leftCol->setSpacing(0);
 
-    sidebar = new GameSidebar(ui->centralwidget);
+    auto *topBar = new QWidget(leftContainer);
+    topBar->setObjectName(QStringLiteral("topBar"));
+    topBar->setAttribute(Qt::WA_StyledBackground, true);
+    topBar->setFixedHeight(60);
+    topBar->setStyleSheet(
+        "QWidget#topBar { background-color: #09090b; border-bottom: 1px solid #24242a; }");
+    auto *topBarGrid = new QGridLayout(topBar);
+    topBarGrid->setContentsMargins(18, 0, 18, 0);
+    topBarGrid->setSpacing(0);
+
+    roomLabel = new QLabel(topBar);
+    roomLabel->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    roomLabel->setStyleSheet(
+        "color: #f3f3f5; font-size: 20px; font-weight: 600; background: transparent;");
+    topBarGrid->addWidget(roomLabel, 0, 0, Qt::AlignVCenter | Qt::AlignLeft);
+
+    auto *topActionsWidget = new QWidget(topBar);
+    topActionsWidget->setStyleSheet(QStringLiteral("background: transparent;"));
+    auto *topActionsLayout = new QHBoxLayout(topActionsWidget);
+    topActionsLayout->setContentsMargins(0, 0, 0, 0);
+    topActionsLayout->setSpacing(22);
+    topBarGrid->addWidget(topActionsWidget, 0, 0, Qt::AlignCenter);
+
+    leftCol->addWidget(topBar, 0);
+
+    stage = new Stage3D(leftContainer);
+    leftCol->addWidget(stage, 1);
+
+    mainRow->addWidget(leftContainer, 1);
+
+    sidebar = new GameSidebar(frameContent);
     mainRow->addWidget(sidebar, 0);
+
+    rootStack->addWidget(frameContent);
+
+    auto *centralLayout = new QVBoxLayout(ui->centralwidget);
+    centralLayout->setContentsMargins(0, 0, 0, 0);
+    centralLayout->setSpacing(0);
+    auto *host = new AspectFrameHost(rootStack, 60, sidebar->width(), 1.5, ui->centralwidget);
+    centralLayout->addWidget(host, 1);
     connect(sidebar, &GameSidebar::slotActivated, this, [this](int localIndex) {
         const int index = inventoryPage * GameSidebar::SlotsPerPage + localIndex;
         if (index >= 0 && index < inventory.size()) {
@@ -128,16 +217,118 @@ MainWindow::MainWindow(QWidget *parent)
     hud->setContentsMargins(16, 10, 16, 10);
     hud->setSpacing(0);
 
-    roomLabel = new QLabel(stage);
-    roomLabel->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-    roomLabel->setStyleSheet(
-        "color: #f3f3f5; font-size: 16px; font-weight: 600; background: transparent;");
-    auto *roomShadow = new QGraphicsDropShadowEffect(roomLabel);
-    roomShadow->setBlurRadius(6);
-    roomShadow->setOffset(1, 2);
-    roomShadow->setColor(QColor(0, 0, 0, 220));
-    roomLabel->setGraphicsEffect(roomShadow);
-    hud->addWidget(roomLabel, 0, 0, Qt::AlignTop | Qt::AlignLeft);
+    class TopIconButton : public QToolButton
+    {
+    public:
+        enum class Kind { Album, Camera, Options };
+
+        TopIconButton(Kind kind, const QString &tip, QWidget *parent)
+            : QToolButton(parent), m_kind(kind)
+        {
+            setToolTip(tip);
+            setFixedSize(56, 44);
+            setCursor(Qt::PointingHandCursor);
+            setFocusPolicy(Qt::NoFocus);
+            setAttribute(Qt::WA_Hover, true);
+        }
+
+    protected:
+        void paintEvent(QPaintEvent *) override
+        {
+            QPainter p(this);
+            p.setRenderHint(QPainter::Antialiasing, true);
+
+            const bool hovered = underMouse();
+            const bool pressed = isDown();
+            const QColor fg = pressed ? QColor(200, 200, 200)
+                            : hovered ? QColor(255, 255, 255)
+                                      : QColor(232, 232, 236);
+            const QColor bg(18, 18, 22);
+
+            if (hovered) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor(255, 255, 255, 28));
+                p.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 7, 7);
+            }
+
+            const QRectF r = rect().adjusted(7, 4, -7, -4);
+            if (m_kind == Kind::Album) {
+                // 白色圆角相框 + 内部山峰与小太阳。
+                p.setPen(QPen(fg, 3.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                p.setBrush(bg);
+                p.drawRoundedRect(r.adjusted(2, 2, -2, -2), 5, 5);
+
+                p.setPen(Qt::NoPen);
+                p.setBrush(fg);
+                p.drawEllipse(QPointF(r.left() + r.width() * 0.30,
+                                      r.top() + r.height() * 0.34),
+                              3.2, 3.2);
+                QPolygonF mountain;
+                mountain << QPointF(r.left() + 5, r.bottom() - 4)
+                         << QPointF(r.left() + r.width() * 0.38, r.top() + r.height() * 0.50)
+                         << QPointF(r.left() + r.width() * 0.56, r.top() + r.height() * 0.68)
+                         << QPointF(r.left() + r.width() * 0.72, r.top() + r.height() * 0.38)
+                         << QPointF(r.right() - 5, r.bottom() - 4);
+                p.drawPolygon(mountain);
+            } else if (m_kind == Kind::Camera) {
+                // 白色实心相机机身 + 顶部梯形凸起 + 中间镜头圆环。
+                p.setPen(Qt::NoPen);
+                p.setBrush(fg);
+                const QRectF body(r.left() + 1, r.top() + 7,
+                                  r.width() - 2, r.height() - 9);
+                p.drawRoundedRect(body, 5, 5);
+
+                QPolygonF top;
+                top << QPointF(body.center().x() - 9, body.top() + 1)
+                    << QPointF(body.center().x() - 6, r.top() + 1)
+                    << QPointF(body.center().x() + 6, r.top() + 1)
+                    << QPointF(body.center().x() + 9, body.top() + 1);
+                p.drawPolygon(top);
+
+                const QPointF c(body.center().x(), body.center().y() + 0.5);
+                p.setBrush(bg);
+                p.drawEllipse(c, 7.5, 7.5);
+                p.setBrush(fg);
+                p.drawEllipse(c, 4.2, 4.2);
+            } else {
+                // 白色实心圆角框 + 内部列表横线（选项菜单），与另外两个图标同宽。
+                p.setPen(Qt::NoPen);
+                p.setBrush(fg);
+                const QRectF box = r.adjusted(1, 2, -1, -2);
+                p.drawRoundedRect(box, 6, 6);
+
+                p.setPen(QPen(bg, 2.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                p.setBrush(Qt::NoBrush);
+                const QRectF inner = box.adjusted(6, 5, -6, -5);
+                p.drawLine(inner.topLeft(), inner.bottomLeft());
+                p.drawLine(inner.topRight(), inner.bottomRight());
+                p.drawLine(inner.topLeft(), inner.topRight());
+                p.drawLine(QPointF(inner.left() + 3, inner.top() + inner.height() * 0.36),
+                           QPointF(inner.right() - 3, inner.top() + inner.height() * 0.36));
+                p.drawLine(QPointF(inner.left() + 3, inner.top() + inner.height() * 0.68),
+                           QPointF(inner.right() - 3, inner.top() + inner.height() * 0.68));
+            }
+        }
+
+    private:
+        Kind m_kind;
+    };
+
+    auto addTopBtn = [&](TopIconButton::Kind kind, const QString &tip, auto handler) {
+        auto *btn = new TopIconButton(kind, tip, topActionsWidget);
+        connect(btn, &QToolButton::clicked, this, handler);
+        topActionsLayout->addWidget(btn);
+    };
+    addTopBtn(TopIconButton::Kind::Album, QStringLiteral("相册（待实现）"), [this] {
+        showGameNotice(QStringLiteral("相册功能暂未实现。"), 1800);
+    });
+    addTopBtn(TopIconButton::Kind::Camera, QStringLiteral("拍照（待实现）"), [this] {
+        showGameNotice(QStringLiteral("拍照功能暂未实现。"), 1800);
+    });
+    addTopBtn(TopIconButton::Kind::Options, QStringLiteral("选项（Esc）"), [this] {
+        openOptionsMenu();
+    });
+
     hud->setRowStretch(1, 1);
 
     dialogueBar = new DialogueBar(stage);
@@ -157,6 +348,11 @@ MainWindow::MainWindow(QWidget *parent)
             this, &MainWindow::combineItem);
 
     storyView = new StoryView(stage);
+    const QString charaDir = resolveAssetPath("assets/chara");
+    if (!charaDir.isEmpty()) {
+        storyView->setPortraitDirectory(charaDir);
+        storyView->setCgDirectory(QFileInfo(charaDir).dir().filePath(QStringLiteral("cg")));
+    }
     storyView->hide();
 
     connect(stageOverlay, &StageOverlay::closeRequested, this, [this] {
@@ -169,6 +365,8 @@ MainWindow::MainWindow(QWidget *parent)
             closePuzzle();
         else if (content == mapView)
             closeMap();
+        else if (content == optionsOverlay)
+            closeOptionsMenu();
     });
 
     resize(1200, 760);
@@ -224,6 +422,8 @@ MainWindow::MainWindow(QWidget *parent)
                 }
             });
             elevatorSystem->bindPuzzles();
+            if (sidebar != nullptr)
+                sidebar->bindMiniMap(roomManager, camera, &mapState);
         }
 
         StoryDirector::Context storyCtx;
@@ -240,6 +440,7 @@ MainWindow::MainWindow(QWidget *parent)
             addItem(id, name, icon);
         };
         storyCtx.teleportPlayer = [this](const Vec3 &pos, const std::optional<Vec3> &lookAt) {
+            hasSavedStoryCamera = false;
             player.teleport(stage, camera, pos, lookAt);
             setHoveredTarget(-1);
             if (roomManager != nullptr) {
@@ -249,6 +450,23 @@ MainWindow::MainWindow(QWidget *parent)
                     currentRoom.clear();
             }
             updateRoomUi();
+        };
+        storyCtx.setStoryCamera = [this](const Vec3 &pos, const Vec3 &lookAt) {
+            if (camera == nullptr)
+                return;
+            if (!hasSavedStoryCamera) {
+                savedStoryCamera = camera->getGlobalTransform();
+                hasSavedStoryCamera = true;
+            }
+            player.teleport(stage, camera, pos, lookAt);
+            setHoveredTarget(-1);
+        };
+        storyCtx.resetStoryCamera = [this]() {
+            if (!hasSavedStoryCamera || camera == nullptr)
+                return;
+            hasSavedStoryCamera = false;
+            player.applyWorldTransform(stage, camera, savedStoryCamera);
+            setHoveredTarget(-1);
         };
         storyDirector = new StoryDirector(std::move(storyCtx), this);
 
@@ -294,10 +512,51 @@ MainWindow::MainWindow(QWidget *parent)
     saveController = new SaveController(*this);
     DevHooks::startup(*this);
 
-    QTimer::singleShot(0, this, [this] {
+    auto resolveRoomName = [this](const QString &roomId) -> QString {
+        if (roomManager != nullptr) {
+            if (Room *room = roomManager->room(roomId))
+                return roomDisplayLabel(room->def);
+        }
+        return roomId;
+    };
+    const QString cgDir = !charaDir.isEmpty()
+        ? QFileInfo(charaDir).dir().filePath(QStringLiteral("cg")) : QString();
+    titleView = new TitleView(cgDir, resolveRoomName, rootStack);
+    rootStack->addWidget(titleView);
+    connect(titleView, &TitleView::newGameRequested, this, [this] {
+        rootStack->setCurrentIndex(0);
         if (storyDirector != nullptr)
             storyDirector->startIntro();
     });
+    connect(titleView, &TitleView::loadSlotRequested, this, [this](const QString &path) {
+        rootStack->setCurrentIndex(0);
+        QString error;
+        if (loadGame(path, &error))
+            showGameNotice(QStringLiteral("存档已读取。"), 1800);
+        else
+            showGameNotice(error.isEmpty() ? QStringLiteral("读取失败。") : error, 2600);
+    });
+
+    const bool skipTitle = qEnvironmentVariableIsSet("PIG4_STORY")
+        || qEnvironmentVariableIsSet("PIG4_OPEN_MAP")
+        || qEnvironmentVariableIsSet("PIG4_OPEN_PUZZLE")
+        || qEnvironmentVariableIsSet("PIG4_OPEN_ITEM")
+        || qEnvironmentVariableIsSet("PIG4_LOAD")
+        || qEnvironmentVariableIsSet("PIG4_SAVE")
+        || qEnvironmentVariableIsSet("PIG4_SKIP_INTRO")
+        || qEnvironmentVariableIsSet("PIG4_DUST2")
+        || qEnvironmentVariableIsSet("PIG4_DEBUG_OVERLAY")
+        || qEnvironmentVariableIsSet("PIG4_SKIP_TITLE");
+
+    if (skipTitle) {
+        rootStack->setCurrentIndex(0);
+        QTimer::singleShot(0, this, [this] {
+            if (storyDirector != nullptr)
+                storyDirector->startIntro();
+        });
+    } else {
+        rootStack->setCurrentWidget(titleView);
+    }
 }
 
 MainWindow::~MainWindow()
@@ -591,6 +850,8 @@ void MainWindow::showGameNotice(const QString &text, int durationMs)
 
 void MainWindow::updateRoomUi()
 {
+    if (!currentRoom.isEmpty())
+        mapState.markVisited(currentRoom);
     if (roomManager != nullptr) {
         roomManager->updateRenderRooms(currentRoom);
         roomManager->updateCollisionRooms(currentRoom);
@@ -606,10 +867,8 @@ void MainWindow::updateRoomUi()
 
     if (roomManager != nullptr) {
         if (Room *room = roomManager->room(currentRoom)) {
-            if (!room->def.label.isEmpty()) {
-                roomLabel->setText(room->def.label);
-                return;
-            }
+            roomLabel->setText(roomDisplayLabel(room->def));
+            return;
         }
     }
 
@@ -686,10 +945,8 @@ void MainWindow::interactHovered()
         const QString name = target.pickupName.isEmpty()
             ? target.pickupItem : target.pickupName;
         addItem(target.pickupItem, name, icon);
-        if (target.sprite != nullptr) {
-            delete target.sprite;
-            target.sprite = nullptr;
-        }
+        if (target.sprite != nullptr)
+            target.sprite->setRenderVisible(false);
         target.collected = true;
         setHoveredTarget(-1);
         qDebug() << "picked up:" << target.pickupItem
@@ -849,7 +1106,7 @@ void MainWindow::openMap()
     if (mapView != nullptr)
         return;
 
-    mapView = new MapView(roomManager, camera, this);
+    mapView = new MapView(roomManager, camera, &mapState, this);
     connect(mapView, &OverlayContent::closeRequested,
             this, &MainWindow::closeMap);
     if (sidebar != nullptr)
@@ -866,6 +1123,57 @@ void MainWindow::closeMap()
     hideOverlay(view);
     if (sidebar != nullptr)
         sidebar->show();
+    view->deleteLater();
+}
+
+void MainWindow::openOptionsMenu()
+{
+    if (stageOverlay == nullptr || stageOverlay->hasContent())
+        return;
+    if (optionsOverlay != nullptr)
+        return;
+
+    auto resolveRoomName = [this](const QString &roomId) -> QString {
+        if (roomManager != nullptr) {
+            if (Room *room = roomManager->room(roomId))
+                return roomDisplayLabel(room->def);
+        }
+        return roomId;
+    };
+
+    optionsOverlay = new OptionsOverlay(resolveRoomName, this);
+    connect(optionsOverlay, &OverlayContent::closeRequested,
+            this, &MainWindow::closeOptionsMenu);
+    connect(optionsOverlay, &OptionsOverlay::saveSlotRequested,
+            this, [this](const QString &path) {
+        closeOptionsMenu();
+        QString error;
+        if (saveGame(path, &error))
+            showGameNotice(QStringLiteral("游戏已保存。"), 1800);
+        else
+            showGameNotice(error.isEmpty() ? QStringLiteral("保存失败。") : error, 2600);
+    });
+    connect(optionsOverlay, &OptionsOverlay::loadSlotRequested,
+            this, [this](const QString &path) {
+        closeOptionsMenu();
+        QString error;
+        if (loadGame(path, &error))
+            showGameNotice(QStringLiteral("存档已读取。"), 1800);
+        else
+            showGameNotice(error.isEmpty() ? QStringLiteral("读取失败。") : error, 2600);
+    });
+    connect(optionsOverlay, &OptionsOverlay::quitRequested,
+            this, &QWidget::close);
+    showOverlay(optionsOverlay);
+}
+
+void MainWindow::closeOptionsMenu()
+{
+    if (optionsOverlay == nullptr)
+        return;
+    OptionsOverlay *view = optionsOverlay;
+    optionsOverlay = nullptr;
+    hideOverlay(view);
     view->deleteLater();
 }
 
@@ -1047,6 +1355,8 @@ void MainWindow::updateFrame()
         }
     }
     updateInteraction();
+    if (sidebar != nullptr)
+        sidebar->refreshMiniMap();
     maybeRefreshDebugOverlay();
 
     DevHooks::updateGameplay(*this);
@@ -1054,6 +1364,9 @@ void MainWindow::updateFrame()
 
 void MainWindow::keyPressEvent(QKeyEvent *evt)
 {
+    if (rootStack != nullptr && rootStack->currentWidget() == titleView)
+        return;
+
     if (evt->key() == Qt::Key_F3) {
         if (!evt->isAutoRepeat() && debugOverlay != nullptr) {
             const bool show = !debugOverlay->isVisible();
@@ -1075,6 +1388,12 @@ void MainWindow::keyPressEvent(QKeyEvent *evt)
 
     if (DevHooks::handleKey(*this, evt))
         return;
+
+    if (evt->key() == Qt::Key_Escape) {
+        if (!evt->isAutoRepeat())
+            openOptionsMenu();
+        return;
+    }
 
     if (evt->key() == Qt::Key_M) {
         if (!evt->isAutoRepeat())

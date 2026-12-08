@@ -1,6 +1,7 @@
 #include "gameui.h"
 #include "dialoguepanel.h"
 #include "itemdrag.h"
+#include "map/minimapwidget.h"
 
 #include <QApplication>
 #include <QGridLayout>
@@ -24,13 +25,12 @@ DialogueBar::DialogueBar(QWidget *parent)
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
     auto *layout = new QHBoxLayout(this);
-    // HUD 外层还有 16px margin；这里配成和 StoryView 的 48px 左右、
-    // 底部 30px 对齐。提示和剧情使用同一块大面板，避免提示太不显眼。
-    layout->setContentsMargins(48, 0, 48, 30);
+    // 与 StoryView 的左右边距和底部边距对齐。
+    layout->setContentsMargins(20, 0, 20, 4);
     layout->setSpacing(0);
 
     m_panel = new DialoguePanel(this);
-    m_panel->setFixedHeight(150);
+    m_panel->setFixedHeight(166);
     m_panel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     layout->addWidget(m_panel);
 
@@ -163,11 +163,10 @@ GameSidebar::GameSidebar(QWidget *parent)
     map->setAttribute(Qt::WA_StyledBackground, true);
     map->setFixedHeight(96);
     auto *mapLayout = new QVBoxLayout(map);
-    mapLayout->setContentsMargins(0, 0, 0, 0);
-    auto *mapLabel = new QLabel(QStringLiteral("MAP"), map);
-    mapLabel->setObjectName("mapLabel");
-    mapLabel->setAlignment(Qt::AlignCenter);
-    mapLayout->addWidget(mapLabel);
+    mapLayout->setContentsMargins(1, 1, 1, 1);
+    mapLayout->setSpacing(0);
+    m_miniMap = new MiniMapWidget(map);
+    mapLayout->addWidget(m_miniMap);
     root->addWidget(map);
 
     auto *pageRow = new QWidget(this);
@@ -326,6 +325,20 @@ void GameSidebar::refreshSelectionName()
         m_itemName->setText(m_items[itemIndex].name);
     else
         m_itemName->clear();
+}
+
+void GameSidebar::bindMiniMap(RoomManager *roomManager,
+                              Camera *camera,
+                              const MapState *state)
+{
+    if (m_miniMap != nullptr)
+        m_miniMap->bind(roomManager, camera, state);
+}
+
+void GameSidebar::refreshMiniMap()
+{
+    if (m_miniMap != nullptr)
+        m_miniMap->refresh();
 }
 
 void GameSidebar::setInventory(const QList<InventoryItem> &items)

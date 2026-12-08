@@ -186,6 +186,8 @@ QJsonObject SaveController::capture() const
     if (m_window.storyDirector != nullptr)
         root.insert(QStringLiteral("story"), m_window.storyDirector->saveState());
 
+    root.insert(QStringLiteral("map"), m_window.mapState.saveState());
+
     return root;
 }
 
@@ -344,6 +346,11 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
         || m_window.roomManager->room(m_window.currentRoom) == nullptr) {
         return fail(QStringLiteral("存档中的房间不存在。"));
     }
+
+    // 旧存档没有 map 字段时会清空已访问房间；updateRoomUi() 随后会重新
+    // 标记读档落点所在的房间。
+    m_window.mapState.restoreState(
+        root.value(QStringLiteral("map")).toObject());
 
     if (m_window.inventory.isEmpty()) {
         m_window.inventoryIndex = -1;

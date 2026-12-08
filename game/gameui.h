@@ -7,11 +7,15 @@
 #include <QString>
 #include <QWidget>
 
+class Camera;
 class DialoguePanel;
+class MapState;
+class MiniMapWidget;
 class QEvent;
 class QLabel;
 class QTimer;
 class QToolButton;
+class RoomManager;
 
 struct InventoryItem {
     QString id;
@@ -65,6 +69,9 @@ public:
 
     explicit GameSidebar(QWidget *parent = nullptr);
 
+    void bindMiniMap(RoomManager *roomManager, Camera *camera, const MapState *state);
+    void refreshMiniMap();
+
     // items 是全部物品；显示当前页对应的 12 个。
     void setInventory(const QList<InventoryItem> &items);
     // 当前页内的槽位（0..11），不是全局物品下标。
@@ -79,6 +86,7 @@ private:
     static constexpr int SlotCount = SlotsPerPage;
     static constexpr int Columns = 2;
 
+    MiniMapWidget *m_miniMap = nullptr;
     QToolButton *m_slots[SlotCount] = {};
     QLabel *m_itemName = nullptr;
     QLabel *m_pageTabs[PageCount] = {};
