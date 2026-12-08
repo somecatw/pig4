@@ -12,6 +12,9 @@ public:
                               QObject *parent = nullptr);
 
     void applyWorldAppearance(MeshActor *sprite) override;
+    QJsonObject saveState() const override;
+    bool restoreState(const QJsonObject &state,
+                      QString *errorMessage = nullptr) override;
 
 protected:
     PuzzleView *createKeypadView(QWidget *parent) override;

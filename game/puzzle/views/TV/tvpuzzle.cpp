@@ -20,7 +20,7 @@ void TVPuzzle::interact(const QString &selectedItemId)
     turnOn();
 }
 
-void TVPuzzle::turnOn()
+void TVPuzzle::ensureTimers()
 {
     if (m_snowTimer == nullptr) {
         m_snowTimer = new QTimer(this);
@@ -40,13 +40,24 @@ void TVPuzzle::turnOn()
             refreshWorldFrame();
         });
     }
+}
 
+void TVPuzzle::startPlayback()
+{
+    if (m_snowTimer != nullptr)
+        m_snowTimer->start();
+    if (m_charTimer != nullptr)
+        m_charTimer->start();
+}
+
+void TVPuzzle::turnOn()
+{
+    ensureTimers();
     m_on = true;
     m_seed = 0x51a7c3u;
     m_charIndex = 0;
     refreshWorldFrame();
-    m_snowTimer->start();
-    m_charTimer->start();
+    startPlayback();
 }
 
 void TVPuzzle::applyWorldAppearance(MeshActor *sprite)
@@ -54,6 +65,36 @@ void TVPuzzle::applyWorldAppearance(MeshActor *sprite)
     if (sprite == nullptr)
         return;
     setWorldTexture(TVArt::tvOffImage());
+}
+
+void TVPuzzle::refreshWorldState()
+{
+    if (!m_on) {
+        applyWorldAppearance(m_sprite);
+        return;
+    }
+    ensureTimers();
+    refreshWorldFrame();
+    startPlayback();
+}
+
+QJsonObject TVPuzzle::saveState() const
+{
+    QJsonObject state;
+    state.insert(QStringLiteral("on"), m_on);
+    state.insert(QStringLiteral("seed"), double(m_seed));
+    state.insert(QStringLiteral("charIndex"), m_charIndex);
+    return state;
+}
+
+bool TVPuzzle::restoreState(const QJsonObject &state, QString *errorMessage)
+{
+    if (errorMessage != nullptr)
+        errorMessage->clear();
+    m_on = state.value(QStringLiteral("on")).toBool(false);
+    m_seed = quint32(state.value(QStringLiteral("seed")).toDouble(0x51a7c3u));
+    m_charIndex = qMax(0, state.value(QStringLiteral("charIndex")).toInt(0));
+    return true;
 }
 
 void TVPuzzle::refreshWorldFrame()

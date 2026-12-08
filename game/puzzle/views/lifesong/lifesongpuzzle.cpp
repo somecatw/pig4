@@ -3,6 +3,8 @@
 #include "lifesongart.h"
 #include "lifesongview.h"
 
+#include <QJsonArray>
+
 namespace {
 
 const QString kPinkShard = QStringLiteral("shard_pink");
@@ -173,6 +175,69 @@ void LifesongPuzzle::applyWorldAppearance(MeshActor *sprite)
     if (sprite == nullptr)
         return;
     setWorldTexture(LifesongArt::panelImage(m_topShard, m_bottomShard, m_digits));
+}
+
+QJsonObject LifesongPuzzle::saveState() const
+{
+    QJsonObject state;
+    state.insert(QStringLiteral("solved"), m_solved);
+    state.insert(QStringLiteral("topShard"), m_topShard);
+    state.insert(QStringLiteral("bottomShard"), m_bottomShard);
+    if (!m_solution.isEmpty())
+        state.insert(QStringLiteral("solution"), m_solution);
+    QJsonArray digits;
+    for (int digit : m_digits)
+        digits.append(digit);
+    state.insert(QStringLiteral("digits"), digits);
+    return state;
+}
+
+bool LifesongPuzzle::restoreState(const QJsonObject &state,
+                                  QString *errorMessage)
+{
+    if (errorMessage != nullptr)
+        errorMessage->clear();
+    const QString top = state.value(QStringLiteral("topShard")).toString();
+    const QString bottom = state.value(QStringLiteral("bottomShard")).toString();
+    if ((!top.isEmpty() && top != kPinkShard && top != kOrangeShard)
+        || (!bottom.isEmpty() && bottom != kPinkShard
+            && bottom != kOrangeShard)) {
+        if (errorMessage != nullptr)
+            *errorMessage = QStringLiteral("生命之歌存档包含未知碎片。");
+        return false;
+    }
+
+    const QJsonArray digits = state.value(QStringLiteral("digits")).toArray();
+    if (digits.size() != 4) {
+        if (errorMessage != nullptr)
+            *errorMessage = QStringLiteral("生命之歌密码位数不是 4。");
+        return false;
+    }
+    QVector<int> restored(4, 0);
+    for (int i = 0; i < 4; ++i) {
+        const int digit = digits.at(i).toInt(-1);
+        if (digit < 0 || digit > 9) {
+            if (errorMessage != nullptr)
+                *errorMessage = QStringLiteral("生命之歌密码包含非法数字。");
+            return false;
+        }
+        restored[i] = digit;
+    }
+
+    m_topShard = top;
+    m_bottomShard = bottom;
+    m_digits = restored;
+    m_solved = state.value(QStringLiteral("solved")).toBool(false);
+    if (state.contains(QStringLiteral("solution"))) {
+        const QJsonValue solution = state.value(QStringLiteral("solution"));
+        if (!solution.isString()) {
+            if (errorMessage != nullptr)
+                *errorMessage = QStringLiteral("生命之歌 solution 不是字符串。");
+            return false;
+        }
+        m_solution = solution.toString();
+    }
+    return true;
 }
 
 QImage initialLifesongImage()

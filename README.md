@@ -39,11 +39,11 @@ MSVC 的 `/showIncludes` 前缀会按当前控制台代码页输出 GBK 或 UTF-
 ## Controls
 
 `WASD` 移动，鼠标拖动转视角，`Space` 跳跃，`F` 交互；`Q/E` 切换物品，
-`1–5` 切换背包页，`R` 查看当前选中道具。钥匙锁必须先把对应钥匙切为当前
+`1–5` 切换背包页，`R` 查看当前选中道具，`M` 打开楼层平面图。钥匙锁必须先把对应钥匙切为当前
 选中物品，准星提示才会变成 `[F] 用 <key> 开锁`；F 只开锁，再按一次 F 才开门。
 按 `F3` 打开 Minecraft 风格调试叠层，显示相机世界坐标、朝向、准星命中的
-交互目标/场景网格和命中点坐标，以及当前房间 cell、room render set 和渲染
-房间数量。
+交互目标/场景网格和命中点坐标，以及当前房间 cell、room render set、渲染
+房间数量，以及 front clip / 投影 / 分箱 / tile 光栅化各阶段耗时和线程数。
 
 无界面测试时可用 `PIG4_DEBUG_OVERLAY=1` 在启动时直接展开叠层。
 
@@ -61,11 +61,55 @@ MSVC 的 `/showIncludes` 前缀会按当前控制台代码页输出 GBK 或 UTF-
 `PIG4_DUMP_UV_FRAMES=<帧号>`（默认 12）。会输出：
 
 - `<前缀>_stage1_uv.png`：按三角形完整重算的 UV 图（R=u，G=v）；
-- `<前缀>_stage1_alpha.png` / `_stage1_tex.png`：同一 UV 下的 alpha 采样和贴图；
-- `<前缀>_stage1_actual_*.png`：正常 tile 路径最终接受的像素，用来和完整重算图对比。
+- `<前缀>_stage1_alpha.png` / `_stage1_tex.png`：同一 UV 下的 alpha 采样和贴图。
 
 例如：
 `PIG4_DUMP_UV=build/uv PIG4_DUMP_UV_FRAMES=20`。
+
+## Minimap
+
+`M` 打开当前楼层平面图。地图由 `game/map/mapdocument.*` 从房间 OBJ 提取：
+
+- 房间壳体 object 按“XZ 包围盒≈整间房、Y 覆盖整层高度”识别；
+- 壳体里的垂直墙面投影成黑色墙线，内墙和门洞自然保留；
+- 绿色区域暂用 `cell/span` 矩形，后续可以换地板 polygon；
+- 门来自 `PH_DOOR_*` / `Door`；楼梯按房间 object 名里的 `stair`/`楼梯`
+  识别，不用门的标注；楼梯符号按 XZ 投影长边旋转，箭头指向较高的一端；
+  电梯门不特殊标注，按未锁定门显示；
+- 门状态直接引用运行时 `Door`，地图重绘会反映锁定/打开；未锁定门是白框黑块，
+  钥匙锁是黑框 + 对应钥匙颜色（数字钥匙中间显示数字），其他锁定门是黑框
+  `0xffcc00` 黄底 + 右上到左下黑对角线；
+- 地图整体顺时针旋转 90°，所有楼层固定使用建筑的 3×3 平面范围，不按
+  单层内容自动缩放。
+
+当前暂不做旗帜、房间预览、任务文本和缩放。调试：`PIG4_OPEN_MAP=1` 启动时
+直接打开地图。
+
+## Save / Load
+
+状态序列化由 `game/savecontroller.*` 采集/恢复，`game/savegame.*` 负责
+版本化 JSON 和原子写入；主页面/存档槽 UI 还没接。默认目录是
+`QStandardPaths::AppDataLocation/saves/`，预留 1–3 号手动槽和 0–2 号
+轮换自动槽路径。
+
+已保存：
+
+- 玩家房间、位置、朝向、背包顺序和当前选中物品；
+- 门的物理状态和剧情交互状态；
+- 世界拾取物、一次性剧情交互、楼梯挡板；
+- 每个 puzzle 自己的状态（盘面、槽位、数字轮、电视种子、动态密码等）；
+- 剧情触发记录、开场标记和已完成剧情 key。
+
+`Puzzle` 的持久化接口是 `saveState()` / `restoreState()`；读档后调用
+`refreshWorldState()` 重建 3D 外观和电视定时器，不依赖已经关闭的 view。
+剧情/拼图/道具界面打开期间和翻窗过场期间禁止存读档。
+
+调试：
+
+```text
+PIG4_SAVE=build/test_save.json   # 启动时保存当前状态
+PIG4_LOAD=build/test_save.json   # 启动时读档
+```
 
 ## Story
 

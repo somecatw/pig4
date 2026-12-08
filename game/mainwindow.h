@@ -26,6 +26,8 @@ class ItemDetailView;
 class StageOverlay;
 class StoryDirector;
 class StoryView;
+class SaveController;
+class MapView;
 class DevHooks;
 
 class MainWindow : public QMainWindow
@@ -37,6 +39,9 @@ public:
     ~MainWindow() override;
     void updateFrame();
 
+    bool saveGame(const QString &path, QString *errorMessage = nullptr);
+    bool loadGame(const QString &path, QString *errorMessage = nullptr);
+
 protected:
     void keyPressEvent(QKeyEvent *evt) override;
     void keyReleaseEvent(QKeyEvent *evt) override;
@@ -46,6 +51,7 @@ protected:
 
 private:
     friend class DevHooks;
+    friend class SaveController;
 
     Ui::MainWindow *ui = nullptr;
     QLabel *fpsLabel = nullptr;
@@ -61,12 +67,14 @@ private:
     Puzzle *activePuzzle = nullptr;
     ItemDetailView *itemDetailView = nullptr;
     StoryView *storyView = nullptr;
+    MapView *mapView = nullptr;
     QLabel *roomLabel = nullptr;
 
     ItemCatalog itemCatalog;
     RoomManager *roomManager = nullptr;
     ElevatorSystem *elevatorSystem = nullptr;
     StoryDirector *storyDirector = nullptr;
+    SaveController *saveController = nullptr;
     PlayerController player;
 
     QString activeItemId;
@@ -110,6 +118,8 @@ private:
     void bindPuzzles();
     void openPuzzle(Puzzle *puzzle);
     void closePuzzle();
+    void openMap();
+    void closeMap();
     void playStoryRequest(const QString &request);
 };
 

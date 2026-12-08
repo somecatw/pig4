@@ -50,6 +50,33 @@ QString PasswordKeypadPuzzle::debugStateText() const
     return m_solved ? QStringLiteral("Solved") : QString();
 }
 
+QJsonObject PasswordKeypadPuzzle::saveState() const
+{
+    QJsonObject state;
+    state.insert(QStringLiteral("solved"), m_solved);
+    if (!m_solution.isEmpty())
+        state.insert(QStringLiteral("solution"), m_solution);
+    return state;
+}
+
+bool PasswordKeypadPuzzle::restoreState(const QJsonObject &state,
+                                        QString *errorMessage)
+{
+    if (errorMessage != nullptr)
+        errorMessage->clear();
+    m_solved = state.value(QStringLiteral("solved")).toBool(false);
+    if (state.contains(QStringLiteral("solution"))) {
+        const QJsonValue solution = state.value(QStringLiteral("solution"));
+        if (!solution.isString()) {
+            if (errorMessage != nullptr)
+                *errorMessage = QStringLiteral("password solution 不是字符串。");
+            return false;
+        }
+        m_solution = solution.toString();
+    }
+    return true;
+}
+
 void PasswordKeypadPuzzle::applyWorldAppearance(MeshActor *sprite)
 {
     if (sprite == nullptr)

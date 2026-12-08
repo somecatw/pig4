@@ -2,6 +2,7 @@
 #include "chessart.h"
 #include "chesspuzzleview.h"
 
+#include <QJsonArray>
 #include <QRandomGenerator>
 #include <QTimer>
 
@@ -47,6 +48,47 @@ void ChessPuzzle::applyWorldAppearance(MeshActor *sprite)
     if (sprite == nullptr)
         return;
     setWorldTexture(chessBoardImage(m_board));
+}
+
+QJsonObject ChessPuzzle::saveState() const
+{
+    QJsonObject state;
+    state.insert(QStringLiteral("solved"), m_solved);
+    QJsonArray board;
+    for (int mark : m_board)
+        board.append(mark);
+    state.insert(QStringLiteral("board"), board);
+    state.insert(QStringLiteral("playerTurn"), m_playerTurn);
+    return state;
+}
+
+bool ChessPuzzle::restoreState(const QJsonObject &state, QString *errorMessage)
+{
+    if (errorMessage != nullptr)
+        errorMessage->clear();
+    const QJsonArray board = state.value(QStringLiteral("board")).toArray();
+    if (board.size() != 9) {
+        if (errorMessage != nullptr)
+            *errorMessage = QStringLiteral("井字棋盘面大小不是 9。");
+        return false;
+    }
+    QVector<int> restored(9, Empty);
+    for (int i = 0; i < 9; ++i) {
+        const int mark = board.at(i).toInt(-1);
+        if (mark < Empty || mark > Ai) {
+            if (errorMessage != nullptr)
+                *errorMessage = QStringLiteral("井字棋盘面有非法棋子。");
+            return false;
+        }
+        restored[i] = mark;
+    }
+    m_board = restored;
+    m_playerTurn = state.value(QStringLiteral("playerTurn")).toBool(true);
+    m_aiPending = false;
+    m_solved = state.value(QStringLiteral("solved")).toBool(false);
+    if (m_view != nullptr)
+        refreshBoard();
+    return true;
 }
 
 PuzzleView *ChessPuzzle::createView(QWidget *parent)

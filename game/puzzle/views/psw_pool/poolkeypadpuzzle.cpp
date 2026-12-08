@@ -73,6 +73,24 @@ void PoolKeypadPuzzle::applyWorldAppearance(MeshActor *sprite)
                                : PoolArt::keypadImage());
 }
 
+QJsonObject PoolKeypadPuzzle::saveState() const
+{
+    QJsonObject state = KeypadPuzzle::saveState();
+    state.insert(QStringLiteral("unlocked"), m_unlocked);
+    state.insert(QStringLiteral("rewardTaken"), m_rewardTaken);
+    return state;
+}
+
+bool PoolKeypadPuzzle::restoreState(const QJsonObject &state,
+                                    QString *errorMessage)
+{
+    if (!KeypadPuzzle::restoreState(state, errorMessage))
+        return false;
+    m_unlocked = state.value(QStringLiteral("unlocked")).toBool(false);
+    m_rewardTaken = state.value(QStringLiteral("rewardTaken")).toBool(false);
+    return true;
+}
+
 QImage initialPoolKeypadImage()
 {
     return PoolArt::keypadImage();

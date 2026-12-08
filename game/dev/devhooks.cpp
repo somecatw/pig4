@@ -329,6 +329,23 @@ void DevHooks::startup(MainWindow &window)
             window.combineItem(itemCombineTest);
     }
 
+    // PIG4_LOAD/PIG4_SAVE：无界面测试存档往返。读档会覆盖出生点和背包。
+    const QString loadPath = qEnvironmentVariable("PIG4_LOAD");
+    if (!loadPath.isEmpty()) {
+        QString error;
+        if (!window.loadGame(loadPath, &error))
+            qWarning() << "PIG4_LOAD failed:" << error;
+    }
+    const QString savePath = qEnvironmentVariable("PIG4_SAVE");
+    if (!savePath.isEmpty()) {
+        QString error;
+        if (!window.saveGame(savePath, &error))
+            qWarning() << "PIG4_SAVE failed:" << error;
+    }
+
+    if (qEnvironmentVariableIsSet("PIG4_OPEN_MAP"))
+        window.openMap();
+
     // PIG4_STORY=opening 或 _4_KaiChangBai:module_1 启动剧情界面。
     const QString storyTest = qEnvironmentVariable("PIG4_STORY");
     if (!storyTest.isEmpty()) {

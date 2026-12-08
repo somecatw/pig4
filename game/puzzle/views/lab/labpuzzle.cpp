@@ -3,6 +3,7 @@
 #include "labart.h"
 #include "labview.h"
 
+#include <QJsonArray>
 #include <algorithm>
 
 QVector<int> labInitialBoard()
@@ -160,6 +161,46 @@ void LabPuzzle::applyWorldAppearance(MeshActor *sprite)
         return;
     setWorldTexture(m_readerOpen ? LabArt::readerImage()
                                  : LabArt::gridPanelImage(m_board));
+}
+
+QJsonObject LabPuzzle::saveState() const
+{
+    QJsonObject state;
+    state.insert(QStringLiteral("solved"), m_solved);
+    QJsonArray board;
+    for (int tile : m_board)
+        board.append(tile);
+    state.insert(QStringLiteral("board"), board);
+    state.insert(QStringLiteral("readerOpen"), m_readerOpen);
+    return state;
+}
+
+bool LabPuzzle::restoreState(const QJsonObject &state, QString *errorMessage)
+{
+    if (errorMessage != nullptr)
+        errorMessage->clear();
+    const QJsonArray board = state.value(QStringLiteral("board")).toArray();
+    if (board.size() != 9) {
+        if (errorMessage != nullptr)
+            *errorMessage = QStringLiteral("华容道盘面大小不是 9。");
+        return false;
+    }
+    QVector<int> restored(9, -1);
+    QVector<bool> seen(9, false);
+    for (int i = 0; i < 9; ++i) {
+        const int tile = board.at(i).toInt(-1);
+        if (tile < 0 || tile > 8 || seen[tile]) {
+            if (errorMessage != nullptr)
+                *errorMessage = QStringLiteral("华容道盘面包含非法/重复滑块。");
+            return false;
+        }
+        seen[tile] = true;
+        restored[i] = tile;
+    }
+    m_board = restored;
+    m_readerOpen = state.value(QStringLiteral("readerOpen")).toBool(false);
+    m_solved = state.value(QStringLiteral("solved")).toBool(false);
+    return true;
 }
 
 QImage initialLabImage()

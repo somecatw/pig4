@@ -22,6 +22,9 @@ public:
     void interact(const QString &selectedItemId) override;
     PuzzleView *createView(QWidget *parent) override;
     void applyWorldAppearance(MeshActor *sprite) override;
+    QJsonObject saveState() const override;
+    bool restoreState(const QJsonObject &state,
+                      QString *errorMessage = nullptr) override;
 
 private:
     QVector<int> m_board;

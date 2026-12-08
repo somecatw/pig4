@@ -56,6 +56,9 @@ public:
     void toggle();
     void tick(float dt) override;
 
+    // 读档时直接恢复物理门状态，不播放开合动画，也不保留自动关门计时。
+    void restoreState(DoorState state, int interactionState);
+
     void setPortalId(const QString &portalId) { m_portalId = portalId; }
     const QString &portalId() const { return m_portalId; }
 

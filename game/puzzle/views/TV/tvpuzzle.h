@@ -22,6 +22,10 @@ public:
     void interact(const QString &selectedItemId) override;
     void debugActivate() override { turnOn(); }
     void applyWorldAppearance(MeshActor *sprite) override;
+    void refreshWorldState() override;
+    QJsonObject saveState() const override;
+    bool restoreState(const QJsonObject &state,
+                      QString *errorMessage = nullptr) override;
 
     void turnOn();
 
@@ -32,6 +36,8 @@ private:
     int m_charIndex = 0;
     bool m_on = false;
 
+    void ensureTimers();
+    void startPlayback();
     void refreshWorldFrame();
 };
 

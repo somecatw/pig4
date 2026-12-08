@@ -235,6 +235,8 @@ void StoryDirector::closeActiveStory()
         m_ctx.hideStoryOverlay(m_ctx.storyView);
     m_ctx.storyView->clearScript();
     m_activeKey.clear();
+    if (!finishedKey.isEmpty())
+        m_completedKeys.insert(finishedKey);
 
     if (!m_pendingNotices.isEmpty()) {
         if (m_ctx.showNotice)
@@ -249,6 +251,47 @@ void StoryDirector::closeActiveStory()
     qDebug() << "story closed:" << finishedKey;
 
     checkRoomTriggers();
+}
+
+QJsonObject StoryDirector::saveState() const
+{
+    QJsonObject state;
+    QStringList fired = m_firedTriggers.values();
+    fired.sort();
+    QJsonArray firedArray;
+    for (const QString &key : fired)
+        firedArray.append(key);
+    state.insert(QStringLiteral("firedTriggers"), firedArray);
+
+    QStringList completed = m_completedKeys.values();
+    completed.sort();
+    QJsonArray completedArray;
+    for (const QString &key : completed)
+        completedArray.append(key);
+    state.insert(QStringLiteral("completed"), completedArray);
+    state.insert(QStringLiteral("introStarted"), m_introStarted);
+    return state;
+}
+
+bool StoryDirector::restoreState(const QJsonObject &state,
+                                 QString *errorMessage)
+{
+    if (errorMessage != nullptr)
+        errorMessage->clear();
+    m_firedTriggers.clear();
+    for (const QJsonValue &value :
+         state.value(QStringLiteral("firedTriggers")).toArray()) {
+        if (value.isString())
+            m_firedTriggers.insert(value.toString());
+    }
+    m_completedKeys.clear();
+    for (const QJsonValue &value :
+         state.value(QStringLiteral("completed")).toArray()) {
+        if (value.isString())
+            m_completedKeys.insert(value.toString());
+    }
+    m_introStarted = state.value(QStringLiteral("introStarted")).toBool(false);
+    return true;
 }
 
 void StoryDirector::handleCommand(const StoryCommand &command,

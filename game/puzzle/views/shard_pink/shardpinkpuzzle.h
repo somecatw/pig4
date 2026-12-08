@@ -16,6 +16,9 @@ public:
 
     PuzzleView *createView(QWidget *parent) override;
     void applyWorldAppearance(MeshActor *sprite) override;
+    QJsonObject saveState() const override;
+    bool restoreState(const QJsonObject &state,
+                      QString *errorMessage = nullptr) override;
 
     bool filled() const { return m_filled; }
     const QString &itemId() const { return m_itemId; }

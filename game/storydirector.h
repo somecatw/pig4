@@ -1,6 +1,7 @@
 #ifndef STORYDIRECTOR_H
 #define STORYDIRECTOR_H
 
+#include <QJsonObject>
 #include <QObject>
 #include <QSet>
 #include <QString>
@@ -50,6 +51,11 @@ public:
     void checkRoomTriggers();
     void closeActiveStory();
 
+    // 剧情进度：一次性 trigger、开场标记和已完成模块。
+    QJsonObject saveState() const;
+    bool restoreState(const QJsonObject &state,
+                      QString *errorMessage = nullptr);
+
 private:
     void startScript(const StoryScript &script);
     bool triggersSuppressed() const;
@@ -70,6 +76,7 @@ private:
     bool m_introStarted = false;
     QStringList m_pendingNotices;
     QSet<QString> m_firedTriggers;
+    QSet<QString> m_completedKeys;
     QString m_activeKey;
 };
 

@@ -67,6 +67,10 @@ set(PIG4_SOURCES
     game/overlayui.h game/overlayui.cpp
     game/storycatalog.h game/storycatalog.cpp
     game/storyui.h game/storyui.cpp
+    game/savegame.h game/savegame.cpp
+    game/savecontroller.h game/savecontroller.cpp
+    game/map/mapdocument.h game/map/mapdocument.cpp
+    game/map/mapview.h game/map/mapview.cpp
     game/door.h game/door.cpp
     game/doorsystem.h game/doorsystem.cpp
     game/roommanifest.h game/roommanifest.cpp

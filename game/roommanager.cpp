@@ -225,7 +225,8 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
         return nullptr;
     }
 
-    const int materialID = assetManager.addMaterial(img);
+    // Sprite quads are alpha-tested; keep the base mip's alpha channel.
+    const int materialID = assetManager.addMaterial(img, true);
     if (materialID < 0) return nullptr;
 
     float w = m.width > 1e-5f ? m.width : m.height;
@@ -922,7 +923,7 @@ void RoomManager::createBlocker(Room *room, const RoomMarker &marker,
          0.5f * depth * m_def.scale},
         true);
 
-    m_blockers.push_back({room, marker.id, root, actor, colliderID});
+    m_blockers.push_back({room, marker.id, root, actor, colliderID, true});
     qDebug() << "blocker:" << room->def.id << marker.id
              << "size" << width << height << depth
              << "collider" << colliderID;
@@ -940,8 +941,51 @@ bool RoomManager::setBlockerEnabled(const QString &roomId,
             blocker.root->setRenderVisible(enabled);
         if (m_stage != nullptr && blocker.colliderId >= 0)
             m_stage->setDynamicColliderEnabled(blocker.colliderId, enabled);
+        blocker.enabled = enabled;
         qDebug() << "blocker" << (enabled ? "enabled" : "disabled")
                  << roomId << marker;
+        return true;
+    }
+    return false;
+}
+
+QList<RoomManager::BlockerState> RoomManager::blockerStates() const
+{
+    QList<BlockerState> states;
+    for (const BlockerRuntime &blocker : m_blockers) {
+        if (blocker.room == nullptr)
+            continue;
+        states.push_back({blocker.room->def.id, blocker.marker,
+                          blocker.enabled});
+    }
+    return states;
+}
+
+bool RoomManager::setPickupCollected(const QString &roomId,
+                                     const QString &marker, bool collected)
+{
+    for (InteractTarget &target : m_interactables) {
+        if (target.room == nullptr || target.room->def.id != roomId
+            || target.id != marker || target.pickupItem.isEmpty()) {
+            continue;
+        }
+        target.collected = collected;
+        if (target.sprite != nullptr)
+            target.sprite->setRenderVisible(!collected);
+        return true;
+    }
+    return false;
+}
+
+bool RoomManager::setInteractionStoryPlayed(const QString &roomId,
+                                            const QString &marker, bool played)
+{
+    for (InteractTarget &target : m_interactables) {
+        if (target.room == nullptr || target.room->def.id != roomId
+            || target.id != marker) {
+            continue;
+        }
+        target.storyPlayed = played;
         return true;
     }
     return false;

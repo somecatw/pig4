@@ -58,6 +58,27 @@ void ShardPinkPuzzle::applyWorldAppearance(MeshActor *sprite)
     setWorldTexture(ShardArt::pinkPanelImage(m_filled));
 }
 
+QJsonObject ShardPinkPuzzle::saveState() const
+{
+    QJsonObject state;
+    state.insert(QStringLiteral("filled"), m_filled);
+    state.insert(QStringLiteral("itemId"), m_itemId);
+    return state;
+}
+
+bool ShardPinkPuzzle::restoreState(const QJsonObject &state,
+                                   QString *errorMessage)
+{
+    if (errorMessage != nullptr)
+        errorMessage->clear();
+    m_filled = state.value(QStringLiteral("filled")).toBool(m_filled);
+    const QString itemId = state.value(QStringLiteral("itemId")).toString();
+    if (!itemId.isEmpty())
+        m_itemId = itemId;
+    emit stateChanged();
+    return true;
+}
+
 bool ShardPinkPuzzle::takeItem()
 {
     if (!m_filled || m_itemId.isEmpty())

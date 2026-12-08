@@ -53,6 +53,11 @@ void Puzzle::applyWorldAppearance(MeshActor *)
 {
 }
 
+void Puzzle::refreshWorldState()
+{
+    applyWorldAppearance(m_sprite);
+}
+
 void Puzzle::setWorldTexture(const QImage &image)
 {
     if (m_sprite == nullptr || image.isNull())
@@ -66,7 +71,7 @@ void Puzzle::setWorldTexture(const QImage &image)
         materials[m_worldMaterialID].img = normalized;
         materials[m_worldMaterialID].updateImage();
     } else {
-        m_worldMaterialID = assetManager.addMaterial(normalized);
+        m_worldMaterialID = assetManager.addMaterial(normalized, true);
         if (m_worldMaterialID < 0)
             return;
     }

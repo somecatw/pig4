@@ -58,6 +58,20 @@ public:
     // 楼梯挡板等无动画 blocker。隐藏/启用不会删除对象，之后可以恢复。
     bool setBlockerEnabled(const QString &roomId, const QString &marker, bool enabled);
 
+    struct BlockerState
+    {
+        QString room;
+        QString marker;
+        bool enabled = true;
+    };
+    QList<BlockerState> blockerStates() const;
+
+    // 读档恢复世界拾取物/一次性交互。marker 用 InteractTarget.id。
+    bool setPickupCollected(const QString &roomId, const QString &marker,
+                            bool collected);
+    bool setInteractionStoryPlayed(const QString &roomId, const QString &marker,
+                                   bool played);
+
 private:
     Room *loadRoomScene(const RoomDef &def);
     void createRoomObjects(Room *room);
@@ -72,6 +86,7 @@ private:
         GameObject *root = nullptr;
         MeshActor *actor = nullptr;
         int colliderId = -1;
+        bool enabled = true;
     };
 
     Stage3D *m_stage;

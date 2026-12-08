@@ -2,6 +2,7 @@
 #define PUZZLE_H
 
 #include <QImage>
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include "buildingmanifest.h"
@@ -50,6 +51,21 @@ public:
     // 同步 3D 世界里的 sprite 外观。
     virtual void applyWorldAppearance(MeshActor *sprite);
     void setWorldTexture(const QImage &image);
+
+    // 读档后刷新世界外观/定时器；默认等同于 applyWorldAppearance()。
+    virtual void refreshWorldState();
+
+    // 每个 puzzle 自己负责的持久状态。基类不保存任何字段；子类按需
+    // 追加盘面、槽位、密码、开关等。未知字段应忽略，便于旧存档兼容。
+    virtual QJsonObject saveState() const { return {}; }
+    virtual bool restoreState(const QJsonObject &state,
+                              QString *errorMessage = nullptr)
+    {
+        Q_UNUSED(state);
+        if (errorMessage != nullptr)
+            errorMessage->clear();
+        return true;
+    }
 
 signals:
     void openViewRequested();

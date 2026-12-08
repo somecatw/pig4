@@ -9,11 +9,13 @@
 #include "elevatorsystem.h"
 #include "itemicons.h"
 #include "itemui.h"
+#include "map/mapview.h"
 #include "overlayui.h"
 #include "puzzle.h"
 #include "puzzleui.h"
 #include "room.h"
 #include "roommanifest.h"
+#include "savecontroller.h"
 #include "storydirector.h"
 #include "storyui.h"
 
@@ -165,6 +167,8 @@ MainWindow::MainWindow(QWidget *parent)
             storyView->fastForward();
         else if (content == activePuzzleView)
             closePuzzle();
+        else if (content == mapView)
+            closeMap();
     });
 
     resize(1200, 760);
@@ -287,6 +291,7 @@ MainWindow::MainWindow(QWidget *parent)
     fpsLabel->setText("114514");
     ui->statusbar->insertWidget(0, fpsLabel);
 
+    saveController = new SaveController(*this);
     DevHooks::startup(*this);
 
     QTimer::singleShot(0, this, [this] {
@@ -297,6 +302,8 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
+    delete saveController;
+    saveController = nullptr;
     delete storyDirector;
     storyDirector = nullptr;
     delete elevatorSystem;
@@ -833,6 +840,35 @@ void MainWindow::closePuzzle()
     qDebug() << "puzzle closed";
 }
 
+void MainWindow::openMap()
+{
+    if (roomManager == nullptr || camera == nullptr || stageOverlay == nullptr)
+        return;
+    if (stageOverlay->hasContent())
+        return;
+    if (mapView != nullptr)
+        return;
+
+    mapView = new MapView(roomManager, camera, this);
+    connect(mapView, &OverlayContent::closeRequested,
+            this, &MainWindow::closeMap);
+    if (sidebar != nullptr)
+        sidebar->hide();
+    showOverlay(mapView);
+}
+
+void MainWindow::closeMap()
+{
+    if (mapView == nullptr)
+        return;
+    MapView *view = mapView;
+    mapView = nullptr;
+    hideOverlay(view);
+    if (sidebar != nullptr)
+        sidebar->show();
+    view->deleteLater();
+}
+
 void MainWindow::openItemDetail()
 {
     if (itemDetailView == nullptr || stageOverlay == nullptr)
@@ -960,9 +996,15 @@ void MainWindow::updateDebugOverlay()
     snap.currentRoom = currentRoom;
     snap.roomLabelText = roomLabel != nullptr ? roomLabel->text() : QString();
     snap.hoveredTarget = hoveredTarget;
-    snap.inventory = &inventory;
+    snap.inventoryCount = int(inventory.size());
     snap.inventoryIndex = inventoryIndex;
     snap.inventoryPage = inventoryPage;
+    if (inventoryIndex >= 0 && inventoryIndex < inventory.size()) {
+        const InventoryItem &item = inventory.at(inventoryIndex);
+        snap.selectedItem = item.name.isEmpty()
+            ? item.id
+            : item.name + QStringLiteral(" (") + item.id + QStringLiteral(")");
+    }
     snap.raycastTarget = [this](const InteractTarget &target, const Ray &ray, float &dis) {
         return raycastTarget(target, ray, dis);
     };
@@ -1034,6 +1076,12 @@ void MainWindow::keyPressEvent(QKeyEvent *evt)
     if (DevHooks::handleKey(*this, evt))
         return;
 
+    if (evt->key() == Qt::Key_M) {
+        if (!evt->isAutoRepeat())
+            openMap();
+        return;
+    }
+
     if ((evt->key() == Qt::Key_F || evt->key() == Qt::Key_Space)
         && dialogueBar != nullptr && dialogueBar->advance()) {
         return;
@@ -1089,4 +1137,24 @@ void MainWindow::mouseMoveEvent(QMouseEvent *evt)
 void MainWindow::mouseReleaseEvent(QMouseEvent *evt)
 {
     player.handleMouseRelease(evt);
+}
+
+bool MainWindow::saveGame(const QString &path, QString *errorMessage)
+{
+    if (saveController == nullptr) {
+        if (errorMessage != nullptr)
+            *errorMessage = QStringLiteral("存档系统尚未初始化。");
+        return false;
+    }
+    return saveController->save(path, errorMessage);
+}
+
+bool MainWindow::loadGame(const QString &path, QString *errorMessage)
+{
+    if (saveController == nullptr) {
+        if (errorMessage != nullptr)
+            *errorMessage = QStringLiteral("存档系统尚未初始化。");
+        return false;
+    }
+    return saveController->load(path, errorMessage);
 }

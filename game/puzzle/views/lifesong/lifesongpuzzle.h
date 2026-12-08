@@ -18,6 +18,9 @@ public:
 
     PuzzleView *createView(QWidget *parent) override;
     void applyWorldAppearance(MeshActor *sprite) override;
+    QJsonObject saveState() const override;
+    bool restoreState(const QJsonObject &state,
+                      QString *errorMessage = nullptr) override;
 
 private:
     QString m_topShard;

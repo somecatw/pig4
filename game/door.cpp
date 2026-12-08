@@ -135,6 +135,27 @@ void Door::toggle()
         open();
 }
 
+void Door::restoreState(DoorState state, int interactionState)
+{
+    m_state = state;
+    m_interactionState = interactionState;
+    m_autoCloseRemaining = 0.0f;
+
+    if (m_motion == DoorMotion::Slide) {
+        m_slideT = state == DoorState::Open ? 1.0f : 0.0f;
+        m_slideTarget = m_slideT;
+        const Vec3 pos = m_slideClosed
+                       + (m_slideOpen - m_slideClosed) * m_slideT;
+        setTransform({pos, m_slideRotation});
+    } else {
+        angle = state == DoorState::Open ? openAngle : closedAngle;
+        target = angle;
+        setTransform(Transform::rotateAroundAxis({0, 1, 0}, baseYaw + angle)
+                     * Transform::translate(hingePos));
+    }
+    emit stateChanged();
+}
+
 void Door::tick(float dt)
 {
     // 电梯门的临时开门状态：到点自动关上。
