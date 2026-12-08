@@ -21,22 +21,22 @@ namespace ShaderInternal{
     // (x, y, 4096.0f/z)
     vector<Vertex> projectedVertices;
 
+    struct FragTileBox{
+        uint8_t xlt, ylt, xrb, yrb; // xlt == 0xff 表示该三角形被剔除
+    };
+
     vector<Triangle2D> fragments;
+    vector<FragTileBox> fragmentTileBoxes;
     vector<float> maxZInv;
 
     // 调试用：第一阶段（alpha test）实际采样到的 UV / alpha / 贴图颜色。
     std::vector<uint> debugStage1UV;
     std::vector<uint> debugStage1Alpha;
     std::vector<uint> debugStage1Tex;
-
-    // 调试用：正常 tile 渲染路径最终接受并写入 tile 的像素。
-    bool debugStage1Capture = false;
-    std::vector<uint> debugActualUV;
-    std::vector<uint> debugActualAlpha;
-    std::vector<uint> debugActualTex;
 }
 
 static bool g_debugUVCapture = false;
+static bool g_logStatistics = showStatistics;
 
 using namespace ShaderInternal;
 
@@ -55,33 +55,37 @@ private:
 
 public:
     void vertexProject(){
-        projectedVertices.reserve(vertices.size());
-        Vec3 screenCenter = camera.pos + camera.focalLength * camera.frame.axisZ;
-        // qDebug()<<screenCenter.to_string();
+        const int vCount = int(vertices.size());
+        if(int(projectedVertices.size()) < vCount)
+            projectedVertices.resize(vCount);
+        const Vec3 screenCenter = camera.pos + camera.focalLength * camera.frame.axisZ;
+        const Vec3 camPos = camera.pos;
+        const Vec3 axisX = camera.frame.axisX;
+        const Vec3 axisY = camera.frame.axisY;
+        const Vec3 axisZ = camera.frame.axisZ;
+        const float focal = camera.focalLength;
+        const float screenW = camera.screenSize.x;
+        const float screenH = camera.screenSize.y;
+        const float pw = float(pixelW);
+        const float ph = float(pixelH);
+        const float halfW = float(pixelW / 2);
+        const float halfH = float(pixelH / 2);
 
-        for(const Vertex& v:vertices){
-            Vec3 ray = v.pos - camera.pos;
-            Vec3 projection = camera.pos + ray / ray.dot(camera.frame.axisZ) * camera.focalLength;
+        taskDispatcher.disp.parallelFor(vCount, [&](int begin, int end){
+            for(int i = begin; i < end; ++i){
+                const Vertex &v = vertices[i];
+                const Vec3 ray = v.pos - camPos;
+                const float rayZ = ray.dot(axisZ);
+                const Vec3 projection = camPos + ray / rayZ * focal;
 
-            float zInv = 1024.0f / (ray.dot(camera.frame.axisZ));
-            // if(zInv < 0) throw runtime_error("point behind screen!");
+                const float zInv = 1024.0f / rayZ;
 
-            float x2d = (projection - screenCenter).dot(camera.frame.axisX) / camera.screenSize.x * pixelW;
-            float y2d = (projection - screenCenter).dot(camera.frame.axisY) / camera.screenSize.y * pixelH;
+                const float x2d = (projection - screenCenter).dot(axisX) / screenW * pw + halfW;
+                const float y2d = (projection - screenCenter).dot(axisY) / screenH * ph + halfH;
 
-            x2d += pixelW/2;
-            y2d += pixelH/2;
-
-            Vec3 pos = {x2d, y2d, zInv};
-            Vec3 uv = v.uv * zInv;
-
-            projectedVertices.push_back({pos, uv});
-        }
-
-        maxZInv.resize(triangles.size());
-        for(int i=0;i<triangles.size();i++){
-            maxZInv[i] = max({projectedVertices[triangles[i].vid[0]].pos.z, projectedVertices[triangles[i].vid[1]].pos.z, projectedVertices[triangles[i].vid[2]].pos.z});
-        }
+                projectedVertices[i] = {{x2d, y2d, zInv}, v.uv * zInv};
+            }
+        });
     }
     void frontClip(){
         // 可能在 triangles 末尾填充切分出的新三角形
@@ -171,167 +175,181 @@ public:
         for(const Triangle &t: tmpTriangles) triangles.push_back(t);
     }
     void getFragments(){
-        fragments.reserve(triangles.size());
+        const int triCount = int(triangles.size());
+        if(int(fragments.size()) < triCount)
+            fragments.resize(triCount);
+        if(int(fragmentTileBoxes.size()) < triCount)
+            fragmentTileBoxes.resize(triCount);
+        if(int(maxZInv.size()) < triCount)
+            maxZInv.resize(triCount);
 
-        for(auto [id, triangle]: enumerate(triangles)){
+        const Vec3 camPos = camera.pos;
+        const int pw = int(pixelW);
+        const int ph = int(pixelH);
 
-            triangle.hardNormal = (vertices[triangle.vid[2]].pos - vertices[triangle.vid[0]].pos).cross(vertices[triangle.vid[1]].pos-vertices[triangle.vid[0]].pos);
-            triangle.hardNormal.normalize();
+        taskDispatcher.disp.parallelFor(triCount, [&](int begin, int end){
+            for(int id = begin; id < end; ++id){
+                Triangle &triangle = triangles[id];
+                fragmentTileBoxes[id].xlt = 0xff;
 
-            if(!(triangle.shaderConfig & ShaderConfig::DisableBackCulling)){
+                triangle.hardNormal = (vertices[triangle.vid[2]].pos - vertices[triangle.vid[0]].pos).cross(vertices[triangle.vid[1]].pos - vertices[triangle.vid[0]].pos);
+                triangle.hardNormal.normalize();
 
-                if(triangle.hardNormal.dot(vertices[triangle.vid[0]].pos - camera.pos) < 0) continue;
-            }
-
-            Vertex v0 = projectedVertices[triangle.vid[0]];
-            Vertex v1 = projectedVertices[triangle.vid[1]];
-            Vertex v2 = projectedVertices[triangle.vid[2]];
-
-            if(min({v0.pos.x, v1.pos.x, v2.pos.x}) >= pixelW || max({v0.pos.x, v1.pos.x, v2.pos.x}) <= 0) continue;
-            if(min({v0.pos.y, v1.pos.y, v2.pos.y}) >= pixelH || max({v0.pos.y, v1.pos.y, v2.pos.y}) <= 0) continue;
-
-            fragments.push_back(Triangle2D());
-            Triangle2D &current = fragments.back();
-
-            current.triangleID = id;
-
-            if(v0.pos.z < 0 || v1.pos.z < 0 || v2.pos.z < 0)
-                throw runtime_error("point behind screen!");
-
-            Vec3 e0 = v1.pos - v0.pos;
-            Vec3 e1 = v2.pos - v1.pos;
-            Vec3 e2 = v0.pos - v2.pos;
-
-            int direction = 0;
-            // 算一下直线方程的绕向
-            if(e0.cross(e1).z < 0)
-                direction = 1;
-
-            loadEdgeEquation(current.edgeIterator.e[0], v0.pos, e0, direction);
-            loadEdgeEquation(current.edgeIterator.e[1], v1.pos, e1, direction);
-            loadEdgeEquation(current.edgeIterator.e[2], v2.pos, e2, direction);
-
-            calcLinearCoefficient(current.zInv, v0.pos, e0, e2);
-            // qDebug()<<v0.pos.to_string()<<v1.pos.to_string()<<v2.pos.to_string();
-
-
-            current.xlt = max(0,             int(min({v0.pos.x, v1.pos.x, v2.pos.x})));
-            current.xrb = min((int)pixelW-1, int(max({v0.pos.x, v1.pos.x, v2.pos.x})));
-            current.ylt = max(0,             int(min({v0.pos.y, v1.pos.y, v2.pos.y})));
-            current.yrb = min((int)pixelH-1, int(max({v0.pos.y, v1.pos.y, v2.pos.y})));
-
-            // 算 uv
-            e0.z = v1.uv.x - v0.uv.x;
-            e2.z = v0.uv.x - v2.uv.x;
-            calcLinearCoefficient(current.u_z, {v0.pos.x, v0.pos.y, v0.uv.x}, e0, e2);
-
-            e0.z = v1.uv.y - v0.uv.y;
-            e2.z = v0.uv.y - v2.uv.y;
-            calcLinearCoefficient(current.v_z, {v0.pos.x, v0.pos.y, v0.uv.y}, e0, e2);
-
-            // Scanline spans: sort the three projected vertices by y and
-            // precompute the two y bands' left/right edge lines.
-            {
-                Vec3 vs[3] = {v0.pos, v1.pos, v2.pos};
-                if(vs[0].y > vs[1].y) std::swap(vs[0], vs[1]);
-                if(vs[1].y > vs[2].y) std::swap(vs[1], vs[2]);
-                if(vs[0].y > vs[1].y) std::swap(vs[0], vs[1]);
-                const Vec3 &top = vs[0], &mid = vs[1], &bot = vs[2];
-                current.spanReady = true;
-                current.splitY = mid.y;
-                const float flatTop = std::abs(top.y - mid.y) < 1e-4f;
-                const float flatBot = std::abs(mid.y - bot.y) < 1e-4f;
-                if(flatTop && flatBot){
-                    current.spanReady = false;
-                }else{
-                    auto edge = [](const Vec3 &a, const Vec3 &b){
-                        SpanEdge e{};
-                        e.valid = std::abs(b.y - a.y) > 1e-4f;
-                        if(e.valid){
-                            e.y0 = a.y + 0.5f;
-                            e.x0 = a.x + 0.5f;
-                            e.m = (b.x - a.x) / (b.y - a.y);
-                        }
-                        return e;
-                    };
-                    SpanEdge t2m = edge(top, mid);
-                    SpanEdge t2b = edge(top, bot);
-                    SpanEdge m2b = edge(mid, bot);
-                    // 每个 y 带内，两条边的斜率就是它们的相对顺序。
-                    // 上半带两条边从顶点发散：斜率小的在左。
-                    // 下半带两条边向底点收敛：斜率大的在左。
-                    const auto diverge = [](const SpanEdge &a, const SpanEdge &b){
-                        if(!a.valid) return std::pair{&b, &a};
-                        if(!b.valid) return std::pair{&a, &b};
-                        return a.m <= b.m ? std::pair{&a, &b} : std::pair{&b, &a};
-                    };
-                    const auto converge = [](const SpanEdge &a, const SpanEdge &b){
-                        if(!a.valid) return std::pair{&b, &a};
-                        if(!b.valid) return std::pair{&a, &b};
-                        return a.m >= b.m ? std::pair{&a, &b} : std::pair{&b, &a};
-                    };
-                    if(flatTop){
-                        auto [l, r] = converge(m2b, t2b);
-                        current.leftEdge[0] = *l;
-                        current.rightEdge[0] = *r;
-                        current.leftEdge[1] = *l;
-                        current.rightEdge[1] = *r;
-                        current.splitY = bot.y + 1.0f;
-                    }else if(flatBot){
-                        auto [l, r] = diverge(t2m, t2b);
-                        current.leftEdge[0] = *l;
-                        current.rightEdge[0] = *r;
-                        current.leftEdge[1] = *l;
-                        current.rightEdge[1] = *r;
-                    }else{
-                        auto [l0, r0] = diverge(t2m, t2b);
-                        auto [l1, r1] = converge(t2b, m2b);
-                        current.leftEdge[0] = *l0;
-                        current.rightEdge[0] = *r0;
-                        current.leftEdge[1] = *l1;
-                        current.rightEdge[1] = *r1;
-                    }
-                    if(!current.leftEdge[0].valid || !current.rightEdge[0].valid ||
-                       !current.leftEdge[1].valid || !current.rightEdge[1].valid)
-                        current.spanReady = false;
+                if(!(triangle.shaderConfig & ShaderConfig::DisableBackCulling)){
+                    if(triangle.hardNormal.dot(vertices[triangle.vid[0]].pos - camPos) < 0) continue;
                 }
-            }
 
-        }
+                const Vertex &v0 = projectedVertices[triangle.vid[0]];
+                const Vertex &v1 = projectedVertices[triangle.vid[1]];
+                const Vertex &v2 = projectedVertices[triangle.vid[2]];
+
+                const float minX = min({v0.pos.x, v1.pos.x, v2.pos.x});
+                const float maxX = max({v0.pos.x, v1.pos.x, v2.pos.x});
+                if(minX >= pw || maxX <= 0) continue;
+                const float minY = min({v0.pos.y, v1.pos.y, v2.pos.y});
+                const float maxY = max({v0.pos.y, v1.pos.y, v2.pos.y});
+                if(minY >= ph || maxY <= 0) continue;
+
+                maxZInv[id] = max({v0.pos.z, v1.pos.z, v2.pos.z});
+
+                Triangle2D &current = fragments[id];
+                current.triangleID = uint(id);
+
+                Vec3 e0 = v1.pos - v0.pos;
+                Vec3 e1 = v2.pos - v1.pos;
+                Vec3 e2 = v0.pos - v2.pos;
+
+                int direction = 0;
+                // 算一下直线方程的绕向
+                if(e0.cross(e1).z < 0)
+                    direction = 1;
+
+                loadEdgeEquation(current.edgeIterator.e[0], v0.pos, e0, direction);
+                loadEdgeEquation(current.edgeIterator.e[1], v1.pos, e1, direction);
+                loadEdgeEquation(current.edgeIterator.e[2], v2.pos, e2, direction);
+
+                calcLinearCoefficient(current.zInv, v0.pos, e0, e2);
+
+                current.xlt = max(0,    int(minX));
+                current.xrb = min(pw-1, int(maxX));
+                current.ylt = max(0,    int(minY));
+                current.yrb = min(ph-1, int(maxY));
+
+                // 算 uv
+                e0.z = v1.uv.x - v0.uv.x;
+                e2.z = v0.uv.x - v2.uv.x;
+                calcLinearCoefficient(current.u_z, {v0.pos.x, v0.pos.y, v0.uv.x}, e0, e2);
+
+                e0.z = v1.uv.y - v0.uv.y;
+                e2.z = v0.uv.y - v2.uv.y;
+                calcLinearCoefficient(current.v_z, {v0.pos.x, v0.pos.y, v0.uv.y}, e0, e2);
+
+                // Scanline spans: sort the three projected vertices by y and
+                // precompute the two y bands' left/right edge lines.
+                {
+                    Vec3 vs[3] = {v0.pos, v1.pos, v2.pos};
+                    if(vs[0].y > vs[1].y) std::swap(vs[0], vs[1]);
+                    if(vs[1].y > vs[2].y) std::swap(vs[1], vs[2]);
+                    if(vs[0].y > vs[1].y) std::swap(vs[0], vs[1]);
+                    const Vec3 &top = vs[0], &mid = vs[1], &bot = vs[2];
+                    current.spanReady = true;
+                    current.splitY = mid.y;
+                    const float flatTop = std::abs(top.y - mid.y) < 1e-4f;
+                    const float flatBot = std::abs(mid.y - bot.y) < 1e-4f;
+                    if(flatTop && flatBot){
+                        current.spanReady = false;
+                    }else{
+                        auto edge = [](const Vec3 &a, const Vec3 &b){
+                            SpanEdge e{};
+                            e.valid = std::abs(b.y - a.y) > 1e-4f;
+                            if(e.valid){
+                                e.y0 = a.y + 0.5f;
+                                e.x0 = a.x + 0.5f;
+                                e.m = (b.x - a.x) / (b.y - a.y);
+                            }
+                            return e;
+                        };
+                        SpanEdge t2m = edge(top, mid);
+                        SpanEdge t2b = edge(top, bot);
+                        SpanEdge m2b = edge(mid, bot);
+                        // 每个 y 带内，两条边的斜率就是它们的相对顺序。
+                        // 上半带两条边从顶点发散：斜率小的在左。
+                        // 下半带两条边向底点收敛：斜率大的在左。
+                        const auto diverge = [](const SpanEdge &a, const SpanEdge &b){
+                            if(!a.valid) return std::pair{&b, &a};
+                            if(!b.valid) return std::pair{&a, &b};
+                            return a.m <= b.m ? std::pair{&a, &b} : std::pair{&b, &a};
+                        };
+                        const auto converge = [](const SpanEdge &a, const SpanEdge &b){
+                            if(!a.valid) return std::pair{&b, &a};
+                            if(!b.valid) return std::pair{&a, &b};
+                            return a.m >= b.m ? std::pair{&a, &b} : std::pair{&b, &a};
+                        };
+                        if(flatTop){
+                            auto [l, r] = converge(m2b, t2b);
+                            current.leftEdge[0] = *l;
+                            current.rightEdge[0] = *r;
+                            current.leftEdge[1] = *l;
+                            current.rightEdge[1] = *r;
+                            current.splitY = bot.y + 1.0f;
+                        }else if(flatBot){
+                            auto [l, r] = diverge(t2m, t2b);
+                            current.leftEdge[0] = *l;
+                            current.rightEdge[0] = *r;
+                            current.leftEdge[1] = *l;
+                            current.rightEdge[1] = *r;
+                        }else{
+                            auto [l0, r0] = diverge(t2m, t2b);
+                            auto [l1, r1] = converge(t2b, m2b);
+                            current.leftEdge[0] = *l0;
+                            current.rightEdge[0] = *r0;
+                            current.leftEdge[1] = *l1;
+                            current.rightEdge[1] = *r1;
+                        }
+                        if(!current.leftEdge[0].valid || !current.rightEdge[0].valid ||
+                           !current.leftEdge[1].valid || !current.rightEdge[1].valid)
+                            current.spanReady = false;
+                    }
+                }
+
+                fragmentTileBoxes[id] = {
+                    uint8_t(current.xlt / tileSize),
+                    uint8_t(current.ylt / tileSize),
+                    uint8_t(current.xrb / tileSize),
+                    uint8_t(current.yrb / tileSize)
+                };
+            }
+        }, 256);
     }
     void parallelRasterization(){
-
+        const auto tb0 = std::chrono::steady_clock::now();
         taskDispatcher.init();
-        int cnt=0;
-        for(const Triangle2D &frag:fragments){
-            int tileXlt = frag.xlt / tileSize;
-            int tileYlt = frag.ylt / tileSize;
-            int tileXrb = frag.xrb / tileSize;
-            int tileYrb = frag.yrb / tileSize;
-
-            if(tileXlt < tileXrb || tileYlt < tileYrb){
-                cnt++;
-            }
-
-            // EdgeIterator edgeIt = frag.edgeIterator, tmp;
-            // for(auto [x, y]:product(range, range))
-            for(auto &&[x, y]:product(range(tileXlt, tileXrb+1), range(tileYlt, tileYrb+1))){
-
-                // int innerXlt = frag.xlt; //std::max(frag.xlt, x * tileSize);
-                // int innerXrb = frag.xrb; //std::min(frag.xrb, x * tileSize + tileSize-1);
-                // int innerYlt = frag.ylt; //std::max(frag.ylt, y * tileSize);
-                // int innerYrb = frag.yrb; //std::min(frag.yrb, y * tileSize + tileSize-1);
-
-                taskDispatcher.submitFragment(frag, x, y);
-                frameStat.tileFragmentSum ++;
-
+        const size_t triCount = triangles.size();
+        const FragTileBox *boxes = fragmentTileBoxes.data();
+        const Triangle2D *frags = fragments.data();
+        int tileFragSum = 0;
+        for(size_t id = 0; id < triCount; ++id){
+            const FragTileBox box = boxes[id];
+            if(box.xlt == 0xff) continue;
+            const Triangle2D &frag = frags[id];
+            for(int y = box.ylt; y <= box.yrb; ++y){
+                for(int x = box.xlt; x <= box.xrb; ++x){
+                    taskDispatcher.submitFragment(frag, x, y);
+                    ++tileFragSum;
+                }
             }
         }
+        frameStat.tileFragmentSum = tileFragSum;
+        const auto tb1 = std::chrono::steady_clock::now();
+        frameStat.binningNs = uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(tb1 - tb0).count());
         taskDispatcher.finish();
     }
 
     void bfRasterization(){
-        for(const Triangle2D& frag:fragments){
+        const size_t triCount = triangles.size();
+        for(size_t id = 0; id < triCount; ++id){
+            if(fragmentTileBoxes[id].xlt == 0xff) continue;
+            const Triangle2D& frag = fragments[id];
             ushort shaderConfig = triangles[frag.triangleID].shaderConfig;
             if(shaderConfig & ShaderConfig::WireframeOnly)
                 segmentRasterization<WireframeShader>(frag, pixelW, pixelH);
@@ -396,7 +414,10 @@ public:
         debugStage1Tex.assign(pixelCount, 0xff000000u);
 
         const size_t materialCount = assetManager.getMaterials().size();
-        for(const Triangle2D &frag : fragments){
+        const size_t triCount = triangles.size();
+        for(size_t id = 0; id < triCount; ++id){
+            if(fragmentTileBoxes[id].xlt == 0xff) continue;
+            const Triangle2D &frag = fragments[id];
             const Triangle &tri = triangles[frag.triangleID];
             if(!(tri.shaderConfig & ShaderConfig::UseAlphaBitmap)) continue;
             if(tri.materialID >= materialCount) continue;
@@ -432,7 +453,7 @@ public:
                         const uint gv = uint(std::clamp(v, 0.0f, 1.0f) * 255.0f);
                         debugStage1UV[idx] = 0xff000000u | (ru << 16) | (gv << 8);
 
-                        const uint alpha = c00 >> 24;
+                        const uint alpha = texture.alphaAt(tx, ty);
                         debugStage1Alpha[idx] = 0xff000000u
                                               | (alpha << 16) | (alpha << 8) | alpha;
                         debugStage1Tex[idx] = 0xff000000u | (c00 & 0x00ffffffu);
@@ -451,8 +472,6 @@ public:
         // triangles = _triangles;
         camera = _camera;
         buffer = _buffer;
-        projectedVertices.clear();
-        fragments.clear();
 
         if(!BaseShader::lg2[255]){
             for(int i=1;i<256;i++){
@@ -478,16 +497,19 @@ public:
         //         shadingBuffer.triangleID[j][i] = 0x80000000u;
         //     }
         // }
-        auto t0 = std::chrono::system_clock::now();
+        auto ns = [](auto a, auto b) {
+            return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(b - a).count());
+        };
+        auto t0 = std::chrono::steady_clock::now();
         frontClip();
-        auto t1 = std::chrono::system_clock::now();
-        if(showStatistics) qDebug()<<"stage1: frontclip         |"<<t1-t0;
+        auto t1 = std::chrono::steady_clock::now();
+        if(g_logStatistics) qDebug()<<"stage1: frontclip         |"<<t1-t0;
         vertexProject();
-        auto t2 = std::chrono::system_clock::now();
-        if(showStatistics) qDebug()<<"stage2: vertexProject     |"<<t2-t1;
+        auto t2 = std::chrono::steady_clock::now();
+        if(g_logStatistics) qDebug()<<"stage2: vertexProject     |"<<t2-t1;
         getFragments();
-        auto t3 = std::chrono::system_clock::now();
-        if(showStatistics) qDebug()<<"stage3: getFragments      |"<<t3-t2;
+        auto t3 = std::chrono::steady_clock::now();
+        if(g_logStatistics) qDebug()<<"stage3: getFragments      |"<<t3-t2;
 
         decltype(t3-t2) total;
         static vector<chrono::microseconds> frametimes;
@@ -496,34 +518,35 @@ public:
         frameStat.tcnt = triangles.size();
         frameStat.tileFragmentSum = 0;
         frameStat.pixelIterated = 0;
+        frameStat.frontClipNs = ns(t0, t1);
+        frameStat.vertexProjectNs = ns(t1, t2);
+        frameStat.getFragmentsNs = ns(t2, t3);
+        frameStat.binningNs = 0;
+        frameStat.parallelRenderNs = 0;
         frameStat.rasterUs.store(0);
         frameStat.normalizeUs.store(0);
         frameStat.shadeUs.store(0);
 
         if(1){
-            if(g_debugUVCapture){
-                const size_t pixelCount = size_t(pixelW) * size_t(pixelH);
-                debugActualUV.assign(pixelCount, 0xff000000u);
-                debugActualAlpha.assign(pixelCount, 0xff000000u);
-                debugActualTex.assign(pixelCount, 0xff000000u);
-            }
             parallelRasterization();
             if(g_debugUVCapture)
                 debugRasterizeStage1UVs();
-            auto t4 = std::chrono::system_clock::now();
-            if(showStatistics) qDebug()<<"stage4&5: parallel render |"<<t4-t3;
+            auto t4 = std::chrono::steady_clock::now();
+            frameStat.parallelRenderNs = ns(t3, t4);
+            if(g_logStatistics) qDebug()<<"stage4&5: parallel render |"<<t4-t3;
             total = t4-t0;
         }else{
             bfRasterization();
-            auto t4 = std::chrono::system_clock::now();
-            if(showStatistics) qDebug()<<"stage4: rasterization     |"<<t4-t3;
+            auto t4 = std::chrono::steady_clock::now();
+            if(g_logStatistics) qDebug()<<"stage4: rasterization     |"<<t4-t3;
             determineColor();
-            auto t5 = std::chrono::system_clock::now();
-            if(showStatistics) qDebug()<<"stage5: color             |"<<t5-t4;
+            auto t5 = std::chrono::steady_clock::now();
+            frameStat.parallelRenderNs = ns(t3, t5);
+            if(g_logStatistics) qDebug()<<"stage5: color             |"<<t5-t4;
             total = t5-t0;
         }
-        if(showStatistics) qDebug()<<"---------------------------------";
-        if(showStatistics) qDebug()<<"total                     |"<<total;
+        if(g_logStatistics) qDebug()<<"---------------------------------";
+        if(g_logStatistics) qDebug()<<"total                     |"<<total;
 
         frametimes.push_back(chrono::duration_cast<chrono::microseconds>(total));
         if(frametimes.size() > 100u)
@@ -532,16 +555,16 @@ public:
         chrono::microseconds avg = std::accumulate(frametimes.begin(), frametimes.end(), chrono::microseconds(0)) / frametimes.size();
         int64_t var = 0;
 
-        frameStat.fps = 1e6 / avg.count();
+        frameStat.fps = avg.count() > 0 ? 1e6f / float(avg.count()) : 0.0f;
         for(auto x:frametimes){
             int64_t v = x.count();
             var += v*v;
         }
         var /= frametimes.size();
         var -= avg.count()*avg.count();
-        var = sqrt(var);
+        var = sqrt(std::max<int64_t>(0, var));
 
-        if(showStatistics) {
+        if(g_logStatistics) {
             qDebug()<<"total(200 frames avg)     |"<<avg;
             qDebug()<<"sqrt variance             |"<<var;
 
@@ -566,13 +589,16 @@ public:
     friend void submitMesh(const Mesh &mesh);
 }renderer;
 
+void setRenderStatsLogging(bool enabled){
+    g_logStatistics = enabled;
+}
+
 void drawFrame(const CameraInfo &camera, uint *buffer){
     renderer.drawFrame(camera, buffer);
 }
 
 void setDebugUVCapture(bool enabled){
     g_debugUVCapture = enabled;
-    debugStage1Capture = enabled;
 }
 
 void dumpDebugUV(const QString &prefix){
@@ -599,11 +625,6 @@ void dumpDebugUV(const QString &prefix){
     save(QStringLiteral("_stage1_uv.png"), debugStage1UV);
     save(QStringLiteral("_stage1_alpha.png"), debugStage1Alpha);
     save(QStringLiteral("_stage1_tex.png"), debugStage1Tex);
-    if(debugActualUV.size() == pixelCount){
-        save(QStringLiteral("_stage1_actual_uv.png"), debugActualUV);
-        save(QStringLiteral("_stage1_actual_alpha.png"), debugActualAlpha);
-        save(QStringLiteral("_stage1_actual_tex.png"), debugActualTex);
-    }
 }
 
 void clearRenderBuffer(){

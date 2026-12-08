@@ -4,7 +4,9 @@
 #include "structures.h"
 #include <QString>
 
-const bool showStatistics = true;
+const bool showStatistics = false;
+
+void setRenderStatsLogging(bool enabled);
 
 void clearRenderBuffer();
 

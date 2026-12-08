@@ -2,11 +2,13 @@
 
 #include "door.h"
 #include "gameui.h"
+#include "parallel_render.h"
 #include "playercontroller.h"
 #include "puzzle.h"
 #include "room.h"
 #include "roommanager.h"
 #include "stage3d.h"
+#include "structures.h"
 
 #include <QSysInfo>
 #include <QTextDocument>
@@ -164,6 +166,36 @@ QPair<QString, QString> buildDebugOverlayColumns(const DebugOverlaySnapshot &sna
         .arg(QString::number(fps, 'f', 1),
              QString::number(frameMs, 'f', 2),
              QString::number(renderMs, 'f', 2));
+    {
+        const double clipUs = double(frameStat.frontClipNs) * 1e-3;
+        const double projUs = double(frameStat.vertexProjectNs) * 1e-3;
+        const double fragUs = double(frameStat.getFragmentsNs) * 1e-3;
+        const double binUs = double(frameStat.binningNs) * 1e-3;
+        const double tileWallUs = frameStat.parallelRenderNs > frameStat.binningNs
+            ? double(frameStat.parallelRenderNs - frameStat.binningNs) * 1e-3
+            : 0.0;
+        const uint64_t rasterUs = frameStat.rasterUs.load(std::memory_order_relaxed);
+        const uint64_t shadeUs = frameStat.shadeUs.load(std::memory_order_relaxed);
+        const uint64_t tileCpuUs = rasterUs + shadeUs;
+        const double invThreads = threadCount > 0 ? 1.0 / double(threadCount) : 1.0;
+
+        left << QStringLiteral("Render (%1T): %2 V · %3 T · %4 tile-frags · %5 px")
+            .arg(threadCount)
+            .arg(frameStat.vcnt)
+            .arg(frameStat.tcnt)
+            .arg(frameStat.tileFragmentSum)
+            .arg(frameStat.pixelIterated.load(std::memory_order_relaxed));
+        left << QStringLiteral("Stages (us): clip %1 · proj %2 · frag %3 · bin %4 · tile %5")
+            .arg(QString::number(clipUs, 'f', 0),
+                 QString::number(projUs, 'f', 0),
+                 QString::number(fragUs, 'f', 0),
+                 QString::number(binUs, 'f', 0),
+                 QString::number(tileWallUs, 'f', 0));
+        left << QStringLiteral("Tile CPU sum/avg (us): raster %1/%2 · shade %3/%4 · total %5/%6")
+            .arg(rasterUs).arg(QString::number(double(rasterUs) * invThreads, 'f', 0))
+            .arg(shadeUs).arg(QString::number(double(shadeUs) * invThreads, 'f', 0))
+            .arg(tileCpuUs).arg(QString::number(double(tileCpuUs) * invThreads, 'f', 0));
+    }
     left << QString();
     left << QStringLiteral("XYZ: %1 / %2 / %3  (eye)")
         .arg(f2(eye.x), f2(eye.y), f2(eye.z));
@@ -204,15 +236,9 @@ QPair<QString, QString> buildDebugOverlayColumns(const DebugOverlaySnapshot &sna
     const QStringList collisionRooms = snap.roomManager != nullptr
         ? snap.roomManager->collisionRoomIds() : QStringList();
 
-    const int invSize = snap.inventory != nullptr ? snap.inventory->size() : 0;
-    QString selected = QStringLiteral("—");
-    if (snap.inventory != nullptr && snap.inventoryIndex >= 0
-        && snap.inventoryIndex < invSize) {
-        const InventoryItem &item = snap.inventory->at(snap.inventoryIndex);
-        selected = item.name.isEmpty()
-            ? item.id
-            : item.name + QStringLiteral(" (") + item.id + QStringLiteral(")");
-    }
+    const int invSize = snap.inventoryCount;
+    const QString selected = snap.selectedItem.isEmpty()
+        ? QStringLiteral("—") : snap.selectedItem;
 
     int doorTotal = 0, doorOpen = 0, doorLocked = 0;
     if (snap.roomManager != nullptr) {

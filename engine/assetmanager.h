@@ -1,37 +1,48 @@
 #ifndef ASSETMANAGER_H
 #define ASSETMANAGER_H
+#include <cstring>
+#include <cstdint>
 #include <QString>
 #include "structures.h"
 #include "gameobject.h"
 #include <map>
 
-
 const int textureTileSize = 64;
 struct TextureTile{
-    uint pixels[textureTileSize][textureTileSize];
+    // RGB24 紧凑存储 (B, G, R)：12 KiB/tile (-25% 带宽)。
+    // 末尾 +1B padding 保证最后一个像素做 4B memcpy 读取不越界。
+    uint8_t pixels[textureTileSize * textureTileSize * 3 + 1];
 };
 
 struct TextureMap{
     int w,h;
     int w2k, h2k;
     std::vector<std::vector<TextureTile>> tiles;
+    // 仅对带透明通道的 base mip 保存 8-bit alpha（绝大多数烘焙贴图为空）
+    std::vector<uint8_t> alpha;
     uint pixel(uint x, uint y)const{
         // 不检查范围
         uint qx = x/textureTileSize;
         uint qy = y/textureTileSize;
         uint rx = x%textureTileSize;
         uint ry = y%textureTileSize;
-        return tiles[qy][qx].pixels[ry][rx];
+        const uint8_t *p = tiles[qy][qx].pixels + ((ry * textureTileSize + rx) * 3u);
+        uint32_t v;
+        std::memcpy(&v, p, 4);
+        return v & 0xffffffu;
+    }
+    uint alphaAt(uint x, uint y)const{
+        if(alpha.empty()) return 255u;
+        return alpha[y * uint(w) + x];
     }
     TextureMap(){};
-    TextureMap(const QImage &img);
+    TextureMap(const QImage &img, bool keepAlpha = false);
 };
 
 struct Material{
     QImage img;
-    // std::vector<QImage> mipmaps;
+    bool keepAlpha = false;
     std::vector<TextureMap> mipmap2;
-    // void setImage(const QImage &_img);
     void updateImage();
 };
 
@@ -51,7 +62,7 @@ public:
     std::vector<Material>& getMaterials() { return m_materials; }
 
     // 运行时资源注册（用于 manifest 生成的 sprite 等）
-    int addMaterial(const QImage &img);
+    int addMaterial(const QImage &img, bool keepAlpha = false);
     int addMesh(const Mesh &mesh);
 
 private:

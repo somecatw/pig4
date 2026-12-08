@@ -1,6 +1,7 @@
 #ifndef UTILS_H
 #define UTILS_H
 
+#include <functional>
 #include <future>
 #include <iterator>
 #include <optional>
@@ -102,12 +103,32 @@ auto enumerate(T &&container){
 template<std::semiregular TaskType> requires std::invocable<TaskType>
 class TaskDispatcher{
 
-    struct WorkerControl {
-        std::atomic<int> state{0}; // 0: 等待, 1: 执行, 2: 退出
+    struct alignas(64) WorkerControl {
+        std::atomic<int> state{0}; // 0: 等待, 1: runBatch, 2: 退出, 3: parallelFor
         std::vector<TaskType> bucket;
-        std::atomic<int> head;
-        int tail;
+        std::atomic<int> head{0};
+        int tail{0};
     };
+
+    void runParallelForWorker(int workerIdx){
+        const int total = pfTotal;
+        const int chunk = pfChunk;
+        if(chunk > 0){
+            while(true){
+                const int begin = pfNext.fetch_add(chunk, std::memory_order_relaxed);
+                if(begin >= total) break;
+                const int end = std::min(begin + chunk, total);
+                pfFn(begin, end);
+            }
+        }else{
+            const int participants = pfParticipants;
+            const int begin = int((int64_t(total) * workerIdx) / participants);
+            const int end = int((int64_t(total) * (workerIdx + 1)) / participants);
+            if(begin < end)
+                pfFn(begin, end);
+        }
+    }
+
 public:
     TaskDispatcher(int _threadCount):finishedCount(0), threadCount(_threadCount){
         for(int i=0;i<threadCount;i++){
@@ -115,10 +136,21 @@ public:
             workers.emplace_back([this, i] {
                 auto* ctrl = controls[i];
                 while (true) {
-                    ctrl->state.wait(0, std::memory_order_acquire);
-                    if (ctrl->state.load() == 2) break;
+                    int st = ctrl->state.load(std::memory_order_acquire);
+                    while (st == 0) {
+                        ctrl->state.wait(0, std::memory_order_acquire);
+                        st = ctrl->state.load(std::memory_order_acquire);
+                    }
+                    if (st == 2) break;
+                    if (st == 3) {
+                        runParallelForWorker(i);
+                        ctrl->state.store(0, std::memory_order_release);
+                        if (pfRemaining.fetch_sub(1, std::memory_order_acq_rel) == 1)
+                            pfRemaining.notify_one();
+                        continue;
+                    }
                     ctrl->head = 0;
-                    ctrl->tail = ctrl->bucket.size()-1;
+                    ctrl->tail = int(ctrl->bucket.size()) - 1;
 
                     while(ctrl->head <= ctrl->tail) {
                         int chead = ctrl->head;
@@ -160,26 +192,70 @@ public:
     }
     ~TaskDispatcher(){
         for (auto* ctrl : controls) {
-            ctrl->state.store(2);
+            ctrl->state.store(2, std::memory_order_release);
             ctrl->state.notify_one();
         }
         for (auto& t : workers) t.join();
         for (auto* ctrl : controls) delete ctrl;
     }
 
-    void runBatch(std::vector<std::vector<TaskType>> &&buckets){
+    // 复用现有 worker 线程执行 [0, count) 的并行循环，主线程同时参与执行。
+    // chunkSize == 0 时静态均匀切块；chunkSize > 0 时按 chunk 动态领取。
+    template<std::invocable<int, int> Fn>
+    void parallelFor(int count, Fn &&fn, int chunkSize = 0){
+        if (count <= 0) return;
+        const int minParallel = (chunkSize > 0) ? chunkSize : 512;
+        if (threadCount <= 1 || count <= minParallel) {
+            fn(0, count);
+            return;
+        }
+        // 使用 threadCount - 1 个 worker + 主线程，总共 threadCount 路并发，
+        // 避免超额唤醒且减少主线程干等延迟。
+        const int activeWorkers = std::min(threadCount - 1,
+            (chunkSize > 0) ? ((count + chunkSize - 1) / chunkSize - 1) : (threadCount - 1));
+        if (activeWorkers <= 0) {
+            fn(0, count);
+            return;
+        }
+
+        pfFn = std::ref(fn);
+        pfTotal = count;
+        pfChunk = chunkSize;
+        pfParticipants = activeWorkers + 1;
+        pfNext.store(0, std::memory_order_relaxed);
+        pfRemaining.store(activeWorkers, std::memory_order_release);
+
+        for (int i = 0; i < activeWorkers; ++i) {
+            controls[i]->state.store(3, std::memory_order_release);
+            controls[i]->state.notify_one();
+        }
+
+        // 主线程承担最后一个分片 / 一起动态领取 chunk
+        runParallelForWorker(activeWorkers);
+
+        int rem = pfRemaining.load(std::memory_order_acquire);
+        while (rem > 0) {
+            pfRemaining.wait(rem, std::memory_order_acquire);
+            rem = pfRemaining.load(std::memory_order_acquire);
+        }
+        pfFn = {};
+    }
+
+    void runBatch(std::vector<std::vector<TaskType>> &buckets){
         finishedCount.store(0, std::memory_order_relaxed);
-        int taskCount = 0;
 
         workDone = std::make_unique<std::latch>(threadCount);
 
         for (int i = 0; i < threadCount; ++i) {
-            taskCount += buckets[i].size();
             controls[i]->bucket = std::move(buckets[i]);
-            controls[i]->state.store(1);
+            controls[i]->state.store(1, std::memory_order_release);
             controls[i]->state.notify_one();
         }
         workDone->wait();
+
+        for (int i = 0; i < threadCount; ++i) {
+            buckets[i] = std::move(controls[i]->bucket);
+        }
     }
 
 private:
@@ -190,6 +266,13 @@ private:
     std::atomic<int> finishedCount;
 
     std::unique_ptr<std::latch> workDone;
+
+    std::function<void(int, int)> pfFn;
+    int pfTotal = 0;
+    int pfChunk = 0;
+    int pfParticipants = 1;
+    alignas(64) std::atomic<int> pfNext{0};
+    alignas(64) std::atomic<int> pfRemaining{0};
 
 };
 

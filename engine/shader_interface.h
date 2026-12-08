@@ -188,12 +188,10 @@ template<typename FragmentShader>
                 bool result = FragmentShader::alphaTest(frag.triangleID, tempEdgeIt, tempZInv, tempUZ, tempVZ);
                 if(result){
                     passFlag = true;
-                    if(!tile.vis[y][x]){
-                        tile.vis[y][x] = true;
+                    if(tile.triangleID[y][x] >= 0x80000000u){
                         tile.cpCount ++;
                         tile.zInvMin = std::min(tile.zInvMin, tempZInv.val);
                     }
-                    // tile.zInvMin = min(tile.zInvMin, tempZInv.val);
                     tile.triangleID[y][x] = frag.triangleID;
                     tile.zInv[y][x] = tempZInv.val;
                     tile.u_z[y][x] = tempUZ.val;
@@ -292,15 +290,14 @@ template<typename FragmentShader>
                 if constexpr(needsEdge)
                     pass = FragmentShader::alphaTest(triangleID, edge, z, u, v);
                 if(pass){
+                    if(tile.triangleID[ly][lx] >= 0x80000000u){
+                        tile.cpCount++;
+                        tile.zInvMin = std::min(tile.zInvMin, z.val);
+                    }
                     tile.triangleID[ly][lx] = triangleID;
                     tile.zInv[ly][lx] = z.val;
                     tile.u_z[ly][lx] = u.val;
                     tile.v_z[ly][lx] = v.val;
-                    if(!tile.vis[ly][lx]){
-                        tile.vis[ly][lx] = true;
-                        tile.cpCount++;
-                        tile.zInvMin = std::min(tile.zInvMin, z.val);
-                    }
                 }
             }
             edge.xIterate();

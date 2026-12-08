@@ -1,6 +1,7 @@
 #ifndef SHADERS_H
 #define SHADERS_H
 
+#include <bit>
 #include "structures.h"
 #include "assetmanager.h"
 #include <QDebug>
@@ -14,12 +15,6 @@ namespace ShaderInternal{
     extern std::vector<Vertex> projectedVertices;
     extern std::vector<Triangle2D> fragments;
     extern std::vector<float> maxZInv;
-
-    // 调试 capture：正常 tile 路径实际写出的 alpha-test 结果。
-    extern bool debugStage1Capture;
-    extern std::vector<uint> debugActualUV;
-    extern std::vector<uint> debugActualAlpha;
-    extern std::vector<uint> debugActualTex;
 }
 
 struct ShadingBuffer{
@@ -65,7 +60,6 @@ uint inline uintBlend(uint c1, uint c2, int alpha){
     return (rb & 0xFF00FF) | (g & 0x00FF00);
 }
 uint inline BilinearSample(float u, float v, int l, const Material &mtl){
-    // const QImage *texture = &mtl.mipmaps.at(l);
     const TextureMap *texture = &mtl.mipmap2.at(l);
 
     int w = texture->w;
@@ -76,12 +70,15 @@ uint inline BilinearSample(float u, float v, int l, const Material &mtl){
 
     uint x0 = int(ru)&(w-1);
     uint y0 = int(rv)&(h-1);
-    // if(x0<0) x0 += w;
-    // if(y0<0) y0 += h;
 
     uint c00 = texture->pixel(x0, y0) & 0xffffff;
     return c00;
 }
+inline float fastLog2(float x){
+    const uint32_t bits = std::bit_cast<uint32_t>(x);
+    return float(int32_t(bits) - 0x3f800000) * (1.0f / 8388608.0f);
+}
+
 class BaseShader{
 public:
     static inline int lg2[256];
@@ -90,58 +87,35 @@ public:
     bool static alphaTest(uint triangleID, const EdgeIterator &edgeIt, const Iterator2D &zInv, const Iterator2D &u_z, const Iterator2D &v_z){
         return edgeIt.check() == EdgeIterator::INNER;
     }
-    // 在着色阶段，算出当前像素的颜色。输入的 x 和 y 是屏幕像素坐标；此函数只在 alphaTest 返回 true 的像素上执行
-    uint static colorSample(float u, float v, uint triangleID, const Vec3 &view, float d=0.0f){
+    // 在着色阶段，算出当前像素的颜色。d2 为 UV 导数平方 max(du^2+dv^2)，避免每像素 sqrt 和查表。
+    uint static colorSample(float u, float v, uint triangleID, const Vec3 &view, float d2=0.0f){
         uint materialID = ShaderInternal::triangles[triangleID].materialID;
-
-        // uint materialID = shadingBuffer.materialID[y][x];
-
         const Material &material = assetManager.getMaterials()[materialID];
-
         int w = material.mipmap2[0].w;
-        int h = w; //material.mipmap2[0].h;
 
-        float pxSpan = std::clamp(d * w, 0.999f, 255.0f);
-        int level = lg2[int(pxSpan)];
+        const float pxSpan2 = std::clamp(d2 * float(w * w), 1.0f, 65025.0f);
+        const float lgSpan = 0.5f * fastLog2(pxSpan2);
+        const int level = int(lgSpan) + 1;
 
-        const TextureMap &texture = material.mipmap2[std::max(0, level-1)];
+        const TextureMap &texture = material.mipmap2[level - 1];
 
         w = texture.w;
-        h = w;
 
-        float ru = u*w;
-        float rv = v*h;
+        uint x0 = uint(int(u * w)) & uint(w - 1);
+        uint y0 = uint(int(v * w)) & uint(w - 1);
 
-        uint x0 = int(ru)&(w-1);
-        uint y0 = int(rv)&(h-1);
-
-        // uint *ptr0 = (uint*)texture->constScanLine(y0);
-        uint c00 = texture.pixel(x0, y0) & 0xffffff;
+        uint c00 = texture.pixel(x0, y0) & 0xffffffu;
 
         if(level > 1){
-            float lgSpan = lg2f[int(pxSpan * 16.0f)];
-            if(level - lgSpan > 0.2f && level > 0 ){
-                uint c100 = BilinearSample(u, v, level-2, material);
-                // int k = 256 * (level+1-std::min(8.0f, lgSpan));
-                int k = 256 * (level - std::min(8.0f, lgSpan));
+            const float frac = float(level) - lgSpan;
+            if(frac > 0.2f){
+                uint c100 = BilinearSample(u, v, level - 2, material);
+                int k = int(256.0f * frac);
                 c00 = uintBlend(c00, c100, k);
             }
         }
 
-        // if(level > 4) c00 = 0xff000000;
-        // if(level <= 4){
-        //     int gray = 0xff & int((level-lgSpan) * 64);
-        //     return 0xff000000 | (gray<<16) | (gray<<8) | gray;
-
-        // }
-
-        // c01.blend(c00, kx);
-        // c11.blend(c10, kx);
-        // c11.blend(c01, ky);
-
-
-        // return 0xff000000 | (int(kk)<<16) | (int(kk)<<8) | 0;
-        return 0xff000000 | c00;
+        return 0xff000000u | c00;
 
     }
 };
@@ -161,17 +135,13 @@ public:
 
         uint materialID = ShaderInternal::triangles[triangleID].materialID;
         const Material &material = assetManager.getMaterials()[materialID];
-        if(material.mipmap2.empty()) return true;
-
         // alpha test 先用 base mip，避免和 colorSample 的 mip 选择不一致
         const TextureMap &texture = material.mipmap2[0];
         int w = texture.w;
         int h = texture.h;
         uint x0 = int(u * w) & (w - 1);
         uint y0 = int(v * h) & (h - 1);
-        uint c00 = texture.pixel(x0, y0);
-        // return true;
-        return (c00 >> 24) >= 128;
+        return texture.alphaAt(x0, y0) >= 128u;
     }
     // colorSample 继承 BaseShader：存活像素输出不透明贴图颜色
     // uint static colorSample(float u, float v, uint triangleID, const Vec3 &view, float d=0.0f){

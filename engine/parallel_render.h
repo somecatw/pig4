@@ -5,19 +5,15 @@
 #include "structures.h"
 #include "utils.h"
 
-const int threadCount = 8;
+extern const int threadCount;
 const uint tileBufferH = 20, tileBufferW = 30;
 
-struct Tile{
+struct alignas(64) Tile{
     int tileX, tileY;
-    int xlt, ylt;
-    uint triangleID[tileSize][tileSize];
-    uint color[tileSize][tileSize];
-    float zInv[tileSize][tileSize], u_z[tileSize][tileSize], v_z[tileSize][tileSize];
     float zInvMin;
-    float derivative[tileSize][tileSize];
-    bool vis[tileSize][tileSize];
     int cpCount;
+    uint triangleID[tileSize][tileSize];
+    float zInv[tileSize][tileSize], u_z[tileSize][tileSize], v_z[tileSize][tileSize];
 };
 
 struct TiledFragment{
@@ -26,17 +22,25 @@ struct TiledFragment{
 };
 
 struct RenderTask{
-    Tile *__restrict tile;
+    int tileX = 0, tileY = 0;
     std::vector<const Triangle2D*> fragments;
 
     RenderTask() = default;
     RenderTask(const RenderTask&) = default;
     RenderTask(RenderTask &&other) noexcept{
         if(&other == this)return;
-        tile = other.tile;
+        tileX = other.tileX;
+        tileY = other.tileY;
         swap(fragments, other.fragments);
     }
     RenderTask &operator=(const RenderTask&) = default;
+    RenderTask &operator=(RenderTask &&other) noexcept{
+        if(&other == this) return *this;
+        tileX = other.tileX;
+        tileY = other.tileY;
+        swap(fragments, other.fragments);
+        return *this;
+    }
     void operator()();
 };
 

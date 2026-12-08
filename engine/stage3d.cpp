@@ -86,6 +86,37 @@ void Stage3D::updateFrame(){
         }
     }
 }
+
+void Stage3D::advanceSceneAnimations(float dt){
+    updateAnimations(root, dt);
+    updateObjects(root, Transform());
+}
+
+void Stage3D::renderSceneFrame(uint64_t *submitNs, uint64_t *drawNs){
+    const auto t0 = chrono::steady_clock::now();
+    clearRenderBuffer();
+    updateObjects(root, Transform());
+    if(activeCam == nullptr){
+        if(submitNs) *submitNs = 0;
+        if(drawNs) *drawNs = 0;
+        return;
+    }
+    submitObjects(root);
+    const int pw = activeCam->camInfo.width * tileSize;
+    const int ph = activeCam->camInfo.height * tileSize;
+    if(frameBuffer.isNull() || pw != frameBuffer.width() || ph != frameBuffer.height()){
+        frameBuffer = QImage(pw, ph, QImage::Format_ARGB32);
+    }
+    uint *dst = reinterpret_cast<uint *>(frameBuffer.bits());
+    const auto t1 = chrono::steady_clock::now();
+    drawFrame(activeCam->camInfo, dst);
+    const auto t2 = chrono::steady_clock::now();
+    if(submitNs)
+        *submitNs = uint64_t(chrono::duration_cast<chrono::nanoseconds>(t1 - t0).count());
+    if(drawNs)
+        *drawNs = uint64_t(chrono::duration_cast<chrono::nanoseconds>(t2 - t1).count());
+}
+
 void Stage3D::paintEvent(QPaintEvent *evt){
     if(activeCam == nullptr) return;
     if(frameBuffer.isNull()) return;

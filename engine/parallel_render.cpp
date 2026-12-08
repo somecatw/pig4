@@ -5,13 +5,23 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 #include "parallel_render.h"
 #include "shader_interface.h"
 #include "utils.h"
 
 using namespace std;
 
-Tile tiles[tileBufferH][tileBufferW];
+static int detectThreadCount(){
+    if(const char *env = std::getenv("PIG4_THREADS"); env && *env){
+        int v = std::atoi(env);
+        if(v > 0) return v;
+    }
+    unsigned int n = std::thread::hardware_concurrency();
+    return n > 0 ? std::min(int(n), 8) : 4;
+}
+
+const int threadCount = detectThreadCount();
 RenderTaskDispatcher taskDispatcher(threadCount);
 
 using namespace ShaderInternal;
@@ -56,16 +66,15 @@ static const bool useSpanRaster = []{
 void RenderTask::operator()(){
     const auto cpuStart = chrono::steady_clock::now();
 
+    thread_local Tile tlTile;
+    Tile *__restrict tile = &tlTile;
+    tile->tileX = tileX;
+    tile->tileY = tileY;
     tile->zInvMin = 1e9f;
     tile->cpCount = 0;
 
-    for(int y=0;y<tileSize;y++)
-        for(int x=0;x<tileSize;x++){
-            tile->triangleID[y][x] = 0x80000000;
-        }
-    // memset(tile->triangleID, 0x80, sizeof(tile->triangleID));
+    memset(tile->triangleID, 0xff, sizeof(tile->triangleID));
     memset(tile->zInv, 0, sizeof(tile->zInv));
-    memset(tile->vis, 0, sizeof(tile->vis));
 
 
     sort(fragments.begin(), fragments.end(), [](const Triangle2D *a, const Triangle2D *b){
@@ -108,98 +117,153 @@ void RenderTask::operator()(){
     int tileXlt = tile->tileX * tileSize;
     int tileYlt = tile->tileY * tileSize;
 
-    // 调试：在归一化之前抄一份 tile 中实际被 alpha-test 接受的像素。
-    // 用来和独立调试 pass 的预期结果对比。
-    if(ShaderInternal::debugStage1Capture
-        && ShaderInternal::debugActualUV.size() == size_t(ShaderInternal::pixelW) * ShaderInternal::pixelH){
-        for(int y=0;y<tileSize;y++){
-            int globalY = tileYlt + y;
-            for(int x=0;x<tileSize;x++){
-                uint triangleID = tile->triangleID[y][x];
-                if(triangleID >= 0x80000000u || tile->zInv[y][x] <= 0.0f) continue;
-                if(!(ShaderInternal::triangles[triangleID].shaderConfig & ShaderConfig::UseAlphaBitmap)) continue;
+    const auto normalizeEnd = rasterEnd;
 
-                const Material &material = assetManager.getMaterials()[ShaderInternal::triangles[triangleID].materialID];
-                if(material.mipmap2.empty()) continue;
-                const TextureMap &texture = material.mipmap2[0];
-                const int w = texture.w, h = texture.h;
+    auto sampleTex = [](const TextureMap &tex, float wf, uint mask, float u, float v) -> uint {
+        const uint x0 = uint(int(u * wf)) & mask;
+        const uint y0 = uint(int(v * wf)) & mask;
+        return tex.pixel(x0, y0);
+    };
 
-                const float invZ = 1.0f / tile->zInv[y][x];
-                const float u = tile->u_z[y][x] * invZ;
-                const float v = tile->v_z[y][x] * invZ;
-                const uint tx = uint(int(u * w)) & uint(w - 1);
-                const uint ty = uint(int(v * h)) & uint(h - 1);
-                const uint c00 = texture.pixel(tx, ty);
-                const size_t idx = size_t(globalY) * size_t(ShaderInternal::pixelW)
-                                 + size_t(tileXlt + x);
+    const auto &materials = assetManager.getMaterials();
 
-                const uint ru = uint(std::clamp(u, 0.0f, 1.0f) * 255.0f);
-                const uint gv = uint(std::clamp(v, 0.0f, 1.0f) * 255.0f);
-                ShaderInternal::debugActualUV[idx] = 0xff000000u | (ru << 16) | (gv << 8);
-                const uint alpha = c00 >> 24;
-                ShaderInternal::debugActualAlpha[idx] = 0xff000000u
-                                                      | (alpha << 16) | (alpha << 8) | alpha;
-                ShaderInternal::debugActualTex[idx] = 0xff000000u | (c00 & 0x00ffffffu);
-            }
-        }
-    }
+    for(int y = 0; y < tileSize; y += 2){
+        uint *row0 = ShaderInternal::buffer + (tileYlt + y) * ShaderInternal::pixelW + tileXlt;
+        uint *row1 = row0 + ShaderInternal::pixelW;
+        for(int x = 0; x < tileSize; x += 2){
+            const uint t00 = tile->triangleID[y][x];
+            const uint t10 = tile->triangleID[y][x + 1];
+            const uint t01 = tile->triangleID[y + 1][x];
+            const uint t11 = tile->triangleID[y + 1][x + 1];
 
-    for(int y=0;y<tileSize;y++){
-        for(int x=0;x<tileSize;x++){
-            if(tile->triangleID[y][x] < 0x80000000u){
-                tile->u_z[y][x] /= tile->zInv[y][x];
-                tile->v_z[y][x] /= tile->zInv[y][x];
-            }
-        }
-    }
-    const auto normalizeEnd = chrono::steady_clock::now();
+            if(t00 < 0x80000000u && (((t00 ^ t10) | (t00 ^ t01) | (t00 ^ t11)) == 0)){
+                // Fast path: 2x2 quad 全在同一个三角形内，合并 normalize + 单次 mip 计算 + 4 像素采样
+                const Triangle &tri = ShaderInternal::triangles[t00];
+                const uint shaderConfig = tri.shaderConfig;
 
-    for(int y=0;y<tileSize;y++){
-        int globalY = tileYlt+y;
-        int bufferBase = globalY * ShaderInternal::pixelW;
-        for(int x=0;x<tileSize;x++){
-            uint colorRef = 0xff000000;
-            if(tile->triangleID[y][x] < 0x80000000u){
-
-                float u = tile->u_z[y][x];
-                float v = tile->v_z[y][x];
-
-                uint shaderConfig = ShaderInternal::triangles[tile->triangleID[y][x]].shaderConfig;
-
-                float d = 0.0f;
-                if(!(shaderConfig & ShaderConfig::DisableMipmap)){
-                    float ux = 0.0f, vx = 0.0f, uy = 0.0f, vy = 0.0f;
-
-                    if(x+1 < tileSize){
-                        ux = tile->u_z[y][x+1] - u;
-                        vx = tile->v_z[y][x+1] - v;
-                    }else if(x > 0){
-                        ux = tile->u_z[y][x-1] - u;
-                        vx = tile->v_z[y][x-1] - v;
-                    }
-                    if(y+1 < tileSize){
-                        uy = tile->u_z[y+1][x] - u;
-                        vy = tile->v_z[y+1][x] - v;
-                    }else if(y > 0){
-                        uy = tile->u_z[y-1][x] - u;
-                        vy = tile->v_z[y-1][x] - v;
-                    }
-                    d = sqrt(max(ux*ux+vx*vx, uy*uy+vy*vy));
-                    // tile->derivative[y][x] = d;
-
+                if(shaderConfig & ShaderConfig::WireframeOnly){
+                    const uint c = colorDetermination<WireframeShader>(0.0f, 0.0f, t00, {1,0,0}, 0.0f);
+                    row0[x] = c;
+                    row0[x + 1] = c;
+                    row1[x] = c;
+                    row1[x + 1] = c;
+                    continue;
                 }
 
-                if(shaderConfig & ShaderConfig::WireframeOnly)
-                    colorRef = colorDetermination<WireframeShader>(u, v, tile->triangleID[y][x], {1,0,0}, d);
-                else if(shaderConfig & ShaderConfig::Highlight)
-                    colorRef = colorDetermination<HighlightShader>(u, v, tile->triangleID[y][x], {1,0,0}, d);
-                else if(shaderConfig & ShaderConfig::UseAlphaBitmap)
-                    colorRef = colorDetermination<AlphaTestShader>(u, v, tile->triangleID[y][x], {1,0,0}, d);
-                else
-                    colorRef = colorDetermination<BaseShader>(u, v, tile->triangleID[y][x], {1,0,0}, d);
+                const float iz00 = 1.0f / tile->zInv[y][x];
+                const float iz10 = 1.0f / tile->zInv[y][x + 1];
+                const float iz01 = 1.0f / tile->zInv[y + 1][x];
+                const float iz11 = 1.0f / tile->zInv[y + 1][x + 1];
+
+                const float u00 = tile->u_z[y][x] * iz00,         v00 = tile->v_z[y][x] * iz00;
+                const float u10 = tile->u_z[y][x + 1] * iz10,     v10 = tile->v_z[y][x + 1] * iz10;
+                const float u01 = tile->u_z[y + 1][x] * iz01,     v01 = tile->v_z[y + 1][x] * iz01;
+                const float u11 = tile->u_z[y + 1][x + 1] * iz11, v11 = tile->v_z[y + 1][x + 1] * iz11;
+
+                float d2 = 0.0f;
+                if(!(shaderConfig & ShaderConfig::DisableMipmap)){
+                    const float ux = u10 - u00, vx = v10 - v00;
+                    const float uy = u01 - u00, vy = v01 - v00;
+                    d2 = max(ux * ux + vx * vx, uy * uy + vy * vy);
+                }
+
+                const Material &material = materials[tri.materialID];
+                const int w0 = material.mipmap2[0].w;
+                const float pxSpan2 = std::clamp(d2 * float(w0 * w0), 1.0f, 65025.0f);
+                const float lgSpan = 0.5f * fastLog2(pxSpan2);
+                const int level = int(lgSpan) + 1;
+
+                const TextureMap &texA = material.mipmap2[level - 1];
+                const int wA = texA.w;
+                const float wfA = float(wA);
+                const uint maskA = uint(wA - 1);
+
+                uint c00 = sampleTex(texA, wfA, maskA, u00, v00);
+                uint c10 = sampleTex(texA, wfA, maskA, u10, v10);
+                uint c01 = sampleTex(texA, wfA, maskA, u01, v01);
+                uint c11 = sampleTex(texA, wfA, maskA, u11, v11);
+
+                if(level > 1){
+                    const float frac = float(level) - lgSpan;
+                    if(frac > 0.2f){
+                        const TextureMap &texB = material.mipmap2[level - 2];
+                        const int wB = texB.w;
+                        const float wfB = float(wB);
+                        const uint maskB = uint(wB - 1);
+                        const int k = int(256.0f * frac);
+                        c00 = uintBlend(c00, sampleTex(texB, wfB, maskB, u00, v00), k);
+                        c10 = uintBlend(c10, sampleTex(texB, wfB, maskB, u10, v10), k);
+                        c01 = uintBlend(c01, sampleTex(texB, wfB, maskB, u01, v01), k);
+                        c11 = uintBlend(c11, sampleTex(texB, wfB, maskB, u11, v11), k);
+                    }
+                }
+
+                if(shaderConfig & ShaderConfig::Highlight){
+                    c00 = uintBlend(c00, 0x40c8ff, 112);
+                    c10 = uintBlend(c10, 0x40c8ff, 112);
+                    c01 = uintBlend(c01, 0x40c8ff, 112);
+                    c11 = uintBlend(c11, 0x40c8ff, 112);
+                }
+
+                row0[x] = 0xff000000u | c00;
+                row0[x + 1] = 0xff000000u | c10;
+                row1[x] = 0xff000000u | c01;
+                row1[x + 1] = 0xff000000u | c11;
+            }else if((t00 & t10 & t01 & t11) >= 0x80000000u){
+                row0[x] = 0xff000000u;
+                row0[x + 1] = 0xff000000u;
+                row1[x] = 0xff000000u;
+                row1[x + 1] = 0xff000000u;
+            }else{
+                // Slow path: 跨三角形或含未覆盖像素的 2x2 quad
+                const uint tids[2][2] = {{t00, t10}, {t01, t11}};
+                float qu[2][2], qv[2][2];
+                for(int dy = 0; dy < 2; ++dy){
+                    for(int dx = 0; dx < 2; ++dx){
+                        if(tids[dy][dx] < 0x80000000u){
+                            const float invZ = 1.0f / tile->zInv[y + dy][x + dx];
+                            qu[dy][dx] = tile->u_z[y + dy][x + dx] * invZ;
+                            qv[dy][dx] = tile->v_z[y + dy][x + dx] * invZ;
+                        }
+                    }
+                }
+                uint *rows[2] = {row0, row1};
+                for(int dy = 0; dy < 2; ++dy){
+                    for(int dx = 0; dx < 2; ++dx){
+                        const uint tid = tids[dy][dx];
+                        uint colorRef = 0xff000000u;
+                        if(tid < 0x80000000u){
+                            const float u = qu[dy][dx];
+                            const float v = qv[dy][dx];
+                            const uint shaderConfig = ShaderInternal::triangles[tid].shaderConfig;
+                            float d2 = 0.0f;
+                            if(!(shaderConfig & ShaderConfig::DisableMipmap)){
+                                float dx2 = 0.0f, dy2 = 0.0f;
+                                if(tids[dy][dx ^ 1] == tid){
+                                    const float ux = qu[dy][dx ^ 1] - u;
+                                    const float vx = qv[dy][dx ^ 1] - v;
+                                    dx2 = ux * ux + vx * vx;
+                                }
+                                if(tids[dy ^ 1][dx] == tid){
+                                    const float uy = qu[dy ^ 1][dx] - u;
+                                    const float vy = qv[dy ^ 1][dx] - v;
+                                    dy2 = uy * uy + vy * vy;
+                                }
+                                d2 = max(dx2, dy2);
+                            }
+                            if(shaderConfig & ShaderConfig::WireframeOnly)
+                                colorRef = colorDetermination<WireframeShader>(u, v, tid, {1,0,0}, d2);
+                            else if(shaderConfig & ShaderConfig::Highlight)
+                                colorRef = colorDetermination<HighlightShader>(u, v, tid, {1,0,0}, d2);
+                            else if(shaderConfig & ShaderConfig::UseAlphaBitmap)
+                                colorRef = colorDetermination<AlphaTestShader>(u, v, tid, {1,0,0}, d2);
+                            else
+                                colorRef = colorDetermination<BaseShader>(u, v, tid, {1,0,0}, d2);
+                        }
+                        rows[dy][x + dx] = colorRef;
+                    }
+                }
             }
-            int globalX = tileXlt+x;
-            ShaderInternal::buffer[bufferBase + globalX] = colorRef;
         }
     }
 
@@ -221,9 +285,8 @@ void RenderTaskDispatcher::init(){
 
     for(int i=0;i<tileH;i++){
         for(int j=0;j<tileW;j++){
-            tiles[i][j].tileX = j;
-            tiles[i][j].tileY = i;
-            taskBuffer[i][j].tile = &tiles[i][j];
+            taskBuffer[i][j].tileX = j;
+            taskBuffer[i][j].tileY = i;
             taskBuffer[i][j].fragments.clear();
         }
     }
@@ -237,33 +300,28 @@ void RenderTaskDispatcher::submitFragment(const Triangle2D &frag, int tileX, int
 
 
 void RenderTaskDispatcher::finish(){
-
-    static vector<RenderTask> dogTasks;
-    dogTasks.clear();
-
-    tmp1=0;
-    for(int y=0;y<tileH;y++){
-        for(int x=0;x<tileW;x++){
-            RenderTask &task = taskBuffer[y][x];
-            dogTasks.push_back(std::move(task));
-            // task.fragments.clear();
-        }
-    }
-
     static vector<vector<RenderTask>> threadTasks(threadCount);
     for(int i=0;i<threadCount;i++)
         threadTasks[i].clear();
 
-    // 排个序随便分一下
-    // sort(dogTasks.begin(), dogTasks.end(), [](const pair<int, RenderTask> &a, const pair<int, RenderTask> &b){return a.first > b.first;});
-
-    int ttfa = (dogTasks.size()-1) / threadCount+1;
-    for(auto [id, task]:enumerate(dogTasks)){
-        threadTasks[id%threadCount].push_back(std::move(task));
-        // loads[id%threadCount] += pair.first;
+    tmp1=0;
+    int id = 0;
+    for(int y=0;y<tileH;y++){
+        for(int x=0;x<tileW;x++){
+            threadTasks[id % threadCount].push_back(std::move(taskBuffer[y][x]));
+            ++id;
+        }
     }
 
-    disp.runBatch(std::move(threadTasks));
+    disp.runBatch(threadTasks);
+
+    // Move RenderTasks back into taskBuffer so per-tile fragment vector capacities are preserved across frames.
+    for(int i=0;i<threadCount;i++){
+        for(RenderTask &task : threadTasks[i]){
+            taskBuffer[task.tileY][task.tileX] = std::move(task);
+        }
+        threadTasks[i].clear();
+    }
     tmp1=tmp2=tmp3=0;
 }
 

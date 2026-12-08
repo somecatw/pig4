@@ -52,6 +52,9 @@ public:
     double avgRenderTime;
 
     void updateFrame();
+    // 基准测试专用入口：推进场景动画 / 单独执行一帧纯渲染（跳过 QWidget::update 等开销）。
+    void advanceSceneAnimations(float dt);
+    void renderSceneFrame(uint64_t *submitNs = nullptr, uint64_t *drawNs = nullptr);
     // 调试场景/无 RoomManager 时仍可构建全局 BVH；房间模式改用每房间 BVH。
     void buildStaticBVH();
     // 当前参与静态碰撞/遮挡查询的房间 BVH；端口指向 Room 持有的树。

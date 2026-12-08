@@ -146,6 +146,11 @@ struct FrameStat{
     int tcnt;
     int tileFragmentSum;
     std::atomic<uint> pixelIterated;
+    uint64_t frontClipNs = 0;
+    uint64_t vertexProjectNs = 0;
+    uint64_t getFragmentsNs = 0;
+    uint64_t binningNs = 0;
+    uint64_t parallelRenderNs = 0;
     // Per-tile CPU time inside the parallel renderer (microseconds).
     std::atomic<uint64_t> rasterUs{0};
     std::atomic<uint64_t> normalizeUs{0};

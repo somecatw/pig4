@@ -10,7 +10,6 @@ class Camera;
 class RoomManager;
 class Stage3D;
 struct InteractTarget;
-struct InventoryItem;
 struct Ray;
 
 struct DebugOverlaySnapshot
@@ -21,9 +20,10 @@ struct DebugOverlaySnapshot
     QString currentRoom;
     QString roomLabelText;
     int hoveredTarget = -1;
-    const QList<InventoryItem> *inventory = nullptr;
+    int inventoryCount = 0;
     int inventoryIndex = -1;
     int inventoryPage = 0;
+    QString selectedItem;
     std::function<bool(const InteractTarget &, const Ray &, float &)> raycastTarget;
 };
 

@@ -233,11 +233,12 @@ GameObject *AssetManager::loadOBJ(const QString& objPath, bool isStatic)
     return ret;
 }
 
-int AssetManager::addMaterial(const QImage &img)
+int AssetManager::addMaterial(const QImage &img, bool keepAlpha)
 {
     if (img.isNull()) return -1;
     Material m;
     m.img = img;
+    m.keepAlpha = keepAlpha;
     m.updateImage();
     m_materials.push_back(m);
     return int(m_materials.size()) - 1;
@@ -257,23 +258,24 @@ int clg2(int x){
     }
     return 20;
 }
+
 void Material::updateImage(){
     mipmap2.clear();
     int w = 1<<clg2(img.width());
     int h = 1<<clg2(img.height());
     w = std::max(w, h);
     h = w;
+    const bool storeAlpha = keepAlpha && img.hasAlphaChannel();
     for(int mipLevel = 0; mipLevel <= 8; mipLevel ++){
         int currW = (w-1) / (1<<mipLevel) + 1;
         int currH = (h-1) / (1<<mipLevel) + 1;
 
         QImage tmp = img.scaled(currW, currH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-        // mipmaps.push_back(tmp);
-        mipmap2.push_back(tmp);
+        mipmap2.emplace_back(tmp, storeAlpha && mipLevel == 0);
     }
 }
 
-TextureMap::TextureMap(const QImage &img){
+TextureMap::TextureMap(const QImage &img, bool keepAlpha){
     w = img.width();
     h = img.height();
 
@@ -282,16 +284,27 @@ TextureMap::TextureMap(const QImage &img){
     int pw = (w-1) / textureTileSize + 1;
     tiles.clear();
     tiles.resize(ph);
+    if(keepAlpha)
+        alpha.assign(size_t(w) * size_t(h), 255u);
+    else
+        alpha.clear();
     for(auto [id, line]: enumerate(tiles)){
         line.resize(pw);
         for(int i=0;i<pw;i++){
             int currY = id * textureTileSize;
             int currX = i  * textureTileSize;
+            std::memset(line[i].pixels, 0, sizeof(line[i].pixels));
             for(int dy=0; dy<textureTileSize; dy++){
                 if(currY+dy >= h)break;
                 for(int dx=0; dx<textureTileSize; dx++){
                     if(currX+dx >= w)break;
-                    line[i].pixels[dy][dx] = img.pixel(currX+dx, currY+dy);
+                    const uint32_t c = img.pixel(currX+dx, currY+dy);
+                    uint8_t *dst = line[i].pixels + ((dy * textureTileSize + dx) * 3);
+                    dst[0] = uint8_t(c & 0xffu);
+                    dst[1] = uint8_t((c >> 8) & 0xffu);
+                    dst[2] = uint8_t((c >> 16) & 0xffu);
+                    if(keepAlpha)
+                        alpha[size_t(currY + dy) * size_t(w) + size_t(currX + dx)] = uint8_t(c >> 24);
                 }
             }
         }
