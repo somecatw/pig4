@@ -17,16 +17,6 @@ namespace ShaderInternal{
     extern std::vector<float> maxZInv;
 }
 
-struct ShadingBuffer{
-    constexpr static int W=1500, H=1500;
-
-    uint triangleID[H][W];
-    uint materialID[H][W];
-    float zInv[H][W], u_z[H][W], v_z[H][W];
-
-};
-extern ShadingBuffer shadingBuffer;
-
 struct IntColorRef{
     int r, g, b;
     IntColorRef(uint color){
@@ -143,22 +133,6 @@ public:
         uint y0 = int(v * h) & (h - 1);
         return texture.alphaAt(x0, y0) >= 128u;
     }
-    // colorSample 继承 BaseShader：存活像素输出不透明贴图颜色
-    // uint static colorSample(float u, float v, uint triangleID, const Vec3 &view, float d=0.0f){
-
-    //     uint materialID = ShaderInternal::triangles[triangleID].materialID;
-
-    //     // uint materialID = shadingBuffer.materialID[y][x];
-
-    //     const Material &material = assetManager.getMaterials()[materialID];
-    //     const TextureMap &texture = material.mipmap2[0];
-    //     int w = texture.w;
-    //     int h = texture.h;
-    //     uint x0 = int(u * w) & (w - 1);
-    //     uint y0 = int(v * h) & (h - 1);
-    //     uint c00 = texture.pixel(x0, y0);
-    //     return c00 | 0xffffff;
-    // }
 };
 
 // 交互高亮：保留贴图/alpha test，在此基础上叠一层醒目的颜色。
@@ -208,30 +182,5 @@ public:
         return 0xff000000 | (r<<16) | (g<<8) | b;
     }
 };
-
-class MonoChromeShader : public BaseShader{
-public:
-    bool static alphaTest(uint triangleID, const EdgeIterator &edgeIt, const Iterator2D &zInv, const Iterator2D &u_z, const Iterator2D &v_z){
-        return edgeIt.check() == EdgeIterator::INNER;
-    }
-    uint static colorSample(float u, float v, uint triangleID, const Vec3 &view, float d=0.0f) {
-        uint materialID = ShaderInternal::triangles[triangleID].materialID;
-
-        const Material &material = assetManager.getMaterials()[materialID];
-        const TextureMap &texture = material.mipmap2[0];
-        const int w = texture.w;
-        const uint rx = uint(int(u * w)) & uint(w - 1);
-        const uint ry = uint(int(v * w)) & uint(w - 1);
-
-        const uint color = texture.pixel(rx, ry);
-        uint r = (color & 0x00ff0000) >> 16;
-        uint g = (color & 0x0000ff00) >> 8;
-        uint b = (color & 0x000000ff);
-        uint gray = static_cast<uint>(r * 0.299 + g * 0.587 + b * 0.114);
-        return 0xff000000u | (gray << 16) | (gray << 8) | gray;
-    }
-};
-
-
 
 #endif // SHADERS_H

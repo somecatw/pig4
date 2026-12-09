@@ -13,58 +13,6 @@ template<typename T> concept IsShader = requires(const EdgeIterator &edgeIt, con
     {T::colorSample(u, v, triangleID, viewDirection, d)} -> std::same_as<uint>;
 };
 
-// 所有涉及部分透明面片的逻辑在这里实现，包括线框渲染，单片草之类的
-template<typename FragmentShader>
-    requires IsShader<FragmentShader> void segmentRasterization(const Triangle2D &frag, int pixelW, int pixelH){
-
-    EdgeIterator edgeIt = frag.edgeIterator;
-    Iterator2D zInv = frag.zInv;
-    Iterator2D u_z = frag.u_z;
-    Iterator2D v_z = frag.v_z;
-
-    int xlt = frag.xlt;
-    int xrb = frag.xrb;
-    int ylt = frag.ylt;
-    int yrb = frag.yrb;
-
-    edgeIt.batchIterate(xlt, ylt);
-    zInv.batchIterate(xlt, ylt);
-    u_z.batchIterate(xlt, ylt);
-    v_z.batchIterate(xlt, ylt);
-
-    for(int y = ylt; y <= yrb; y++){
-        EdgeIterator tempEdgeIt = edgeIt;
-        Iterator2D tempZInv = zInv;
-        Iterator2D tempUZ = u_z;
-        Iterator2D tempVZ = v_z;
-        bool passFlag = false;
-
-        for(int x = xlt; x <= xrb; x++){
-            bool result = FragmentShader::alphaTest(frag.triangleID, tempEdgeIt, tempZInv, tempUZ, tempVZ);
-
-            if(result){
-                passFlag = true;
-                if(shadingBuffer.zInv[y][x] < tempZInv.val){
-                    shadingBuffer.triangleID[y][x] = frag.triangleID;
-                    shadingBuffer.zInv[y][x] = tempZInv.val;
-                    shadingBuffer.u_z[y][x] = tempUZ.val;
-                    shadingBuffer.v_z[y][x] = tempVZ.val;
-                    shadingBuffer.materialID[y][x] = ShaderInternal::triangles[frag.triangleID].materialID;
-                }
-            }else if(passFlag && tempEdgeIt.check() != EdgeIterator::INNER)break;
-
-            tempEdgeIt.xIterate();
-            tempZInv.xIterate();
-            tempUZ.xIterate();
-            tempVZ.xIterate();
-        }
-        edgeIt.yIterate();
-        zInv.yIterate();
-        u_z.yIterate();
-        v_z.yIterate();
-    }
-}
-
 struct TileLevelResult{
     const static int
         OUTER   = 0,

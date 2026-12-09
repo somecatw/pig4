@@ -40,8 +40,6 @@ static bool g_logStatistics = showStatistics;
 
 using namespace ShaderInternal;
 
-ShadingBuffer shadingBuffer;
-
 Vertex vertexIntersect(const Vertex &a, const Vertex &b, const Plane &p){
     Vec3 intersection = p.intersect(link(a.pos, b.pos));
     float c = (intersection - a.pos).len() / (b.pos - a.pos).len();
@@ -345,66 +343,6 @@ public:
         taskDispatcher.finish();
     }
 
-    void bfRasterization(){
-        const size_t triCount = triangles.size();
-        for(size_t id = 0; id < triCount; ++id){
-            if(fragmentTileBoxes[id].xlt == 0xff) continue;
-            const Triangle2D& frag = fragments[id];
-            ushort shaderConfig = triangles[frag.triangleID].shaderConfig;
-            if(shaderConfig & ShaderConfig::WireframeOnly)
-                segmentRasterization<WireframeShader>(frag, pixelW, pixelH);
-            else if (shaderConfig & ShaderConfig::MonoChrome)
-                segmentRasterization<MonoChromeShader>(frag, pixelW, pixelH);
-            else
-                segmentRasterization<BaseShader>(frag, pixelW, pixelH);
-        }
-    }
-    void determineColor(){
-        Vec3 view = camera.pos + camera.focalLength*camera.frame.axisZ
-                    - camera.screenSize.x/2 * camera.frame.axisX
-                    - camera.screenSize.y/2 * camera.frame.axisY;
-
-        Vec3 dx = 1.0f / pixelW * camera.screenSize.x * camera.frame.axisX;
-        Vec3 dy = 1.0f / pixelH * camera.screenSize.y * camera.frame.axisY;
-
-        Vec3 sunLight = {1, -1, -1};
-        sunLight.normalize();
-
-        for(uint y = 0; y < pixelH; y++)
-        {
-            Vec3 tmpView = view;
-            for(uint x = 0; x < pixelW; x++){
-                uint colorRef = 0xff000000;
-
-                if(shadingBuffer.triangleID[y][x] < 0x80000000){
-                    ushort shaderConfig = triangles[shadingBuffer.triangleID[y][x]].shaderConfig;
-
-                    float u = shadingBuffer.u_z[y][x] / shadingBuffer.zInv[y][x];
-                    float v = shadingBuffer.v_z[y][x] / shadingBuffer.zInv[y][x];
-
-                    // 静态转发逻辑
-                    if(shaderConfig & ShaderConfig::WireframeOnly)
-                        colorRef = colorDetermination<WireframeShader>(u, v, shadingBuffer.triangleID[y][x], tmpView);
-                    else if (shaderConfig & ShaderConfig::MonoChrome)
-                        colorRef = colorDetermination<MonoChromeShader>(u, v, shadingBuffer.triangleID[y][x], tmpView);
-                    else
-                        colorRef = colorDetermination<BaseShader>(u, v, shadingBuffer.triangleID[y][x], tmpView);
-
-                    if(!(shaderConfig & ShaderConfig::DisableLightModel)){
-                        // 对于简单光照，这一步可以提前；
-                        // 如果是平滑光照，则需要逐像素的法线插值，但也不需要在这里算
-                        float lightIntensity = -sunLight.dot(triangles[shadingBuffer.triangleID[y][x]].hardNormal) * 0.5f + 0.5f;
-                        // colorRef = simpleLightBlend(colorRef, lightIntensity);
-                    }
-                }
-                tmpView += dy;
-
-                // if(x%64==0 || y%64==0) colorRef = 0xffff0000;
-                buffer[y*pixelW + x] = colorRef;
-            }
-            view += dx;
-        }
-    }
     // 独立于正常渲染路径的调试 pass：只处理 UseAlphaBitmap 三角形，
     // 用与 tileRasterization 相同的 u_z/v_z/zInv 还原 alpha test 实际采样的 UV。
     void debugRasterizeStage1UVs(){
@@ -485,18 +423,12 @@ public:
         pixelW = camera.width * tileSize;
         pixelH = camera.height * tileSize;
 
-        if(pixelW > ShadingBuffer::W)
-            throw runtime_error("width "+to_string(pixelW)+" is too wide for buffer");
-        if(pixelH > ShadingBuffer::H)
-            throw runtime_error("height "+to_string(pixelH)+" is too high for buffer");
+        // RenderTaskDispatcher 的 taskBuffer 是固定尺寸；超出时 init() 会越界写入。
+        if(pixelW > uint(tileBufferW * tileSize))
+            throw runtime_error("width "+to_string(pixelW)+" exceeds tile buffer");
+        if(pixelH > uint(tileBufferH * tileSize))
+            throw runtime_error("height "+to_string(pixelH)+" exceeds tile buffer");
 
-        // for(uint j=0;j<pixelH;j++)
-        // {
-        //     for(uint i=0;i<pixelW;i++){
-        //         shadingBuffer.zInv[j][i] = 0.0f;
-        //         shadingBuffer.triangleID[j][i] = 0x80000000u;
-        //     }
-        // }
         auto ns = [](auto a, auto b) {
             return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(b - a).count());
         };
@@ -527,24 +459,13 @@ public:
         frameStat.normalizeUs.store(0);
         frameStat.shadeUs.store(0);
 
-        if(1){
-            parallelRasterization();
-            if(g_debugUVCapture)
-                debugRasterizeStage1UVs();
-            auto t4 = std::chrono::steady_clock::now();
-            frameStat.parallelRenderNs = ns(t3, t4);
-            if(g_logStatistics) qDebug()<<"stage4&5: parallel render |"<<t4-t3;
-            total = t4-t0;
-        }else{
-            bfRasterization();
-            auto t4 = std::chrono::steady_clock::now();
-            if(g_logStatistics) qDebug()<<"stage4: rasterization     |"<<t4-t3;
-            determineColor();
-            auto t5 = std::chrono::steady_clock::now();
-            frameStat.parallelRenderNs = ns(t3, t5);
-            if(g_logStatistics) qDebug()<<"stage5: color             |"<<t5-t4;
-            total = t5-t0;
-        }
+        parallelRasterization();
+        if(g_debugUVCapture)
+            debugRasterizeStage1UVs();
+        auto t4 = std::chrono::steady_clock::now();
+        frameStat.parallelRenderNs = ns(t3, t4);
+        if(g_logStatistics) qDebug()<<"stage4: parallel render   |"<<t4-t3;
+        total = t4-t0;
         if(g_logStatistics) qDebug()<<"---------------------------------";
         if(g_logStatistics) qDebug()<<"total                     |"<<total;
 
