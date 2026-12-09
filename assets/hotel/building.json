@@ -161,6 +161,7 @@
       "marker": "puzzle_303",
       "kind": "keypad",
       "solution": "9132",
+      "codeId": "moon_303",
       "event": "puzzle_303.solved"
     },
     {
@@ -492,6 +493,13 @@
       "room": "room_5wcorridor",
       "requiresItems": ["shard_pink", "shard_orange", "idcard"],
       "story": "_5_MeetShadow:module_2",
+      "once": true
+    },
+    {
+      "id": "end1_lab_trigger",
+      "event": "room.entered",
+      "room": "room_lab",
+      "story": "_6_End1:module_1",
       "once": true
     }
   ],

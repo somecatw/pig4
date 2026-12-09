@@ -1,4 +1,5 @@
 #include "stage3d.h"
+#include "texturestreamer.h"
 #include "render.h"
 #include "raytest.h"
 #include <QPaintEvent>
@@ -41,6 +42,8 @@ void Stage3D::updateFrame(){
 
     clearRenderBuffer();
     updateObjects(root, Transform());
+    // 在并行渲染线程启动前完成后台已解码贴图的 O(1) swap 交接。
+    textureStreamer.pumpMainThread();
     if(activeCam != nullptr){
         submitObjects(root);
         int pw = activeCam->camInfo.width * tileSize;

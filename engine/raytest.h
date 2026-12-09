@@ -282,7 +282,7 @@ BVHTree<Triangle> buildStaticBVHFromMeshes(const QList<Mesh> &meshes);
 
 class RaytestManager{
 public:
-    std::vector<BVHTree<Triangle>> meshTrees;
+    mutable std::vector<BVHTree<Triangle>> meshTrees;
     BVHTree<Triangle> staticSceneBVH;
 
     void appendMesh(const Mesh &mesh);

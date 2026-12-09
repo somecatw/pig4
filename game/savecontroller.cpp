@@ -183,6 +183,11 @@ QJsonObject SaveController::capture() const
     }
     root.insert(QStringLiteral("puzzles"), puzzles);
 
+    if (m_window.roomManager != nullptr) {
+        root.insert(QStringLiteral("dynamicCodes"),
+                    m_window.roomManager->dynamicCodes().saveState());
+    }
+
     if (m_window.storyDirector != nullptr)
         root.insert(QStringLiteral("story"), m_window.storyDirector->saveState());
 
@@ -316,6 +321,12 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
         if (!puzzle->restoreState(it.value(), errorMessage))
             return false;
         puzzle->refreshWorldState();
+    }
+
+    if (m_window.roomManager != nullptr
+        && root.contains(QStringLiteral("dynamicCodes"))) {
+        m_window.roomManager->dynamicCodes().restoreState(
+            root.value(QStringLiteral("dynamicCodes")).toObject());
     }
 
     if (m_window.storyDirector != nullptr) {

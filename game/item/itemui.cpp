@@ -1,4 +1,5 @@
 #include "itemui.h"
+#include "dynamiccodes.h"
 #include "itemdrag.h"
 #include "itemicons.h"
 
@@ -179,6 +180,12 @@ public:
                       : QStringLiteral("一块月亮形状的积木。");
     }
 
+    void setDynamicCodes(const DynamicCodeRegistry *codes)
+    {
+        m_codes = codes;
+        update();
+    }
+
 protected:
     void paintEvent(QPaintEvent *) override
     {
@@ -192,6 +199,29 @@ protected:
         painter.setRenderHint(QPainter::Antialiasing, true);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
         painter.drawImage(target, image);
+
+        const QString code = m_codes != nullptr
+            ? m_codes->code(QStringLiteral("moon_303"), QStringLiteral("9132"))
+            : QStringLiteral("9132");
+        if (m_back && !code.isEmpty()) {
+            painter.save();
+            // 原图中的数字位于月牙中段，逆时针旋转 90° 竖排印在灰色底面上。
+            const QPointF center(target.left() + target.width() * 0.365,
+                                 target.top() + target.height() * 0.50);
+            painter.translate(center);
+            painter.rotate(-90.0);
+            QFont font(QStringLiteral("Times New Roman"));
+            font.setBold(true);
+            font.setPixelSize(qMax(14, int(target.height() * 0.145)));
+            painter.setFont(font);
+            painter.setPen(QColor(34, 24, 20));
+            const QRectF textBox(-target.height() * 0.30,
+                                 -target.width() * 0.12,
+                                 target.height() * 0.60,
+                                 target.width() * 0.24);
+            painter.drawText(textBox, Qt::AlignCenter, code);
+            painter.restore();
+        }
     }
 
     void mousePressEvent(QMouseEvent *evt) override
@@ -217,6 +247,7 @@ protected:
 private:
     bool m_loaded = false;
     bool m_back = false;
+    const DynamicCodeRegistry *m_codes = nullptr;
     QImage m_frontImage;
     QImage m_backImage;
 
@@ -227,6 +258,24 @@ private:
         m_loaded = true;
         m_frontImage = ItemIcons::imageIcon(QStringLiteral("moon.png"));
         m_backImage = ItemIcons::imageIcon(QStringLiteral("moon_block_back.png"));
+        // 擦除原图上写死的 "9132"（月牙内部深色像素替换为纯灰底色），保留外轮廓。
+        if (!m_backImage.isNull()) {
+            m_backImage = m_backImage.convertToFormat(QImage::Format_ARGB32);
+            const int w = m_backImage.width();
+            const int h = m_backImage.height();
+            const QRgb fill = m_backImage.pixel(int(w * 0.24), int(h * 0.50));
+            const int x0 = int(w * 0.26);
+            const int x1 = int(w * 0.46);
+            const int y0 = int(h * 0.26);
+            const int y1 = int(h * 0.74);
+            for (int y = y0; y < y1; ++y) {
+                for (int x = x0; x < x1; ++x) {
+                    const QRgb px = m_backImage.pixel(x, y);
+                    if (qAlpha(px) > 128 && qGray(px) < 110)
+                        m_backImage.setPixel(x, y, fill);
+                }
+            }
+        }
     }
 };
 
@@ -361,8 +410,11 @@ ItemViewContent *ItemDetailView::contentForItem(const ItemDef &def)
     ItemViewContent *content = nullptr;
     if (def.content == QStringLiteral("paper"))
         content = new PaperItemContent(m_contentHost);
-    else if (def.content == QStringLiteral("moon_block"))
-        content = new MoonBlockItemContent(m_contentHost);
+    else if (def.content == QStringLiteral("moon_block")) {
+        auto *moon = new MoonBlockItemContent(m_contentHost);
+        moon->setDynamicCodes(m_dynamicCodes);
+        content = moon;
+    }
     else
         content = new ItemImageContent(m_contentHost);
 
@@ -382,6 +434,15 @@ void ItemDetailView::clearItem()
     if (m_content != nullptr)
         m_content->setItemView(m_def, -1);
     m_caption->clear();
+}
+
+void ItemDetailView::setDynamicCodes(const DynamicCodeRegistry *codes)
+{
+    m_dynamicCodes = codes;
+    if (ItemViewContent *cached = m_contentCache.value(QStringLiteral("moon_block"), nullptr)) {
+        if (auto *moon = dynamic_cast<MoonBlockItemContent *>(cached))
+            moon->setDynamicCodes(codes);
+    }
 }
 
 void ItemDetailView::setViewContent(ItemViewContent *content)

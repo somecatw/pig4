@@ -14,6 +14,11 @@ public:
     bool targetable() const override { return !m_solved; }
     QString promptText(const QString &) const override { return m_prompt; }
     QString debugStateText() const override;
+    QString solution() const { return m_solution; }
+    void setSolution(const QString &solution) { m_solution = solution; }
+    QString codeId() const override { return m_codeId; }
+    QString generateRandomPassword() const override;
+    void applyDynamicPassword(const QString &password) override;
 
     PuzzleView *createView(QWidget *parent) override;
     void applyWorldAppearance(MeshActor *sprite) override;
@@ -29,6 +34,7 @@ protected:
     void markKeypadCompleted();
 
     QString m_solution;
+    QString m_codeId;
     QString m_event;
     QString m_solvedText;
     QString m_errorText;

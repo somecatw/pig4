@@ -1,4 +1,5 @@
 #include "raytest.h"
+#include "assetmanager.h"
 #include <QDebug>
 using namespace std;
 using namespace Raytest;
@@ -36,16 +37,29 @@ float BBox3D::intersectDis(const Ray &ray)const{
 }
 
 void RaytestManager::appendMesh(const Mesh &mesh){
-    meshTrees.push_back(BVHTree<Triangle>(toLeafVec(mesh)));
-    qDebug()<<"built BVH tree for mesh"<<mesh.meshID<<"with"<<meshTrees.back().nodes.size()<<"nodes";
+    // 按需懒构建：静态场景几何很少逐 mesh 做射线检测，避免启动时为数百块静态网格建 BVH。
+    if (meshTrees.size() <= mesh.meshID)
+        meshTrees.resize(mesh.meshID + 1);
 }
 
 void RaytestManager::rebuildMesh(uint meshID, const Mesh &mesh){
-    if(meshID < meshTrees.size())
-        meshTrees[meshID] = BVHTree<Triangle>(toLeafVec(mesh));
+    Q_UNUSED(mesh);
+    if (meshID < meshTrees.size())
+        meshTrees[meshID] = BVHTree<Triangle>();
 }
 
 RaytestResult<Triangle> RaytestManager::meshIntersect(uint meshID, const Ray &ray)const{
+    const auto &meshes = assetManager.getMeshes();
+    if (meshID >= meshes.size())
+        return {};
+    if (meshTrees.size() <= meshID)
+        meshTrees.resize(meshID + 1);
+    if (meshTrees[meshID].size() == 0) {
+        const auto leaves = toLeafVec(meshes[meshID]);
+        if (leaves.empty())
+            return {};
+        meshTrees[meshID] = BVHTree<Triangle>(leaves);
+    }
     return meshTrees[meshID].intersect(ray);
 }
 

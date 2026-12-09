@@ -218,19 +218,17 @@ public:
         uint materialID = ShaderInternal::triangles[triangleID].materialID;
 
         const Material &material = assetManager.getMaterials()[materialID];
+        const TextureMap &texture = material.mipmap2[0];
+        const int w = texture.w;
+        const uint rx = uint(int(u * w)) & uint(w - 1);
+        const uint ry = uint(int(v * w)) & uint(w - 1);
 
-        int w = material.img.width();
-        int h = material.img.height();
-
-        int rx = int(u*w);
-        int ry = int(v*h);
-
-        uint color = material.img.pixel(rx, ry);
+        const uint color = texture.pixel(rx, ry);
         uint r = (color & 0x00ff0000) >> 16;
         uint g = (color & 0x0000ff00) >> 8;
         uint b = (color & 0x000000ff);
         uint gray = static_cast<uint>(r * 0.299 + g * 0.587 + b * 0.114);
-        return (color & 0xff000000) | (gray << 16) | (gray << 8) | gray;
+        return 0xff000000u | (gray << 16) | (gray << 8) | gray;
     }
 };
 

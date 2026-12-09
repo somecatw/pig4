@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "texturestreamer.h"
 #include "./ui_mainwindow.h"
 
 #include "debugoverlayinfo.h"
@@ -9,9 +10,11 @@
 #include "elevatorsystem.h"
 #include "itemicons.h"
 #include "itemui.h"
+#include "castview.h"
 #include "map/mapview.h"
 #include "optionsui.h"
 #include "overlayui.h"
+#include "puzzle/views/keypad/keypadpuzzle.h"
 #include "titleview.h"
 #include "puzzle.h"
 #include "puzzleui.h"
@@ -422,6 +425,8 @@ MainWindow::MainWindow(QWidget *parent)
                 }
             });
             elevatorSystem->bindPuzzles();
+            if (itemDetailView != nullptr)
+                itemDetailView->setDynamicCodes(&roomManager->dynamicCodes());
             if (sidebar != nullptr)
                 sidebar->bindMiniMap(roomManager, camera, &mapState);
         }
@@ -467,6 +472,12 @@ MainWindow::MainWindow(QWidget *parent)
             hasSavedStoryCamera = false;
             player.applyWorldTransform(stage, camera, savedStoryCamera);
             setHoveredTarget(-1);
+        };
+        storyCtx.showCast = [this]() {
+            if (castView == nullptr || rootStack == nullptr)
+                return;
+            rootStack->setCurrentWidget(castView);
+            castView->start();
         };
         storyDirector = new StoryDirector(std::move(storyCtx), this);
 
@@ -523,6 +534,15 @@ MainWindow::MainWindow(QWidget *parent)
         ? QFileInfo(charaDir).dir().filePath(QStringLiteral("cg")) : QString();
     titleView = new TitleView(cgDir, resolveRoomName, rootStack);
     rootStack->addWidget(titleView);
+    const QString castFile = resolveAssetPath("assets/story/cast.txt");
+    castView = new CastView(cgDir, castFile, rootStack);
+    rootStack->addWidget(castView);
+    connect(castView, &CastView::finished, this, [this] {
+        if (titleView != nullptr)
+            rootStack->setCurrentWidget(titleView);
+        else
+            rootStack->setCurrentIndex(0);
+    });
     connect(titleView, &TitleView::newGameRequested, this, [this] {
         rootStack->setCurrentIndex(0);
         if (storyDirector != nullptr)
@@ -561,6 +581,7 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
+    textureStreamer.shutdown();
     delete saveController;
     saveController = nullptr;
     delete storyDirector;
@@ -1353,6 +1374,7 @@ void MainWindow::updateFrame()
             currentRoom = r->def.id;
             updateRoomUi();
         }
+        roomManager->tickTextureStreaming();
     }
     updateInteraction();
     if (sidebar != nullptr)
@@ -1364,8 +1386,11 @@ void MainWindow::updateFrame()
 
 void MainWindow::keyPressEvent(QKeyEvent *evt)
 {
-    if (rootStack != nullptr && rootStack->currentWidget() == titleView)
+    if (rootStack != nullptr
+        && (rootStack->currentWidget() == titleView
+            || rootStack->currentWidget() == castView)) {
         return;
+    }
 
     if (evt->key() == Qt::Key_F3) {
         if (!evt->isAutoRepeat() && debugOverlay != nullptr) {

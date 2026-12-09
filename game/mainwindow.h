@@ -31,6 +31,7 @@ class SaveController;
 class MapView;
 class OptionsOverlay;
 class QStackedWidget;
+class CastView;
 class TitleView;
 class DevHooks;
 
@@ -75,6 +76,7 @@ private:
     OptionsOverlay *optionsOverlay = nullptr;
     QStackedWidget *rootStack = nullptr;
     TitleView *titleView = nullptr;
+    CastView *castView = nullptr;
     bool hasSavedStoryCamera = false;
     Transform savedStoryCamera;
     QLabel *roomLabel = nullptr;

@@ -203,13 +203,13 @@ void PlayerController::stepMovement(Stage3D *stage, Camera *camera)
         }
     }
 
-    const SceneRayHit upHit = stage->raytest({pos, {0.0f, -1.0f, 0.0f}});
-    if (m_ySpeed < 0.0f && !upHit.miss() && upHit.dis < kHeadClearance) {
+    const StaticRayHit upHit = stage->raytestStatic({pos, {0.0f, -1.0f, 0.0f}});
+    if (m_ySpeed < 0.0f && upHit.hit && upHit.dis < kHeadClearance) {
         m_ySpeed = 0.0f;
     } else if (m_ySpeed >= 0.0f && groundHit) {
         const float targetEyeY = groundYMin - EyeHeight;
         const float rise = pos.y - targetEyeY;
-        const bool overheadBlocked = rise > 1.0f && !upHit.miss()
+        const bool overheadBlocked = rise > 1.0f && upHit.hit
             && upHit.dis - rise < kHeadClearance;
         m_ySpeed = 0.0f;
         m_falling = false;

@@ -55,6 +55,17 @@ public:
     // 读档后刷新世界外观/定时器；默认等同于 applyWorldAppearance()。
     virtual void refreshWorldState();
 
+    // 动态随机密码接口：需要局内随机密码并与道具/线索共享的机关覆写这三个虚函数。
+    // codeId() 返回共享键（为空表示不使用动态密码）；
+    // generateRandomPassword() 用 C++ 逻辑生成随机密码并 dump 为字符串；
+    // applyDynamicPassword() 在新开局生成或读档恢复后接收密码字符串。
+    virtual QString codeId() const { return {}; }
+    virtual QString generateRandomPassword() const { return {}; }
+    virtual void applyDynamicPassword(const QString &password)
+    {
+        Q_UNUSED(password);
+    }
+
     // 每个 puzzle 自己负责的持久状态。基类不保存任何字段；子类按需
     // 追加盘面、槽位、密码、开关等。未知字段应忽略，便于旧存档兼容。
     virtual QJsonObject saveState() const { return {}; }

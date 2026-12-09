@@ -27,7 +27,7 @@ static std::vector<std::string> splitString(const std::string& str, char delimit
     return parts;
 }
 
-std::map<QString, int> AssetManager::loadMTL(const QString& mtlPath, const QString& baseDir)
+std::map<QString, int> AssetManager::loadMTL(const QString& mtlPath, const QString& baseDir, bool streamable)
 {
     std::map<QString, int> mtlMap;
     QFile mtlFile(mtlPath);
@@ -41,7 +41,22 @@ std::map<QString, int> AssetManager::loadMTL(const QString& mtlPath, const QStri
     QTextStream in(&mtlFile);
     QString currentMtlName;
     Material currentMat;
+    int reusedMatId = -1;
     bool hasMat = false;
+
+    auto commitMaterial = [&]() {
+        if (!hasMat)
+            return;
+        if (reusedMatId >= 0) {
+            mtlMap[currentMtlName] = reusedMatId;
+            return;
+        }
+        if (currentMat.mipmap2.empty())
+            currentMat.mipmap2 = Material::buildPlaceholderMipmap();
+        m_materials.push_back(std::move(currentMat));
+        const int matId = int(m_materials.size()) - 1;
+        mtlMap[currentMtlName] = matId;
+    };
 
     while (!in.atEnd()) {
         QString line = in.readLine().simplified();
@@ -49,36 +64,71 @@ std::map<QString, int> AssetManager::loadMTL(const QString& mtlPath, const QStri
         std::vector<std::string> parts = splitString(line.toStdString());
 
         if (parts[0] == "newmtl") {
-            // 保存上一个解析完的材质
-            if (hasMat) {
-                m_materials.push_back(currentMat);
-                mtlMap[currentMtlName] = m_materials.size() - 1;
-                qInfo() << " - Material defined:" << currentMtlName << "ID:" << (m_materials.size() - 1);
-            }
+            commitMaterial();
             currentMtlName = (parts.size() > 1) ? QString::fromStdString(parts[1]) : "default";
             currentMat = Material();
+            reusedMatId = -1;
             hasMat = true;
         }
         else if (parts[0] == "map_Kd" && hasMat) {
             QString texRelPath = QString::fromStdString(parts[1]);
             QString texAbsPath = QDir(baseDir).absoluteFilePath(texRelPath);
+            QString cacheKey = QFileInfo(texAbsPath).canonicalFilePath();
+            if (cacheKey.isEmpty())
+                cacheKey = QFileInfo(texAbsPath).absoluteFilePath();
+
+            const auto cached = m_textureMaterialCache.constFind(cacheKey);
+            if (cached != m_textureMaterialCache.constEnd()) {
+                reusedMatId = cached.value();
+                // 若被非流式动态物体复用，则取消流式卸载标记并确保常驻。
+                if (!streamable && m_materials[reusedMatId].streamable) {
+                    m_materials[reusedMatId].streamable = false;
+                    if (!m_materials[reusedMatId].resident) {
+                        QImage img(m_materials[reusedMatId].sourcePath);
+                        if (!img.isNull()) {
+                            m_materials[reusedMatId].mipmap2 = Material::buildMipmapChain(img, m_materials[reusedMatId].keepAlpha);
+                            m_materials[reusedMatId].resident = true;
+                        }
+                    }
+                }
+                continue;
+            }
+
+            if (streamable) {
+                if (!QFileInfo::exists(texAbsPath)) {
+                    qWarning() << "  [!] Texture file missing:" << texAbsPath;
+                } else {
+                    currentMat.sourcePath = cacheKey;
+                    currentMat.streamable = true;
+                    currentMat.resident = false;
+                    currentMat.mipmap2 = Material::buildPlaceholderMipmap();
+                    reusedMatId = int(m_materials.size());
+                    m_materials.push_back(std::move(currentMat));
+                    currentMat = Material();
+                    m_textureMaterialCache.insert(cacheKey, reusedMatId);
+                }
+                continue;
+            }
+
             currentMat.img = QImage(texAbsPath);
-            currentMat.updateImage();
-            // currentMat.img = QImage(texAbsPath);
             if (currentMat.img.isNull()) {
                 qWarning() << "  [!] Failed to load texture:" << texAbsPath;
             } else {
+                currentMat.sourcePath = cacheKey;
+                currentMat.streamable = false;
+                currentMat.resident = true;
+                currentMat.updateImage();
+                reusedMatId = int(m_materials.size());
+                m_materials.push_back(std::move(currentMat));
+                currentMat = Material();
+                m_textureMaterialCache.insert(cacheKey, reusedMatId);
                 qInfo() << "  [+] Texture loaded:" << texAbsPath;
             }
         }
     }
 
     // 别忘了保存最后一个材质块
-    if (hasMat) {
-        m_materials.push_back(currentMat);
-        mtlMap[currentMtlName] = m_materials.size() - 1;
-        qInfo() << " - Material defined:" << currentMtlName << "ID:" << (m_materials.size() - 1);
-    }
+    commitMaterial();
 
     mtlFile.close();
     return mtlMap;
@@ -140,7 +190,7 @@ GameObject *AssetManager::loadOBJ(const QString& objPath, bool isStatic)
         }
         else if (cmd == "mtllib") {
             QString mtlAbsPath = QDir(objBaseDir).absoluteFilePath(QString::fromStdString(parts[1]));
-            auto newMtls = loadMTL(mtlAbsPath, objBaseDir);
+            auto newMtls = loadMTL(mtlAbsPath, objBaseDir, isStatic);
             mtlNameToId.insert(newMtls.begin(), newMtls.end());
         }
         else if (cmd == "o" || cmd == "g") {
@@ -240,7 +290,7 @@ int AssetManager::addMaterial(const QImage &img, bool keepAlpha)
     m.img = img;
     m.keepAlpha = keepAlpha;
     m.updateImage();
-    m_materials.push_back(m);
+    m_materials.push_back(std::move(m));
     return int(m_materials.size()) - 1;
 }
 
@@ -259,20 +309,64 @@ int clg2(int x){
     return 20;
 }
 
-void Material::updateImage(){
-    mipmap2.clear();
-    int w = 1<<clg2(img.width());
-    int h = 1<<clg2(img.height());
+std::vector<TextureMap> Material::buildMipmapChain(const QImage &src, bool keepAlpha)
+{
+    std::vector<TextureMap> chain;
+    if (src.isNull())
+        return chain;
+    int w = 1 << clg2(src.width());
+    int h = 1 << clg2(src.height());
     w = std::max(w, h);
     h = w;
-    const bool storeAlpha = keepAlpha && img.hasAlphaChannel();
-    for(int mipLevel = 0; mipLevel <= 8; mipLevel ++){
-        int currW = (w-1) / (1<<mipLevel) + 1;
-        int currH = (h-1) / (1<<mipLevel) + 1;
-
-        QImage tmp = img.scaled(currW, currH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-        mipmap2.emplace_back(tmp, storeAlpha && mipLevel == 0);
+    const bool storeAlpha = keepAlpha && src.hasAlphaChannel();
+    chain.reserve(9);
+    QImage curr = (src.width() == w && src.height() == h)
+        ? src
+        : src.scaled(w, h, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    for (int mipLevel = 0; mipLevel <= 8; ++mipLevel) {
+        int currW = (w - 1) / (1 << mipLevel) + 1;
+        int currH = (h - 1) / (1 << mipLevel) + 1;
+        if (curr.width() != currW || curr.height() != currH)
+            curr = curr.scaled(currW, currH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        chain.emplace_back(curr, storeAlpha && mipLevel == 0);
     }
+    return chain;
+}
+
+std::vector<TextureMap> Material::buildLowResMipmap(const std::vector<TextureMap> &fullMipmap)
+{
+    if (fullMipmap.size() < 9)
+        return buildPlaceholderMipmap();
+    // 选取 <= 16x16 的最高清晰度小 mip，填满前几级，总占用仅 ~1 KB，
+    // 卸载高清贴图后仍能保留正确色调与模糊轮廓，且完全满足渲染器 9 级索引假设。
+    size_t baseIdx = 0;
+    while (baseIdx + 1 < fullMipmap.size() && fullMipmap[baseIdx].w > 16)
+        ++baseIdx;
+    std::vector<TextureMap> low;
+    low.reserve(9);
+    for (size_t i = 0; i < 9; ++i) {
+        const size_t srcIdx = std::min(fullMipmap.size() - 1, std::max(baseIdx, i));
+        low.push_back(fullMipmap[srcIdx]);
+    }
+    return low;
+}
+
+std::vector<TextureMap> Material::buildPlaceholderMipmap(uint32_t argb)
+{
+    QImage dot(1, 1, QImage::Format_ARGB32);
+    dot.setPixel(0, 0, argb);
+    TextureMap one(dot, false);
+    std::vector<TextureMap> chain;
+    chain.reserve(9);
+    for (int i = 0; i < 9; ++i)
+        chain.push_back(one);
+    return chain;
+}
+
+void Material::updateImage(){
+    mipmap2 = buildMipmapChain(img, keepAlpha);
+    // mipmap2 已包含渲染所需的全部像素数据，立即释放原图 QImage 省下 ~300MB 内存。
+    img = QImage();
 }
 
 TextureMap::TextureMap(const QImage &img, bool keepAlpha){
@@ -280,14 +374,38 @@ TextureMap::TextureMap(const QImage &img, bool keepAlpha){
     h = img.height();
 
     assert(__builtin_popcount(w) == 1 && w == h);
-    int ph = (h-1) / textureTileSize + 1;
-    int pw = (w-1) / textureTileSize + 1;
     tiles.clear();
-    tiles.resize(ph);
+    smallPixels.clear();
     if(keepAlpha)
         alpha.assign(size_t(w) * size_t(h), 255u);
     else
         alpha.clear();
+
+    const QImage src = (img.format() == QImage::Format_ARGB32 || img.format() == QImage::Format_RGB32)
+        ? img
+        : img.convertToFormat(QImage::Format_ARGB32);
+
+    if (w < textureTileSize) {
+        smallPixels.assign(size_t(w) * size_t(h) * 3u + 1u, 0u);
+        for (int y = 0; y < h; ++y) {
+            const QRgb *scan = reinterpret_cast<const QRgb *>(src.constScanLine(y));
+            uint8_t *dst = smallPixels.data() + size_t(y) * size_t(w) * 3u;
+            for (int x = 0; x < w; ++x) {
+                const uint32_t c = scan[x];
+                dst[0] = uint8_t(c & 0xffu);
+                dst[1] = uint8_t((c >> 8) & 0xffu);
+                dst[2] = uint8_t((c >> 16) & 0xffu);
+                dst += 3;
+                if (keepAlpha)
+                    alpha[size_t(y) * size_t(w) + size_t(x)] = uint8_t(c >> 24);
+            }
+        }
+        return;
+    }
+
+    int ph = (h-1) / textureTileSize + 1;
+    int pw = (w-1) / textureTileSize + 1;
+    tiles.resize(ph);
     for(auto [id, line]: enumerate(tiles)){
         line.resize(pw);
         for(int i=0;i<pw;i++){
@@ -296,13 +414,15 @@ TextureMap::TextureMap(const QImage &img, bool keepAlpha){
             std::memset(line[i].pixels, 0, sizeof(line[i].pixels));
             for(int dy=0; dy<textureTileSize; dy++){
                 if(currY+dy >= h)break;
+                const QRgb *scan = reinterpret_cast<const QRgb *>(src.constScanLine(currY + dy));
+                uint8_t *dst = line[i].pixels + (dy * textureTileSize * 3);
                 for(int dx=0; dx<textureTileSize; dx++){
                     if(currX+dx >= w)break;
-                    const uint32_t c = img.pixel(currX+dx, currY+dy);
-                    uint8_t *dst = line[i].pixels + ((dy * textureTileSize + dx) * 3);
+                    const uint32_t c = scan[currX + dx];
                     dst[0] = uint8_t(c & 0xffu);
                     dst[1] = uint8_t((c >> 8) & 0xffu);
                     dst[2] = uint8_t((c >> 16) & 0xffu);
+                    dst += 3;
                     if(keepAlpha)
                         alpha[size_t(currY + dy) * size_t(w) + size_t(currX + dx)] = uint8_t(c >> 24);
                 }

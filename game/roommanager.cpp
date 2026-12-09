@@ -6,6 +6,7 @@
 #include "door.h"
 #include "puzzle.h"
 #include "stage3d.h"
+#include "texturestreamer.h"
 #include "assetmanager.h"
 
 #include <QColor>
@@ -429,9 +430,12 @@ static Door *createSlidingDoorFromMarker(Room *room, const RoomMarker &m,
     const float height = m.height > 1e-5f ? m.height : 30.0f;
     const float thickness = m.thickness > 1e-5f ? m.thickness : 2.0f;
 
-    QImage gray(4, 4, QImage::Format_ARGB32);
-    gray.fill(QColor(0x7d, 0x80, 0x84));
-    const int materialID = assetManager.addMaterial(gray);
+    static int materialID = -1;
+    if (materialID < 0) {
+        QImage gray(4, 4, QImage::Format_ARGB32);
+        gray.fill(QColor(0x7d, 0x80, 0x84));
+        materialID = assetManager.addMaterial(gray);
+    }
     if (materialID < 0)
         return nullptr;
 
@@ -675,6 +679,109 @@ void RoomManager::updateRenderRooms(const QString &currentRoomId)
             m_renderRoomIds.push_back(room->def.id);
     }
     qDebug() << "render rooms for" << currentRoomId << ":" << m_renderRoomIds;
+    syncTextureStreaming(true);
+}
+
+void RoomManager::tickTextureStreaming()
+{
+    if (!m_streamClock.isValid() || m_renderRoomIds.isEmpty())
+        return;
+    const qint64 now = m_streamClock.elapsed();
+    if (now - m_lastStreamTickMs < 1000)
+        return;
+    m_lastStreamTickMs = now;
+    syncTextureStreaming(false);
+}
+
+void RoomManager::syncTextureStreaming(bool syncCurrentRoom)
+{
+    if (!m_streamClock.isValid())
+        m_streamClock.start();
+    const qint64 now = m_streamClock.elapsed();
+
+    static constexpr int kMaxResidentRooms = 8;
+    static constexpr qint64 kEvictCooldownMs = 5000;
+
+    // 1. 高优先级：当前可见渲染房间。
+    QSet<QString> highRooms;
+    for (const QString &id : m_renderRoomIds) {
+        highRooms.insert(id);
+        m_roomLastVisibleMs.insert(id, now);
+    }
+
+    // 2. 预热环：与可见房间直接相邻（1 跳）的房间。
+    QSet<QString> prefetchRooms;
+    for (const QString &visId : highRooms) {
+        Room *vis = room(visId);
+        if (vis == nullptr)
+            continue;
+        for (Room *cand : m_roomOrder) {
+            if (cand == nullptr || highRooms.contains(cand->def.id))
+                continue;
+            if (cand->def.cell[2] == vis->def.cell[2]
+                && roomCellsManhattanAdjacent(cand->def, vis->def)) {
+                prefetchRooms.insert(cand->def.id);
+            }
+        }
+        for (const VerticalLinkDef &link : m_def.verticalLinks) {
+            if (link.lower == visId && !highRooms.contains(link.upper))
+                prefetchRooms.insert(link.upper);
+            else if (link.upper == visId && !highRooms.contains(link.lower))
+                prefetchRooms.insert(link.lower);
+        }
+    }
+
+    // 3. LRU 保留池：高优先级 + 预热 + 仍在 5 秒冷却期内或总房间数未超上限的历史访问房间。
+    QSet<QString> keepRooms = highRooms;
+    keepRooms.unite(prefetchRooms);
+
+    QList<QPair<qint64, QString>> lruCandidates;
+    for (auto it = m_roomLastVisibleMs.constBegin(); it != m_roomLastVisibleMs.constEnd(); ++it) {
+        if (keepRooms.contains(it.key()))
+            continue;
+        lruCandidates.push_back({it.value(), it.key()});
+    }
+    std::sort(lruCandidates.begin(), lruCandidates.end(),
+              [](const auto &a, const auto &b) { return a.first > b.first; });
+    for (const auto &entry : lruCandidates) {
+        const bool inCooldown = (now - entry.first) < kEvictCooldownMs;
+        if (inCooldown || keepRooms.size() < kMaxResidentRooms)
+            keepRooms.insert(entry.second);
+    }
+
+    QVector<int> highMats;
+    QVector<int> prefetchMats;
+    QSet<int> keepMats;
+
+    auto collectRoomMats = [&](const QString &roomId, QVector<int> *targetList) {
+        Room *r = room(roomId);
+        if (r == nullptr)
+            return;
+        for (int matId : r->streamableMaterialIds) {
+            keepMats.insert(matId);
+            if (targetList != nullptr)
+                targetList->push_back(matId);
+        }
+    };
+
+    // 当前房间排最前，保证优先解码。
+    if (Room *cur = room(m_renderRoomId)) {
+        if (syncCurrentRoom && !cur->streamableMaterialIds.isEmpty())
+            textureStreamer.ensureLoadedSync(cur->streamableMaterialIds);
+        collectRoomMats(m_renderRoomId, &highMats);
+    }
+    for (const QString &id : highRooms) {
+        if (id != m_renderRoomId)
+            collectRoomMats(id, &highMats);
+    }
+    for (const QString &id : prefetchRooms)
+        collectRoomMats(id, &prefetchMats);
+    for (const QString &id : keepRooms) {
+        if (!highRooms.contains(id) && !prefetchRooms.contains(id))
+            collectRoomMats(id, nullptr);
+    }
+
+    textureStreamer.updateResidentSet(highMats, prefetchMats, keepMats);
 }
 
 void RoomManager::buildStaticCollisionBVHs()
@@ -756,9 +863,13 @@ Room *RoomManager::loadRoomScene(const RoomDef &def)
     room->sceneRoot = scene;
 
     const float scale = m_def.scale;
-    scene->forEach([scale](MeshActor *actor) {
+    const auto &materials = assetManager.getMaterials();
+    scene->forEach([scale, room, &materials](MeshActor *actor) {
         actor->setScale(scale);
         actor->shaderConfigOverride = ShaderConfig::DisableLightModel;
+        const int matId = int(actor->mesh.materialID);
+        if (matId >= 0 && matId < int(materials.size()) && materials[matId].streamable)
+            room->streamableMaterialIds.insert(matId);
     });
 
     if (!computeBounds(room)) {
@@ -1216,6 +1327,8 @@ bool RoomManager::loadBuilding(const QString &path)
         qDebug() << "pickup:" << def.room << def.marker << "->" << def.item;
     }
 
+    m_dynamicCodes.clear();
+
     // Puzzle 只是给现有 SPR target 附加配置和状态，不额外生成场景对象。
     for (const PuzzleDef &def : m_def.puzzles) {
         Room *puzzleRoom = room(def.room);
@@ -1252,6 +1365,20 @@ bool RoomManager::loadBuilding(const QString &path)
 
         target->puzzle = puzzle;
         m_puzzles.push_back(puzzle);
+        const QString codeId = puzzle->codeId();
+        if (!codeId.isEmpty()) {
+            const QString generated = puzzle->generateRandomPassword();
+            if (!generated.isEmpty())
+                m_dynamicCodes.setCode(codeId, generated);
+            auto sync = [this, puzzle, codeId] {
+                const QString value = m_dynamicCodes.code(codeId);
+                if (!value.isEmpty())
+                    puzzle->applyDynamicPassword(value);
+            };
+            sync();
+            QObject::connect(&m_dynamicCodes, &DynamicCodeRegistry::codesChanged,
+                             puzzle, sync);
+        }
         qDebug() << "puzzle:" << def.room << def.marker << "kind" << def.kind;
     }
 

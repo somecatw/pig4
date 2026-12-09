@@ -316,6 +316,7 @@ void StoryDirector::handleCommand(const StoryCommand &command,
         {QStringLiteral("clearCg"), &StoryDirector::cmdClearCg},
         {QStringLiteral("setCamera"), &StoryDirector::cmdSetCamera},
         {QStringLiteral("resetCamera"), &StoryDirector::cmdResetCamera},
+        {QStringLiteral("showCast"), &StoryDirector::cmdShowCast},
     };
 
     const auto it = commands.constFind(command.name);
@@ -568,4 +569,10 @@ void StoryDirector::cmdResetCamera(const StoryCommand &, const QString &)
     m_cameraOverridden = false;
     if (m_ctx.resetStoryCamera)
         m_ctx.resetStoryCamera();
+}
+
+void StoryDirector::cmdShowCast(const StoryCommand &, const QString &)
+{
+    if (m_ctx.showCast)
+        m_ctx.showCast();
 }

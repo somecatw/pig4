@@ -17,6 +17,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 namespace {
 
@@ -65,9 +66,14 @@ public:
         m_cache.clear();
     }
 
-    void setSpeedMultiplier(qreal mult)
+    bool isAnimating() const
     {
-        m_speedMult = std::max<qreal>(1.0, mult);
+        return m_timer != nullptr && m_timer->isActive();
+    }
+
+    void setOnFadeFinished(std::function<void()> callback)
+    {
+        m_onFadeFinished = std::move(callback);
     }
 
     void showCg(const QString &name, const QString &transition)
@@ -167,7 +173,7 @@ private:
 
     void stepFade()
     {
-        const qreal step = 0.04 * m_speedMult;
+        constexpr qreal step = 0.04;
         if (m_alpha < m_targetAlpha) {
             m_alpha = std::min(m_targetAlpha, m_alpha + step);
         } else if (m_alpha > m_targetAlpha) {
@@ -182,6 +188,10 @@ private:
                 m_removing = false;
                 m_pixmap = {};
             }
+            update();
+            if (m_onFadeFinished)
+                m_onFadeFinished();
+            return;
         }
         update();
     }
@@ -224,8 +234,8 @@ private:
     bool m_removing = false;
     qreal m_alpha = 0.0;
     qreal m_targetAlpha = 0.0;
-    qreal m_speedMult = 1.0;
     QTimer *m_timer = nullptr;
+    std::function<void()> m_onFadeFinished;
 };
 
 class StoryPortraitLayer : public QWidget
@@ -495,6 +505,7 @@ StoryView::StoryView(QWidget *parent)
     // CG 层在最底层，立绘层在中间，对话框和快进按钮在最上层。
     m_cgLayer = new StoryCgLayer(this);
     m_cgLayer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    m_cgLayer->setOnFadeFinished([this] { continueAfterCgFade(); });
     outer->addWidget(m_cgLayer, 0, 0);
 
     // 立绘层铺满整个 StoryView，位于对话框和快进按钮下方。
@@ -591,6 +602,7 @@ void StoryView::setScript(const StoryScript &script)
     m_storyKey = script.key;
     m_index = -1;
     m_finished = false;
+    m_waitingForCg = false;
     setFastForwarding(false);
     m_typeTimer->stop();
     m_autoAdvanceTimer->stop();
@@ -601,9 +613,10 @@ void StoryView::setScript(const StoryScript &script)
     clearPortraits(true);
     clearCg(true);
 
-    // 第一行之前的命令也要执行；如果没有文本，直接结束。
+    // 第一行之前的命令也要执行；如果没有文本且没在等 CG，直接结束。
     if (!advanceToNextLine()) {
-        m_finished = true;
+        if (!m_waitingForCg)
+            m_finished = true;
         return;
     }
     showCurrentLine();
@@ -615,6 +628,7 @@ void StoryView::clearScript()
     m_storyKey.clear();
     m_index = -1;
     m_finished = false;
+    m_waitingForCg = false;
     setFastForwarding(false);
     m_typeTimer->stop();
     m_autoAdvanceTimer->stop();
@@ -628,14 +642,30 @@ void StoryView::clearScript()
 
 bool StoryView::advanceToNextLine()
 {
+    m_waitingForCg = false;
     while (++m_index < m_steps.size()) {
         const StoryStep &step = m_steps.at(m_index);
         if (step.kind == StoryStep::Line)
             return true;
-        if (step.kind == StoryStep::Command && !step.command.name.isEmpty())
+        if (step.kind == StoryStep::Command && !step.command.name.isEmpty()) {
             emit commandRequested(step.command, m_storyKey);
+            if (m_cgLayer != nullptr && m_cgLayer->isAnimating()) {
+                m_waitingForCg = true;
+                return false;
+            }
+        }
     }
     return false;
+}
+
+void StoryView::continueAfterCgFade()
+{
+    if (m_finished || !m_waitingForCg)
+        return;
+    m_waitingForCg = false;
+    // CG 淡入/淡出完成后停住，等待玩家点击/按键推进；快进模式下自动继续。
+    if (m_fastForwarding)
+        m_autoAdvanceTimer->start(120);
 }
 
 bool StoryView::nextLineExists() const
@@ -725,8 +755,7 @@ void StoryView::setFastForwarding(bool enabled)
 {
     m_fastForwarding = enabled;
     const qreal mult = enabled ? 8.0 : 1.0;
-    if (m_cgLayer != nullptr)
-        m_cgLayer->setSpeedMultiplier(mult);
+    // CG 淡入淡出不被快进加速，保持原节奏；立绘和打字机提速 8×。
     if (m_portraitLayer != nullptr)
         m_portraitLayer->setSpeedMultiplier(mult);
     if (m_fastForwardButton != nullptr) {
@@ -748,7 +777,7 @@ void StoryView::toggleFastForward()
 
 void StoryView::advance()
 {
-    if (m_finished || m_index < 0)
+    if (m_finished || m_index < 0 || m_waitingForCg)
         return;
     if (m_typeTimer->isActive()) {
         finishTypingCurrentLine();
@@ -756,7 +785,8 @@ void StoryView::advance()
     }
     m_autoAdvanceTimer->stop();
     if (!advanceToNextLine()) {
-        finishStory();
+        if (!m_waitingForCg)
+            finishStory();
         return;
     }
     showCurrentLine();

@@ -12,6 +12,7 @@
 #include "itemcatalog.h"
 #include "overlayui.h"
 
+class DynamicCodeRegistry;
 class QDragEnterEvent;
 class QDragLeaveEvent;
 class QDragMoveEvent;
@@ -55,6 +56,7 @@ public:
     // 替换中间的内容 widget；默认是 ItemImageContent。
     void setViewContent(ItemViewContent *content);
     ItemViewContent *viewContent() const { return m_content; }
+    void setDynamicCodes(const DynamicCodeRegistry *codes);
 
     // 拖放和无头测试共用；返回 true 表示触发了组合。
     bool handleItemDrop(const QString &otherId);
@@ -80,6 +82,7 @@ private:
     QStackedLayout *m_contentLayout = nullptr;
     ItemViewContent *m_content = nullptr;
     QHash<QString, ItemViewContent*> m_contentCache;
+    const DynamicCodeRegistry *m_dynamicCodes = nullptr;
     QLabel *m_caption = nullptr;
     QToolButton *m_prev = nullptr;
     QToolButton *m_next = nullptr;

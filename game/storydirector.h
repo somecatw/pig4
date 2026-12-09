@@ -40,6 +40,7 @@ public:
         std::function<void(const Vec3 &pos, const std::optional<Vec3> &lookAt)> teleportPlayer;
         std::function<void(const Vec3 &pos, const Vec3 &lookAt)> setStoryCamera;
         std::function<void()> resetStoryCamera;
+        std::function<void()> showCast;
     };
 
     explicit StoryDirector(Context ctx, QObject *parent = nullptr);
@@ -76,6 +77,7 @@ private:
     void cmdClearCg(const StoryCommand &command, const QString &storyKey);
     void cmdSetCamera(const StoryCommand &command, const QString &storyKey);
     void cmdResetCamera(const StoryCommand &command, const QString &storyKey);
+    void cmdShowCast(const StoryCommand &command, const QString &storyKey);
     void applyDoorAction(const StoryCommand &command, const QString &storyKey,
                          const QString &action);
 

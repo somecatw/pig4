@@ -1,12 +1,14 @@
 #ifndef ROOMMANAGER_H
 #define ROOMMANAGER_H
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QList>
 #include <QSet>
 #include <QString>
 #include "buildingmanifest.h"
 #include "doorsystem.h"
+#include "dynamiccodes.h"
 #include "gameevents.h"
 #include "room.h"
 
@@ -34,6 +36,8 @@ public:
     DoorSystem *doorSystem() { return &m_doorSystem; }
     const DoorSystem *doorSystem() const { return &m_doorSystem; }
     GameEvents &events() { return m_events; }
+    DynamicCodeRegistry &dynamicCodes() { return m_dynamicCodes; }
+    const DynamicCodeRegistry &dynamicCodes() const { return m_dynamicCodes; }
     const GameEvents &events() const { return m_events; }
     const BuildingDef &building() const { return m_def; }
     GameObject *buildingRoot() const { return m_buildingRoot; }
@@ -48,6 +52,8 @@ public:
     // 另一侧。静态 BVH 和资源仍然全部常驻。
     void updateRenderRooms(const QString &currentRoomId);
     QStringList renderRoomIds() const { return m_renderRoomIds; }
+    // 低频周期触发：让离开超过防抖冷却时间的远端房间按 LRU 卸载贴图。
+    void tickTextureStreaming();
 
     // L1：按房间建立静态 BVH；碰撞/静态遮挡只查询 current、同层直接相邻
     // 房间和 verticalLinks 的另一侧。动态碰撞体仍由 Stage3D 全局处理。
@@ -79,6 +85,7 @@ private:
                        const BlockerDef &def);
     InteractTarget &ensureInteractTarget(Room *room, const QString &id);
     bool computeBounds(Room *room);
+    void syncTextureStreaming(bool syncCurrentRoom);
 
     struct BlockerRuntime {
         Room *room = nullptr;
@@ -99,8 +106,12 @@ private:
     QStringList m_renderRoomIds;
     QString m_collisionRoomId;
     QStringList m_collisionRoomIds;
+    QElapsedTimer m_streamClock;
+    QHash<QString, qint64> m_roomLastVisibleMs;
+    qint64 m_lastStreamTickMs = 0;
     DoorSystem m_doorSystem;
     GameEvents m_events;
+    DynamicCodeRegistry m_dynamicCodes;
     QList<InteractTarget> m_interactables;
     QList<BlockerRuntime> m_blockers;
     QList<Puzzle*> m_puzzles;

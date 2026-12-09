@@ -49,6 +49,7 @@ set(PIG4_SOURCES
     engine/shaders.h
     engine/shader_interface.h
     engine/assetmanager.h engine/assetmanager.cpp
+    engine/texturestreamer.h engine/texturestreamer.cpp
     engine/gameobject.h engine/gameobject.cpp
     engine/raytest.h engine/raytest.cpp
     engine/utils.h
@@ -62,11 +63,13 @@ set(PIG4_SOURCES
     game/gameui.h game/gameui.cpp
     game/dialoguepanel.h game/dialoguepanel.cpp
     game/gameevents.h game/gameevents.cpp
+    game/dynamiccodes.h game/dynamiccodes.cpp
     game/clockart.h game/clockart.cpp
     game/textart.h game/textart.cpp
     game/overlayui.h game/overlayui.cpp
     game/optionsui.h game/optionsui.cpp
     game/titleview.h game/titleview.cpp
+    game/castview.h game/castview.cpp
     game/storycatalog.h game/storycatalog.cpp
     game/storyui.h game/storyui.cpp
     game/savegame.h game/savegame.cpp

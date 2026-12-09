@@ -4,6 +4,7 @@
 #include "buildingmanifest.h"
 #include "gameobject.h"
 #include "raytest.h"
+#include <QSet>
 
 class Door;
 class Hotspot;
@@ -45,6 +46,7 @@ public:
     Vec3 localMax;
     Vec3 localCenter;
     BVHTree<Triangle> staticBVH;
+    QSet<int> streamableMaterialIds;
 };
 
 #endif // ROOM_H

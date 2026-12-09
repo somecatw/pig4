@@ -2,10 +2,13 @@
 #include "keypadart.h"
 #include "keypadview.h"
 
+#include <QRandomGenerator>
+
 KeypadPuzzle::KeypadPuzzle(const PuzzleDef &def, MeshActor *sprite,
                            QObject *parent)
     : Puzzle(def, sprite, parent)
     , m_solution(def.config.value("solution").toString())
+    , m_codeId(def.config.value("codeId").toString())
     , m_event(def.config.value("event").toString())
     , m_solvedText(def.config.value("solvedText").toString(
           QStringLiteral("密码正确，门锁解除")))
@@ -18,6 +21,23 @@ KeypadPuzzle::KeypadPuzzle(const PuzzleDef &def, MeshActor *sprite,
 QString KeypadPuzzle::debugStateText() const
 {
     return m_solved ? QStringLiteral("Solved") : QString();
+}
+
+QString KeypadPuzzle::generateRandomPassword() const
+{
+    const int length = m_solution.isEmpty() ? 4 : m_solution.size();
+    QString out;
+    out.reserve(length);
+    auto *rng = QRandomGenerator::global();
+    for (int i = 0; i < length; ++i)
+        out.append(QChar('1' + rng->bounded(9)));
+    return out;
+}
+
+void KeypadPuzzle::applyDynamicPassword(const QString &password)
+{
+    if (!password.isEmpty())
+        m_solution = password;
 }
 
 QJsonObject KeypadPuzzle::saveState() const

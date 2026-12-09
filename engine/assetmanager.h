@@ -2,6 +2,7 @@
 #define ASSETMANAGER_H
 #include <cstring>
 #include <cstdint>
+#include <QHash>
 #include <QString>
 #include "structures.h"
 #include "gameobject.h"
@@ -15,18 +16,20 @@ struct TextureTile{
 };
 
 struct TextureMap{
-    int w,h;
-    int w2k, h2k;
+    int w = 0, h = 0;
+    int w2k = 0, h2k = 0;
+    // 大于等于 textureTileSize 的 mip 按 64x64 分块存储；更小的 mip 线性紧凑存储，
+    // 避免 32x32..1x1 的 6 级小 mip 每级都浪费 12 KiB。
     std::vector<std::vector<TextureTile>> tiles;
+    std::vector<uint8_t> smallPixels;
     // 仅对带透明通道的 base mip 保存 8-bit alpha（绝大多数烘焙贴图为空）
     std::vector<uint8_t> alpha;
     uint pixel(uint x, uint y)const{
         // 不检查范围
-        uint qx = x/textureTileSize;
-        uint qy = y/textureTileSize;
-        uint rx = x%textureTileSize;
-        uint ry = y%textureTileSize;
-        const uint8_t *p = tiles[qy][qx].pixels + ((ry * textureTileSize + rx) * 3u);
+        const uint8_t *p = tiles.empty()
+            ? smallPixels.data() + ((y * uint(w) + x) * 3u)
+            : tiles[y / textureTileSize][x / textureTileSize].pixels
+                + (((y % textureTileSize) * textureTileSize + (x % textureTileSize)) * 3u);
         uint32_t v;
         std::memcpy(&v, p, 4);
         return v & 0xffffffu;
@@ -41,9 +44,17 @@ struct TextureMap{
 
 struct Material{
     QImage img;
+    QString sourcePath;
     bool keepAlpha = false;
+    bool streamable = false;
+    bool resident = true;
     std::vector<TextureMap> mipmap2;
+    std::vector<TextureMap> lowResMipmap;
     void updateImage();
+
+    static std::vector<TextureMap> buildMipmapChain(const QImage &src, bool keepAlpha);
+    static std::vector<TextureMap> buildLowResMipmap(const std::vector<TextureMap> &fullMipmap);
+    static std::vector<TextureMap> buildPlaceholderMipmap(uint32_t argb = 0xff38383cu);
 };
 
 class AssetManager
@@ -68,11 +79,12 @@ public:
 private:
     // 辅助方法：加载MTL材质文件（解析漫反射贴图map_Kd）
     // mtlPath: MTL文件路径，baseDir: OBJ所在目录（解决贴图相对路径问题）
-    std::map<QString, int> loadMTL(const QString& mtlPath, const QString& baseDir);
+    std::map<QString, int> loadMTL(const QString& mtlPath, const QString& baseDir, bool streamable = false);
 
     // 成员变量：存储所有加载的网格和材质
     std::vector<Mesh> m_meshes;
     std::vector<Material> m_materials;
+    QHash<QString, int> m_textureMaterialCache;
 };
 
 class SceneManager{

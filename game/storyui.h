@@ -65,6 +65,7 @@ private:
     int m_index = -1;
     bool m_finished = false;
     bool m_fastForwarding = false;
+    bool m_waitingForCg = false;
 
     QString m_currentSpeaker;
     QString m_currentFullText;
@@ -73,6 +74,7 @@ private:
     QTimer *m_autoAdvanceTimer = nullptr;
 
     bool advanceToNextLine();
+    void continueAfterCgFade();
     bool nextLineExists() const;
     void showCurrentLine();
     void stepTypewriter();
