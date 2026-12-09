@@ -86,91 +86,135 @@ public:
         });
     }
     void frontClip(){
-        // 可能在 triangles 末尾填充切分出的新三角形
-        vector<pair<uint, Vertex>> front, back;
+        const Vec3 screenCenter = camera.pos + camera.focalLength * camera.frame.axisZ;
+        const Plane cameraPlane = {screenCenter, camera.frame.axisZ};
+        const int triCount = int(triangles.size());
+        const uint baseVertexCount = uint(vertices.size());
 
-        Vec3 screenCenter = camera.pos + camera.focalLength * camera.frame.axisZ;
-        Plane cameraPlane = {screenCenter, camera.frame.axisZ};
-        vector<Triangle> tmpTriangles;
+        // 新顶点先写到跨帧复用的 scratch，再由主线程一次性并入 vertices，
+        // 并行阶段不 resize 共享数组。每个裁剪三角形固定新增 2 个顶点，
+        // 所以用 atomic 槽位分配即可避免锁；三角形只引用自己的槽位。
+        static vector<Vertex> clipVertices;
+        static vector<Triangle> clipExtras;
+        static vector<uint8_t> clipHasExtra;
+        if(clipVertices.size() < size_t(triCount) * 2u)
+            clipVertices.resize(size_t(triCount) * 2u);
+        if(clipExtras.size() < size_t(triCount))
+            clipExtras.resize(size_t(triCount));
+        if(clipHasExtra.size() < size_t(triCount))
+            clipHasExtra.resize(size_t(triCount));
 
-        for(auto [id, triangle]: enumerate(triangles)){
+        std::atomic<uint> nextClipVertex{0};
 
-            front.clear();
-            back.clear();
+        taskDispatcher.disp.parallelFor(triCount, [&](int begin, int end){
+            const Vec3 axisZ = camera.frame.axisZ;
+            for(int id = begin; id < end; ++id){
+                Triangle &triangle = triangles[id];
 
-            for(uint i=0;i<3;i++){
-                uint vid = triangle.vid[i];
+                uint frontVid[3];
+                Vertex frontPos[3];
+                Vertex backPos[3];
+                int frontCount = 0;
+                int backCount = 0;
 
-                float dist = (vertices[vid].pos - screenCenter).dot(camera.frame.axisZ);
-                if(dist >= 0)front.push_back({vid, vertices[vid]});
-                else back.push_back({vid, vertices[vid]});
-            }
+                for(uint i = 0; i < 3; ++i){
+                    const uint vid = triangle.vid[i];
+                    const Vertex &v = vertices[vid];
+                    const float dist = (v.pos - screenCenter).dot(axisZ);
+                    if(dist >= 0){
+                        frontVid[frontCount] = vid;
+                        frontPos[frontCount] = v;
+                        ++frontCount;
+                    }else{
+                        backPos[backCount] = v;
+                        ++backCount;
+                    }
+                }
 
-            if(front.size() == 3u) continue;
-            if(back.size() == 3u){
+                clipHasExtra[id] = 0;
+
+                if(frontCount == 3)
+                    continue;
+                if(backCount == 3){
+                    triangle.vid[0] = -1;
+                    continue;
+                }
+                if(frontCount == 2 && backCount == 1){
+                    const Vertex int0 = vertexIntersect(frontPos[0], backPos[0], cameraPlane);
+                    const Vertex int1 = vertexIntersect(frontPos[1], backPos[0], cameraPlane);
+
+                    const uint slot = nextClipVertex.fetch_add(2, std::memory_order_relaxed);
+                    clipVertices[slot] = int0;
+                    clipVertices[slot + 1] = int1;
+                    const uint id0 = baseVertexCount + slot;
+                    const uint id1 = baseVertexCount + slot + 1;
+
+                    const Vec3 oldNorm = (vertices[triangle.vid[2]].pos - vertices[triangle.vid[0]].pos)
+                                             .cross(vertices[triangle.vid[1]].pos - vertices[triangle.vid[0]].pos);
+
+                    triangle.vid[0] = frontVid[0];
+                    triangle.vid[1] = id0;
+                    triangle.vid[2] = frontVid[1];
+
+                    const Vec3 newNorm2 = (frontPos[1].pos - int0.pos).cross(int1.pos - int0.pos);
+                    const Vec3 newNorm1 = (frontPos[1].pos - frontPos[0].pos).cross(int0.pos - frontPos[0].pos);
+
+                    Triangle extra;
+                    extra.vid[0] = id0;
+                    extra.vid[1] = id1;
+                    extra.vid[2] = frontVid[1];
+
+                    if(newNorm2.dot(oldNorm) < 0) swap(extra.vid[1], extra.vid[2]);
+                    if(newNorm1.dot(oldNorm) < 0) swap(triangle.vid[1], triangle.vid[2]);
+
+                    extra.materialID = triangle.materialID;
+                    extra.shaderConfig = triangle.shaderConfig;
+                    clipExtras[id] = extra;
+                    clipHasExtra[id] = 1;
+                    continue;
+                }
+                if(frontCount == 1 && backCount == 2){
+                    const Vertex int0 = vertexIntersect(frontPos[0], backPos[0], cameraPlane);
+                    const Vertex int1 = vertexIntersect(frontPos[0], backPos[1], cameraPlane);
+
+                    const uint slot = nextClipVertex.fetch_add(2, std::memory_order_relaxed);
+                    clipVertices[slot] = int0;
+                    clipVertices[slot + 1] = int1;
+                    const uint id0 = baseVertexCount + slot;
+                    const uint id1 = baseVertexCount + slot + 1;
+
+                    const Vec3 oldNorm = (vertices[triangle.vid[2]].pos - vertices[triangle.vid[0]].pos)
+                                             .cross(vertices[triangle.vid[1]].pos - vertices[triangle.vid[0]].pos);
+                    const Vec3 newNorm = (int1.pos - frontPos[0].pos).cross(int0.pos - frontPos[0].pos);
+
+                    triangle.vid[0] = frontVid[0];
+                    triangle.vid[1] = id0;
+                    triangle.vid[2] = id1;
+
+                    if(newNorm.dot(oldNorm) < 0) swap(triangle.vid[0], triangle.vid[1]);
+                    continue;
+                }
+
+                // 所有 front/back 组合都已覆盖；worker 线程里不能抛异常，
+                // 真出现异常情况就按丢弃处理。
+                assert(false);
                 triangle.vid[0] = -1;
-                continue;
             }
-            if(front.size() == 2u && back.size() == 1u){
-                Vertex int0 = vertexIntersect(front[0].second, back[0].second, cameraPlane);
-                Vertex int1 = vertexIntersect(front[1].second, back[0].second, cameraPlane);
+        }, 256);
 
-                uint id0 = vertices.size();
-                vertices.push_back(int0);
-                uint id1 = vertices.size();
-                vertices.push_back(int1);
-
-                Vec3 oldNorm = (vertices[triangle.vid[2]].pos - vertices[triangle.vid[0]].pos).cross(vertices[triangle.vid[1]].pos - vertices[triangle.vid[0]].pos);
-
-                triangle.vid[0] = front[0].first;
-                triangle.vid[1] = id0;
-                triangle.vid[2] = front[1].first;
-
-                Vec3 newNorm2 = (front[1].second.pos - int0.pos).cross(int1.pos - int0.pos);
-                Vec3 newNorm1 = (front[1].second.pos - front[0].second.pos).cross(int0.pos - front[0].second.pos);
-
-                Triangle tmp;
-                tmp.vid[0] = id0;
-                tmp.vid[1] = id1;
-                tmp.vid[2] = front[1].first;
-
-                if(newNorm2.dot(oldNorm) < 0) swap(tmp.vid[1], tmp.vid[2]);
-                if(newNorm1.dot(oldNorm) < 0) swap(triangle.vid[1], triangle.vid[2]);
-
-                tmp.materialID = triangle.materialID;
-                tmp.shaderConfig = triangle.shaderConfig;
-                tmpTriangles.push_back(tmp);
-                // if(int0.pos.y > 280)qDebug()<<back[0].second.pos.y;
-                continue;
-            }
-            if(front.size() == 1u && back.size() == 2u){
-                Vertex int0 = vertexIntersect(front[0].second, back[0].second, cameraPlane);
-                Vertex int1 = vertexIntersect(front[0].second, back[1].second, cameraPlane);
-
-                uint id0 = vertices.size();
-                vertices.push_back(int0);
-                uint id1 = vertices.size();
-                vertices.push_back(int1);
-
-                Vec3 oldNorm = (vertices[triangle.vid[2]].pos - vertices[triangle.vid[0]].pos).cross(vertices[triangle.vid[1]].pos - vertices[triangle.vid[0]].pos);
-                Vec3 newNorm = (int1.pos - front[0].second.pos).cross(int0.pos - front[0].second.pos);
-
-                triangle.vid[0] = front[0].first;
-                triangle.vid[1] = id0;
-                triangle.vid[2] = id1;
-
-                if(newNorm.dot(oldNorm) < 0) swap(triangle.vid[0], triangle.vid[1]);
-
-                continue;
-            }
-            throw runtime_error("how did we get here?");
-        }
+        const uint newVertexCount = nextClipVertex.load(std::memory_order_relaxed);
+        assert(size_t(newVertexCount) <= clipVertices.size());
+        vertices.insert(vertices.end(),
+                        clipVertices.begin(), clipVertices.begin() + newVertexCount);
 
         triangles.erase(
             remove_if(triangles.begin(), triangles.end(), [](const Triangle &t){return t.vid[0]==-1;}),
             triangles.end()
             );
-        for(const Triangle &t: tmpTriangles) triangles.push_back(t);
+        // 按原三角形 id 顺序追加额外三角形，和串行版本输出顺序一致。
+        for(int id = 0; id < triCount; ++id)
+            if(clipHasExtra[id])
+                triangles.push_back(clipExtras[id]);
     }
     void getFragments(){
         const int triCount = int(triangles.size());
