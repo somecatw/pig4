@@ -3,8 +3,6 @@
 #include "buildingmanifest.h"
 #include "door.h"
 #include "doorsystem.h"
-#include "gameui.h"
-#include "itemcatalog.h"
 #include "overlayui.h"
 #include "roommanager.h"
 #include "storycatalog.h"
@@ -183,17 +181,10 @@ bool StoryDirector::tryFireTrigger(const StoryTriggerDef &trigger)
     if (!trigger.room.isEmpty() && room != trigger.room)
         return false;
 
-    if (!trigger.requiresItems.isEmpty() && m_ctx.inventory) {
-        const QList<InventoryItem> &items = m_ctx.inventory();
+    if (!trigger.requiresItems.isEmpty() && m_ctx.inventoryIds) {
+        const QStringList items = m_ctx.inventoryIds();
         for (const QString &required : trigger.requiresItems) {
-            bool owned = false;
-            for (const InventoryItem &item : items) {
-                if (item.id == required) {
-                    owned = true;
-                    break;
-                }
-            }
-            if (!owned)
+            if (!items.contains(required))
                 return false;
         }
     }
@@ -371,21 +362,17 @@ void StoryDirector::cmdGiveItem(const StoryCommand &command,
     }
 
     const QString itemId = command.args.first().toString();
-    const ItemCatalog::Display display = m_ctx.itemCatalog != nullptr
-        ? m_ctx.itemCatalog->resolveDisplay(itemId)
-        : ItemCatalog::Display{itemId, QImage()};
-
+    const QString name = m_ctx.itemName ? m_ctx.itemName(itemId) : itemId;
     if (m_ctx.grantItem)
-        m_ctx.grantItem(itemId, display.name, display.icon);
+        m_ctx.grantItem(itemId);
 
-    const QString notice = QStringLiteral("获得 ") + display.name;
+    const QString notice = QStringLiteral("获得 ") + name;
     if (m_ctx.stageOverlay != nullptr && m_ctx.stageOverlay->hasContent())
         m_pendingNotices.append(notice);
     else if (m_ctx.showNotice)
         m_ctx.showNotice(notice, 2200);
 
-    qDebug() << "story give item:" << itemId << display.name
-             << "story" << storyKey << "icon" << !display.icon.isNull();
+    qDebug() << "story give item:" << itemId << name << "story" << storyKey;
 }
 
 void StoryDirector::cmdSetDoorState(const StoryCommand &command,

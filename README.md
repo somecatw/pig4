@@ -519,23 +519,23 @@ elevator、chess、TV 和 psw_pool 已经迁入各自目录，keypad/shard_pink
 
 ## Item detail
 
-背包选中道具后按 `R` 打开放大查看界面：
+背包只保存 item id；名称、图标、说明和详情视图都由 `ItemDatabase`
+按 id 解析。选中道具后按 `R` 打开放大查看界面：
 
-- `items.json` 的 `"content"` 可以指定自定义内容 widget；目前 `paper`
-  是折叠/展开两种状态（展开后叠加沾水前的红色图案），`moon_block`
-  点击正面翻到背面、再点翻回来。
-- 普通多面道具仍保留左右箭头；带自定义 content 的道具不用箭头。
-- `X`、`Esc` 或 `R` 关闭。
-- 底部显示当前状态的说明文本。
-- `assets/items.json` 配置每个道具的视图和组合配方；目前带一个
-  遥控器 + 电池 → 装上电池的遥控器的演示配方。
-- 可组合道具的下方会出现其它道具图标，点击即可组合。
+- 大多数道具是纯 icon 道具：放大显示图标 + `assets/items.json` 的
+  `description`；图标在启动时由 `icon` 描述符生成（`key` / `shard` /
+  `coin` / `image`）。
+- 自带程序的道具用 `type` 声明：`paper`（折叠/展开，沾水后叠红色图案）、
+  `paper_wet`、`moon_block`（正反面 + 动态密码）、`door_card`、
+  `diary`（翻页阅读，读到指定跨页发 `diary.page.*` 事件）、
+  `chest`（选中金质小钥匙点击开箱，再点拿日记本）。
+- `X`、`Esc` 或 `R` 关闭；底部显示当前状态的说明文本。
+- `combines` 仍写在 `assets/items.json`；把另一个道具拖到当前道具上完成组合。
 
-调试入口：`PIG4_GIVE=combine` 给遥控器和电池，
-`PIG4_GIVE=all` 发全部道具（场景 pickup + items.json + 1~9 号钥匙 + 八色碎片），
+调试入口：`PIG4_GIVE=combine` 给遥控器和电池，`PIG4_GIVE=all` 发全部道具，
 `PIG4_GIVE=<任意道具 id>` 只发指定道具，例如 `PIG4_GIVE=key_8`。
-`PIG4_OPEN_ITEM=moon_block` / `PIG4_OPEN_ITEM=remote` 直接打开查看界面。
-`PIG4_ITEM_CLICK=1` 会点击内容区一次，用来验证纸团展开/月亮翻面。
+`PIG4_OPEN_ITEM=moon_block` 直接打开查看界面；`PIG4_SELECT_ITEM=gold_key`
+切换背包选中项；`PIG4_ITEM_CLICK=N` 会点击内容区 N 次（每帧一次）。
 
 调试入口：`PIG4_OPEN_PUZZLE=puzzle_303` 直接打开操作界面，
 `PIG4_PUZZLE_KEY=8` 在第一帧模拟点击数字 8。

@@ -3,8 +3,8 @@
 #include "door.h"
 #include "doorsystem.h"
 #include "gameobject.h"
-#include "itemcatalog.h"
-#include "itemicons.h"
+#include "item.h"
+#include "itemdb.h"
 #include "itemui.h"
 #include "mainwindow.h"
 #include "mathbase.h"
@@ -54,105 +54,25 @@ Transform lookAt(const Vec3 &pos, const Vec3 &target)
     return {pos, Mat3(axisX, axisY, axisZ)};
 }
 
-struct ShardPreview
-{
-    const char *id;
-    const char *name;
-    QColor color;
-};
-
-const ShardPreview kShardPreviews[] = {
-    {"shard_pink",   "粉色碎片", QColor(0xf0, 0x6e, 0xa9)},
-    {"shard_orange", "橙色碎片", QColor(0xf0, 0x8a, 0x3c)},
-    {"shard_cyan",   "青色碎片", QColor(0x00, 0xff, 0xff)},
-    {"shard_blue",   "蓝色碎片", QColor(0x3b, 0x6e, 0xe0)},
-    {"shard_red",    "红色碎片", QColor(0xd9, 0x4a, 0x4a)},
-    {"shard_yellow", "黄色碎片", QColor(0xf2, 0xd3, 0x3c)},
-    {"shard_purple", "紫色碎片", QColor(0x9b, 0x5d, 0xe5)},
-    {"shard_green",  "绿色碎片", QColor(0x4c, 0xc3, 0x6a)},
-};
-constexpr int kShardPreviewCount =
-    int(sizeof(kShardPreviews) / sizeof(kShardPreviews[0]));
-
-QImage shardPreviewIcon(int index)
-{
-    const QString id = QString::fromLatin1(kShardPreviews[index].id);
-    if (id == QStringLiteral("shard_pink"))
-        return ItemIcons::pinkShardIcon();
-    if (id == QStringLiteral("shard_blue"))
-        return ItemIcons::blueShardIcon();
-    if (id == QStringLiteral("shard_orange"))
-        return ItemIcons::orangeShardIcon();
-    if (id == QStringLiteral("shard_cyan"))
-        return ItemIcons::cyanShardIcon();
-    return ItemIcons::triangleShardIcon(kShardPreviews[index].color, index);
-}
-
 } // namespace
 
-void DevHooks::giveShardPreview(MainWindow &window, int index)
-{
-    window.addItem(QString::fromLatin1(kShardPreviews[index].id),
-                   QString::fromUtf8(kShardPreviews[index].name),
-                   shardPreviewIcon(index));
-}
-
-// PIG4_GIVE=<任意道具 id>：优先 items.json，其次场景 pickup 配置，最后按 id 规则生成。
+// PIG4_GIVE=<任意道具 id>：道具库是封闭集合，未知 id 直接告警。
 void DevHooks::giveItemById(MainWindow &window, const QString &id)
 {
-    const ItemDef *def = window.itemCatalog.find(id);
-    QString name = def != nullptr ? def->name : QString();
-    QImage icon;
-    if (def != nullptr && !def->views.isEmpty())
-        icon = def->views.first().image;
-
-    if ((name.isEmpty() || icon.isNull()) && window.roomManager != nullptr) {
-        for (const InteractTarget &target : window.roomManager->interactables()) {
-            if (target.pickupItem != id)
-                continue;
-            if (name.isEmpty())
-                name = target.pickupName;
-            if (icon.isNull())
-                icon = ItemIcons::pickupIcon(target.pickupIcon, id);
-            break;
-        }
+    if (!window.itemDb.contains(id)) {
+        qWarning() << "PIG4_GIVE unknown item id:" << id;
+        return;
     }
-
-    const auto fallback = window.itemCatalog.resolveDisplay(id);
-    if (icon.isNull())
-        icon = fallback.icon;
-    if (name.isEmpty())
-        name = fallback.name;
-    window.addItem(id, name.isEmpty() ? id : name, icon);
+    window.addItem(id);
 }
 
-// PIG4_GIVE=all：场景 pickup + items.json 定义 + 尚未做拾取点的钥匙/碎片。
+// PIG4_GIVE=all：发放道具库里的全部道具。
 void DevHooks::giveAllItems(MainWindow &window)
 {
-    if (window.roomManager == nullptr)
-        return;
-
-    for (const InteractTarget &target : window.roomManager->interactables()) {
-        if (target.pickupItem.isEmpty())
-            continue;
-        window.addItem(target.pickupItem,
-                       target.pickupName.isEmpty() ? target.pickupItem
-                                                   : target.pickupName,
-                       ItemIcons::pickupIcon(target.pickupIcon, target.pickupItem));
-    }
-
-    for (const QString &id : window.itemCatalog.ids())
-        giveItemById(window, id);
-
-    for (int number = 1; number <= 9; ++number) {
-        const QString id = QStringLiteral("key_%1").arg(number);
-        window.addItem(id, QStringLiteral("%1号钥匙").arg(number),
-                       ItemIcons::keyIcon(ItemIcons::silver(), number));
-    }
-    for (int i = 0; i < kShardPreviewCount; ++i)
-        giveShardPreview(window, i);
-
-    window.inventoryIndex = 0;
+    for (const QString &id : window.itemDb.ids())
+        window.addItem(id);
+    if (!window.inventory.isEmpty())
+        window.inventoryIndex = 0;
     window.refreshInventoryUi();
 }
 
@@ -214,56 +134,33 @@ void DevHooks::startup(MainWindow &window)
         }
     }
 
-    // PIG4_GIVE=silver_key/combine/icons/all 预设，或任意道具 id。
+    // PIG4_GIVE=all/icons/combine 预设，或任意道具 id。
     const QString giveItem = qEnvironmentVariable("PIG4_GIVE");
-    if (window.roomManager != nullptr && giveItem == "silver_key") {
-        window.addItem(QStringLiteral("silver_key"), QStringLiteral("银质小钥匙"),
-                       ItemIcons::keyIcon(ItemIcons::silver()));
-    } else if (window.roomManager != nullptr && giveItem == "combine") {
-        window.addItem(QStringLiteral("remote"), QStringLiteral("遥控器"),
-                       ItemIcons::imageIcon(QStringLiteral("remote.png")));
-        window.addItem(QStringLiteral("battery"), QStringLiteral("电池"),
-                       ItemIcons::imageIcon(QStringLiteral("battery.png")));
+    if (window.roomManager != nullptr && giveItem == QStringLiteral("combine")) {
+        window.addItem(QStringLiteral("remote"));
+        window.addItem(QStringLiteral("battery"));
     } else if (window.roomManager != nullptr
-               && (giveItem == "all" || giveItem == "all_icons")) {
+               && (giveItem == QStringLiteral("all")
+                   || giveItem == QStringLiteral("all_icons"))) {
         giveAllItems(window);
-    } else if (window.roomManager != nullptr && giveItem == "icons") {
-        // 图标工厂预览：12 格刚好塞满右侧背包。
-        window.addItem(QStringLiteral("bronze_key"), QStringLiteral("铜质小钥匙"),
-                       ItemIcons::keyIcon(ItemIcons::bronze()));
-        window.addItem(QStringLiteral("gold_key"), QStringLiteral("金质小钥匙"),
-                       ItemIcons::keyIcon(ItemIcons::gold()));
-        window.addItem(QStringLiteral("key_5"), QStringLiteral("5号钥匙"),
-                       ItemIcons::keyIcon(ItemIcons::silver(), 5));
-        window.addItem(QStringLiteral("moon_block"), QStringLiteral("月亮积木"),
-                       ItemIcons::moonBlockIcon());
-
-        for (int i = 0; i < kShardPreviewCount; ++i)
-            giveShardPreview(window, i);
+    } else if (window.roomManager != nullptr && giveItem == QStringLiteral("icons")) {
+        // 图标预览：钥匙 / 月亮 / 8 种碎片，刚好塞满一页背包。
+        for (const char *id : {"bronze_key", "gold_key", "key_5", "moon_block",
+                               "shard_pink", "shard_orange", "shard_cyan",
+                               "shard_blue", "shard_red", "shard_yellow",
+                               "shard_purple", "shard_green"}) {
+            window.addItem(QString::fromLatin1(id));
+        }
         window.inventoryIndex = 0;
         window.refreshInventoryUi();
     } else if (window.roomManager != nullptr && !giveItem.isEmpty()) {
-        // PIG4_GIVE=remote / note_2044 / key_8 ... 任意道具 id。
         giveItemById(window, giveItem);
     }
 
-    // PIG4_ADD_ITEM=key_8 / silver_key
+    // PIG4_ADD_ITEM=<任意道具 id>
     const QString extraItem = qEnvironmentVariable("PIG4_ADD_ITEM");
-    if (window.roomManager != nullptr && extraItem == QStringLiteral("key_8")) {
-        window.addItem(QStringLiteral("key_8"), QStringLiteral("8号钥匙"),
-                       ItemIcons::keyIcon(ItemIcons::silver(), 8));
-    } else if (window.roomManager != nullptr && extraItem == QStringLiteral("silver_key")) {
-        window.addItem(QStringLiteral("silver_key"), QStringLiteral("银质小钥匙"),
-                       ItemIcons::keyIcon(ItemIcons::silver()));
-    } else if (window.roomManager != nullptr
-               && extraItem == QStringLiteral("remote")) {
-        window.addItem(QStringLiteral("remote"), QStringLiteral("遥控器"),
-                       ItemIcons::imageIcon(QStringLiteral("remote.png")));
-        if (!window.inventory.isEmpty()) {
-            window.inventoryIndex = window.inventory.size() - 1;
-            window.refreshInventoryUi();
-        }
-    }
+    if (window.roomManager != nullptr && !extraItem.isEmpty())
+        giveItemById(window, extraItem);
 
     // PIG4_SOLVE=puzzle_303.solved
     const QString solveEvent = qEnvironmentVariable("PIG4_SOLVE");
@@ -290,44 +187,18 @@ void DevHooks::startup(MainWindow &window)
         window.updateDebugOverlay();
     }
 
-    // PIG4_OPEN_PUZZLE=puzzle_303 直接触发某个 puzzle。
-    const QString openPuzzleTest = qEnvironmentVariable("PIG4_OPEN_PUZZLE");
-    if (!openPuzzleTest.isEmpty() && window.roomManager != nullptr) {
-        for (InteractTarget &target : window.roomManager->interactables()) {
-            if (target.id == openPuzzleTest && target.puzzle != nullptr) {
-                target.puzzle->debugActivate();
-                break;
-            }
-        }
-    }
-
     // PIG4_OPEN_ITEM=moon_block 直接打开道具查看界面。
     const QString openItemTest = qEnvironmentVariable("PIG4_OPEN_ITEM");
     if (!openItemTest.isEmpty()) {
-        int index = -1;
-        for (int i = 0; i < window.inventory.size(); ++i) {
-            if (window.inventory[i].id == openItemTest) {
-                index = i;
-                break;
-            }
-        }
-        if (index < 0) {
-            if (const ItemDef *def = window.itemCatalog.find(openItemTest)) {
-                const QImage icon = def->views.isEmpty()
-                    ? QImage() : def->views.first().image;
-                window.addItem(openItemTest,
-                               def->name.isEmpty() ? openItemTest : def->name,
-                               icon);
-            }
+        if (!window.itemDb.contains(openItemTest)) {
+            qWarning() << "PIG4_OPEN_ITEM unknown item id:" << openItemTest;
         } else {
-            window.inventoryIndex = index;
+            if (!window.inventory.contains(openItemTest))
+                window.addItem(openItemTest);
+            window.inventoryIndex = window.inventory.indexOf(openItemTest);
             window.refreshInventoryUi();
+            window.openItemDetail();
         }
-        window.openItemDetail();
-
-        const int itemViewTest = qEnvironmentVariableIntValue("PIG4_ITEM_VIEW");
-        for (int i = 0; i < itemViewTest; ++i)
-            window.itemDetailView->nextView();
 
         const QString itemDropTest = qEnvironmentVariable("PIG4_ITEM_DROP");
         if (!itemDropTest.isEmpty())
@@ -336,6 +207,13 @@ void DevHooks::startup(MainWindow &window)
         const QString itemCombineTest = qEnvironmentVariable("PIG4_ITEM_COMBINE");
         if (!itemCombineTest.isEmpty())
             window.combineItem(itemCombineTest);
+    }
+
+    // PIG4_SELECT_ITEM=<id>：把背包选中项切到指定道具（测试宝箱等需要选中钥匙的交互）。
+    const QString selectItem = qEnvironmentVariable("PIG4_SELECT_ITEM");
+    if (!selectItem.isEmpty() && window.inventory.contains(selectItem)) {
+        window.inventoryIndex = window.inventory.indexOf(selectItem);
+        window.refreshInventoryUi();
     }
 
     // PIG4_LOAD/PIG4_SAVE：无界面测试存档往返。读档会覆盖出生点和背包。
@@ -350,6 +228,18 @@ void DevHooks::startup(MainWindow &window)
         QString error;
         if (!window.saveGame(savePath, &error))
             qWarning() << "PIG4_SAVE failed:" << error;
+    }
+
+    // PIG4_OPEN_PUZZLE=puzzle_303 直接触发某个 puzzle。放在 LOAD 之后，
+    // 这样调试时可以先读档再打开机关，界面会显示读档后的状态。
+    const QString openPuzzleTest = qEnvironmentVariable("PIG4_OPEN_PUZZLE");
+    if (!openPuzzleTest.isEmpty() && window.roomManager != nullptr) {
+        for (InteractTarget &target : window.roomManager->interactables()) {
+            if (target.id == openPuzzleTest && target.puzzle != nullptr) {
+                target.puzzle->debugActivate();
+                break;
+            }
+        }
     }
 
     if (qEnvironmentVariableIsSet("PIG4_OPEN_MAP"))
@@ -457,6 +347,43 @@ void DevHooks::updateOverlay(MainWindow &window)
         }
     }
 
+    // PIG4_PUZZLE_CLICK=x,y[;x,y...]：一次性向当前 puzzle 的外观面板发送
+    // 鼠标按下 + 抬起。放在拖放之后，用来点那些需要命中测试的交互
+    // （例如月形凹槽暗格里的 5 号钥匙）。
+    static const QString puzzleClicks =
+        qEnvironmentVariable("PIG4_PUZZLE_CLICK");
+    static bool puzzleClicksDone = false;
+    if (!puzzleClicksDone && !puzzleClicks.isEmpty()) {
+        if (auto *view = qobject_cast<PuzzleView *>(
+                window.stageOverlay->content())) {
+            QWidget *panel = view->appearanceWidget();
+            if (panel != nullptr) {
+                for (const QString &spec : puzzleClicks.split(
+                         QLatin1Char(';'), Qt::SkipEmptyParts)) {
+                    const QStringList parts = spec.split(QLatin1Char(','));
+                    if (parts.size() != 2)
+                        continue;
+                    bool okX = false;
+                    bool okY = false;
+                    const qreal x = parts.at(0).toDouble(&okX);
+                    const qreal y = parts.at(1).toDouble(&okY);
+                    if (!okX || !okY)
+                        continue;
+                    const QPointF pos(x, y);
+                    QMouseEvent press(QEvent::MouseButtonPress, pos, pos,
+                                      Qt::LeftButton, Qt::LeftButton,
+                                      Qt::NoModifier);
+                    QCoreApplication::sendEvent(panel, &press);
+                    QMouseEvent release(QEvent::MouseButtonRelease, pos, pos,
+                                        Qt::LeftButton, Qt::NoButton,
+                                        Qt::NoModifier);
+                    QCoreApplication::sendEvent(panel, &release);
+                }
+                puzzleClicksDone = true;
+            }
+        }
+    }
+
     // PIG4_STORY_ADVANCE=n / PIG4_STORY_FAST_FORWARD=1
     // PIG4_STORY_SKIP is the old name for the same fast-forward test.
     static const int storyAdvanceTest =
@@ -481,14 +408,16 @@ void DevHooks::updateOverlay(MainWindow &window)
         }
     }
 
-    // PIG4_ITEM_CLICK=1 点击道具内容区，验证纸团展开/月亮翻面。
+    // PIG4_ITEM_CLICK=N 点击道具内容区 N 次（每帧一次），验证纸团展开/月亮翻面/宝箱两步。
     static const bool itemClickTest =
         qEnvironmentVariableIsSet("PIG4_ITEM_CLICK");
-    static bool itemClickDone = false;
-    if (!itemClickDone && itemClickTest) {
+    static const int itemClickCount =
+        qMax(1, qEnvironmentVariableIntValue("PIG4_ITEM_CLICK"));
+    static int itemClicksDone = 0;
+    if (itemClickTest && itemClicksDone < itemClickCount) {
         if (auto *item = qobject_cast<ItemDetailView *>(window.stageOverlay->content())) {
-            itemClickDone = true;
-            if (ItemViewContent *content = item->viewContent()) {
+            if (ItemViewContent *content = item->content()) {
+                ++itemClicksDone;
                 const QPointF point(content->width() * 0.35,
                                     content->height() * 0.5);
                 QMouseEvent click(QEvent::MouseButtonPress, point, point,

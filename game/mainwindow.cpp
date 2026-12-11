@@ -207,6 +207,8 @@ MainWindow::MainWindow(QWidget *parent)
     centralLayout->setSpacing(0);
     auto *host = new AspectFrameHost(rootStack, 60, sidebar->width(), 1.5, ui->centralwidget);
     centralLayout->addWidget(host, 1);
+    connect(sidebar, &GameSidebar::pageRequested,
+            this, &MainWindow::selectInventoryPage);
     connect(sidebar, &GameSidebar::slotActivated, this, [this](int localIndex) {
         const int index = inventoryPage * GameSidebar::SlotsPerPage + localIndex;
         if (index >= 0 && index < inventory.size()) {
@@ -349,6 +351,24 @@ MainWindow::MainWindow(QWidget *parent)
             this, &MainWindow::closeItemDetail);
     connect(itemDetailView, &ItemDetailView::combineRequested,
             this, &MainWindow::combineItem);
+    itemViewContext.selectedItemId = [this] { return selectedItemId(); };
+    itemViewContext.hasItem = [this](const QString &id) { return inventory.contains(id); };
+    itemViewContext.itemName = [this](const QString &id) {
+        const Item *item = itemDb.item(id);
+        return item != nullptr ? item->name() : id;
+    };
+    itemViewContext.consumeItem = [this](const QString &id) { removeItem(id); };
+    itemViewContext.grantItem = [this](const QString &id) { addItem(id); };
+    itemViewContext.showNotice = [this](const QString &text, int ms) {
+        showGameNotice(text, ms);
+    };
+    itemViewContext.publishEvent = [this](const QString &event) {
+        if (roomManager != nullptr && !event.isEmpty())
+            roomManager->events().publish(event);
+    };
+    itemViewContext.inventoryChanged = [this] { refreshInventoryUi(); };
+    itemViewContext.closeView = [this] { closeItemDetail(); };
+    itemDetailView->setContext(&itemViewContext);
 
     storyView = new StoryView(stage);
     const QString charaDir = resolveAssetPath("assets/chara");
@@ -394,17 +414,37 @@ MainWindow::MainWindow(QWidget *parent)
         if (!iconSample.isEmpty())
             ItemIcons::setImageDirectory(QFileInfo(iconSample).absolutePath());
 
-        const QString itemCatalogPath = resolveAssetPath("assets/items.json");
-        if (!itemCatalogPath.isEmpty())
-            itemCatalog.load(itemCatalogPath);
-        else
+        const QString itemsPath = resolveAssetPath("assets/items.json");
+        if (!itemsPath.isEmpty()) {
+            QString itemError;
+            if (!itemDb.load(itemsPath, &itemError))
+                qWarning() << itemError;
+        } else {
             qWarning() << "items.json not found";
+        }
 
         const QString buildingPath = resolveAssetPath("assets/hotel/building.json");
         if (!buildingPath.isEmpty()) {
             roomManager = new RoomManager(stage);
-            if (!roomManager->loadBuilding(buildingPath))
+            roomManager->setItemDatabase(&itemDb);
+            if (!roomManager->loadBuilding(buildingPath)) {
                 qWarning() << "building load failed:" << buildingPath;
+            } else {
+                // 道具是封闭集合：拾取点和钥匙锁引用了不存在的 id 时直接告警。
+                for (const PickupDef &pickup : roomManager->building().pickups) {
+                    if (!itemDb.contains(pickup.item)) {
+                        qWarning() << "pickup item missing from items.json:"
+                                   << pickup.room << pickup.marker << pickup.item;
+                    }
+                }
+                for (const LockDef &lock : roomManager->building().locks) {
+                    if (lock.type == QStringLiteral("key") && !lock.id.isEmpty()
+                        && !itemDb.contains(lock.id)) {
+                        qWarning() << "lock key missing from items.json:"
+                                   << lock.room << lock.marker << lock.id;
+                    }
+                }
+            }
         } else {
             qWarning() << "building.json not found";
         }
@@ -425,8 +465,7 @@ MainWindow::MainWindow(QWidget *parent)
                 }
             });
             elevatorSystem->bindPuzzles();
-            if (itemDetailView != nullptr)
-                itemDetailView->setDynamicCodes(&roomManager->dynamicCodes());
+            itemViewContext.dynamicCodes = &roomManager->dynamicCodes();
             if (sidebar != nullptr)
                 sidebar->bindMiniMap(roomManager, camera, &mapState);
         }
@@ -435,15 +474,16 @@ MainWindow::MainWindow(QWidget *parent)
         storyCtx.roomManager = roomManager;
         storyCtx.storyView = storyView;
         storyCtx.stageOverlay = stageOverlay;
-        storyCtx.itemCatalog = &itemCatalog;
         storyCtx.currentRoom = [this] { return currentRoom; };
-        storyCtx.inventory = [this]() -> const QList<InventoryItem> & { return inventory; };
+        storyCtx.inventoryIds = [this]() -> QStringList { return inventory; };
         storyCtx.showStoryOverlay = [this](StoryView *view) { showOverlay(view); };
         storyCtx.hideStoryOverlay = [this](StoryView *view) { hideOverlay(view); };
         storyCtx.showNotice = [this](const QString &text, int ms) { showGameNotice(text, ms); };
-        storyCtx.grantItem = [this](const QString &id, const QString &name, const QImage &icon) {
-            addItem(id, name, icon);
+        storyCtx.itemName = [this](const QString &id) {
+            const Item *item = itemDb.item(id);
+            return item != nullptr ? item->name() : id;
         };
+        storyCtx.grantItem = [this](const QString &id) { addItem(id); };
         storyCtx.teleportPlayer = [this](const Vec3 &pos, const std::optional<Vec3> &lookAt) {
             hasSavedStoryCamera = false;
             player.teleport(stage, camera, pos, lookAt);
@@ -707,8 +747,9 @@ void MainWindow::refreshHoveredPrompt()
         prompt = roomManager->doorSystem()->query(
             target.door, selectedItemId(), currentRoom).prompt;
     } else if (!target.pickupItem.isEmpty()) {
+        const Item *item = itemDb.item(target.pickupItem);
         prompt = QStringLiteral("[F] 拾取 ")
-               + (target.pickupName.isEmpty() ? target.pickupItem : target.pickupName);
+               + (item != nullptr ? item->name() : target.pickupItem);
     } else if (!target.prompt.isEmpty()) {
         prompt = QStringLiteral("[F] ") + target.prompt;
     } else if (!target.id.isEmpty()) {
@@ -761,47 +802,53 @@ QString MainWindow::selectedItemId() const
 {
     if (inventoryIndex < 0 || inventoryIndex >= inventory.size())
         return {};
-    return inventory[inventoryIndex].id;
+    return inventory[inventoryIndex];
 }
 
 void MainWindow::refreshInventoryUi()
 {
     if (sidebar == nullptr)
         return;
-    if (inventory.isEmpty()) {
+
+    // 背包只存 id；侧栏显示用的名称/图标在这里从道具库解析。
+    QList<InventorySlot> slotList;
+    slotList.reserve(inventory.size());
+    for (const QString &id : inventory) {
+        const Item *item = itemDb.item(id);
+        InventorySlot slot;
+        slot.id = id;
+        slot.name = item != nullptr ? item->name() : id;
+        slot.icon = item != nullptr ? item->icon() : QImage();
+        slotList.push_back(slot);
+    }
+
+    if (slotList.isEmpty()) {
         inventoryIndex = -1;
         inventoryPage = 0;
-        sidebar->setInventory(inventory);
+        sidebar->setInventory(slotList);
         sidebar->setPage(0);
         sidebar->setSelection(-1);
         return;
     }
 
-    inventoryIndex = std::clamp(inventoryIndex, 0, int(inventory.size()) - 1);
+    inventoryIndex = std::clamp(inventoryIndex, 0, int(slotList.size()) - 1);
     inventoryPage = std::clamp(inventoryIndex / GameSidebar::SlotsPerPage,
                                0, GameSidebar::PageCount - 1);
     const int localIndex = inventoryIndex - inventoryPage * GameSidebar::SlotsPerPage;
 
-    sidebar->setInventory(inventory);
+    sidebar->setInventory(slotList);
     sidebar->setPage(inventoryPage);
     sidebar->setSelection(localIndex);
 }
 
-void MainWindow::addItem(const QString &id, const QString &name, const QImage &icon)
+void MainWindow::addItem(const QString &id)
 {
-    for (int i = 0; i < inventory.size(); ++i) {
-        if (inventory[i].id == id) {
-            inventoryIndex = i;
-            refreshInventoryUi();
-            return;
-        }
+    if (!inventory.contains(id)) {
+        if (itemDb.item(id) == nullptr)
+            qWarning() << "addItem: unknown item id" << id;
+        inventory.push_back(id);
     }
-    InventoryItem item;
-    item.id = id;
-    item.name = name;
-    item.icon = icon;
-    inventory.push_back(item);
-    inventoryIndex = inventory.size() - 1;
+    inventoryIndex = inventory.indexOf(id);
     refreshInventoryUi();
     if (storyDirector != nullptr)
         storyDirector->checkRoomTriggers();
@@ -809,20 +856,18 @@ void MainWindow::addItem(const QString &id, const QString &name, const QImage &i
 
 bool MainWindow::removeItem(const QString &id)
 {
-    for (int i = 0; i < inventory.size(); ++i) {
-        if (inventory[i].id != id)
-            continue;
-        inventory.removeAt(i);
-        if (inventoryIndex > i)
-            --inventoryIndex;
-        else if (inventoryIndex >= inventory.size())
-            inventoryIndex = inventory.size() - 1;
-        refreshInventoryUi();
-        if (storyDirector != nullptr)
-            storyDirector->checkRoomTriggers();
-        return true;
-    }
-    return false;
+    const int index = inventory.indexOf(id);
+    if (index < 0)
+        return false;
+    inventory.removeAt(index);
+    if (inventoryIndex > index)
+        --inventoryIndex;
+    else if (inventoryIndex >= inventory.size())
+        inventoryIndex = inventory.size() - 1;
+    refreshInventoryUi();
+    if (storyDirector != nullptr)
+        storyDirector->checkRoomTriggers();
+    return true;
 }
 
 void MainWindow::cycleInventory(int delta)
@@ -836,7 +881,7 @@ void MainWindow::cycleInventory(int delta)
     inventoryPage = inventoryIndex / GameSidebar::SlotsPerPage;
 
     qDebug() << "inventory select:" << inventoryIndex
-             << (inventoryIndex < inventory.size() ? inventory[inventoryIndex].id : QString())
+             << (inventoryIndex < inventory.size() ? inventory[inventoryIndex] : QString())
              << "page" << inventoryPage + 1;
     if (sidebar != nullptr) {
         sidebar->setPage(inventoryPage);
@@ -961,11 +1006,9 @@ void MainWindow::interactHovered()
     }
 
     if (!target.pickupItem.isEmpty()) {
-        const QImage icon = ItemIcons::pickupIcon(target.pickupIcon,
-                                                  target.pickupItem);
-        const QString name = target.pickupName.isEmpty()
-            ? target.pickupItem : target.pickupName;
-        addItem(target.pickupItem, name, icon);
+        const Item *item = itemDb.item(target.pickupItem);
+        const QString name = item != nullptr ? item->name() : target.pickupItem;
+        addItem(target.pickupItem);
         if (target.sprite != nullptr)
             target.sprite->setRenderVisible(false);
         target.collected = true;
@@ -1063,10 +1106,7 @@ void MainWindow::bindPuzzles()
                 showGameNotice(text, durationMs);
         });
         connect(puzzle, &Puzzle::itemGranted, this,
-                [this](const QString &id) {
-            const auto display = itemCatalog.resolveDisplay(id);
-            addItem(id, display.name, display.icon);
-        });
+                [this](const QString &id) { addItem(id); });
         connect(puzzle, &Puzzle::itemConsumed, this,
                 [this](const QString &id) {
             removeItem(id);
@@ -1207,21 +1247,21 @@ void MainWindow::openItemDetail()
     if (inventoryIndex < 0 || inventoryIndex >= inventory.size())
         return;
 
-    const InventoryItem &item = inventory[inventoryIndex];
-    activeItemId = item.id;
-    const ItemDef def = itemCatalog.definitionFor(item.id, item.name, item.icon);
+    const QString id = inventory[inventoryIndex];
+    Item *item = itemDb.item(id);
+    if (item == nullptr) {
+        qWarning() << "openItemDetail: unknown item id" << id;
+        return;
+    }
+    activeItemId = id;
 
-    QList<InventoryItem> candidates;
-    for (const ItemCombineDef &combine : def.combines) {
-        for (const InventoryItem &owned : inventory) {
-            if (owned.id == combine.with) {
-                candidates.push_back(owned);
-                break;
-            }
-        }
+    QStringList candidates;
+    for (const ItemCombine &combine : item->combines()) {
+        if (inventory.contains(combine.with))
+            candidates.push_back(combine.with);
     }
 
-    itemDetailView->setItem(def, candidates);
+    itemDetailView->setItem(item, candidates);
     showOverlay(itemDetailView);
 }
 
@@ -1240,12 +1280,12 @@ void MainWindow::combineItem(const QString &otherId)
     if (activeItemId.isEmpty() || activeItemId == otherId)
         return;
 
-    const ItemDef *base = itemCatalog.find(activeItemId);
+    const Item *base = itemDb.item(activeItemId);
     if (base == nullptr)
         return;
 
-    const ItemCombineDef *recipe = nullptr;
-    for (const ItemCombineDef &candidate : base->combines) {
+    const ItemCombine *recipe = nullptr;
+    for (const ItemCombine &candidate : base->combines()) {
         if (candidate.with == otherId) {
             recipe = &candidate;
             break;
@@ -1253,36 +1293,15 @@ void MainWindow::combineItem(const QString &otherId)
     }
     if (recipe == nullptr)
         return;
-
-    bool hasActive = false;
-    bool hasOther = false;
-    QImage fallbackIcon;
-    for (const InventoryItem &item : inventory) {
-        if (item.id == activeItemId)
-            hasActive = true;
-        if (item.id == otherId) {
-            hasOther = true;
-            fallbackIcon = item.icon;
-        }
-    }
-    if (!hasActive || !hasOther)
+    if (!inventory.contains(activeItemId) || !inventory.contains(otherId))
         return;
 
-    const ItemDef resultDef = itemCatalog.definitionFor(
-        recipe->result, recipe->result, QImage());
-    QImage resultIcon = resultDef.views.isEmpty()
-        ? QImage() : resultDef.views.first().image;
-    if (resultIcon.isNull())
-        resultIcon = fallbackIcon;
-
-    const QString resultName = resultDef.name.isEmpty()
-        ? recipe->result : resultDef.name;
     const QString notice = recipe->notice.isEmpty()
         ? QStringLiteral("组合成功。") : recipe->notice;
 
     removeItem(activeItemId);
     removeItem(otherId);
-    addItem(recipe->result, resultName, resultIcon);
+    addItem(recipe->result);
     closeItemDetail();
     showGameNotice(notice);
 }
@@ -1329,10 +1348,11 @@ void MainWindow::updateDebugOverlay()
     snap.inventoryIndex = inventoryIndex;
     snap.inventoryPage = inventoryPage;
     if (inventoryIndex >= 0 && inventoryIndex < inventory.size()) {
-        const InventoryItem &item = inventory.at(inventoryIndex);
-        snap.selectedItem = item.name.isEmpty()
-            ? item.id
-            : item.name + QStringLiteral(" (") + item.id + QStringLiteral(")");
+        const QString id = inventory.at(inventoryIndex);
+        const Item *item = itemDb.item(id);
+        snap.selectedItem = item != nullptr
+            ? item->name() + QStringLiteral(" (") + id + QStringLiteral(")")
+            : id;
     }
     snap.raycastTarget = [this](const InteractTarget &target, const Ray &ray, float &dis) {
         return raycastTarget(target, ray, dis);

@@ -10,12 +10,10 @@
 #include <optional>
 #include "mathbase.h"
 
-class ItemCatalog;
 class RoomManager;
 class StageOverlay;
 class StoryCatalog;
 class StoryView;
-struct InventoryItem;
 struct StoryCommand;
 struct StoryScript;
 struct StoryTriggerDef;
@@ -30,13 +28,13 @@ public:
         RoomManager *roomManager = nullptr;
         StoryView *storyView = nullptr;
         StageOverlay *stageOverlay = nullptr;
-        const ItemCatalog *itemCatalog = nullptr;
         std::function<QString()> currentRoom;
-        std::function<const QList<InventoryItem> &()> inventory;
+        std::function<QStringList()> inventoryIds;
         std::function<void(StoryView *)> showStoryOverlay;
         std::function<void(StoryView *)> hideStoryOverlay;
         std::function<void(const QString &text, int durationMs)> showNotice;
-        std::function<void(const QString &id, const QString &name, const QImage &icon)> grantItem;
+        std::function<QString(const QString &id)> itemName;
+        std::function<void(const QString &id)> grantItem;
         std::function<void(const Vec3 &pos, const std::optional<Vec3> &lookAt)> teleportPlayer;
         std::function<void(const Vec3 &pos, const Vec3 &lookAt)> setStoryCamera;
         std::function<void()> resetStoryCamera;

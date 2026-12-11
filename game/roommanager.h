@@ -12,6 +12,7 @@
 #include "gameevents.h"
 #include "room.h"
 
+class ItemDatabase;
 class Puzzle;
 class Stage3D;
 struct RoomMarker;
@@ -23,6 +24,9 @@ class RoomManager
 public:
     explicit RoomManager(Stage3D *stage);
     ~RoomManager();
+
+    // 道具库由 MainWindow 在 loadBuilding 之前注入：世界拾取物贴图按 item id 生成。
+    void setItemDatabase(const ItemDatabase *db) { m_itemDb = db; }
 
     bool loadBuilding(const QString &path);
 
@@ -79,6 +83,8 @@ public:
                                    bool played);
 
 private:
+    const ItemDatabase *m_itemDb = nullptr;
+
     Room *loadRoomScene(const RoomDef &def);
     void createRoomObjects(Room *room);
     void createBlocker(Room *room, const RoomMarker &marker,

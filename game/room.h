@@ -30,8 +30,6 @@ struct InteractTarget
     bool storyPlayed = false;
     // 通用拾取：非空时按 F 把这个 item 放进背包。
     QString pickupItem;
-    QString pickupName;
-    QString pickupIcon;
     bool collected = false;
 };
 

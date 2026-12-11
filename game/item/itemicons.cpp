@@ -7,6 +7,7 @@
 #include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
+#include <QRadialGradient>
 #include <QTransform>
 #include <algorithm>
 #include <cmath>
@@ -199,6 +200,43 @@ QImage keyIcon(const QColor &metal, int number)
     return img;
 }
 
+QImage coinIcon()
+{
+    // 有 assets/images/coin.png 时直接用图；否则画一枚金币占位。
+    const QImage shared = loadImage(QStringLiteral("coin.png"));
+    if (!shared.isNull())
+        return shared;
+
+    QImage img = transparentIcon();
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    const QRectF disc(36, 36, 184, 184);
+    QRadialGradient fill(disc.center() - QPointF(34, 34), 160);
+    fill.setColorAt(0.00, QColor(0xff, 0xf6, 0xc4));
+    fill.setColorAt(0.45, QColor(0xe8, 0xc1, 0x4a));
+    fill.setColorAt(1.00, QColor(0xa5, 0x7a, 0x18));
+    p.setPen(QPen(QColor(0x6b, 0x4c, 0x0d), 7));
+    p.setBrush(fill);
+    p.drawEllipse(disc);
+
+    p.setPen(QPen(QColor(0x8c, 0x67, 0x16), 5));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(disc.adjusted(28, 28, -28, -28));
+
+    // 中间一道竖纹，靠近原版硬币的压印。
+    p.setPen(QPen(QColor(0x8c, 0x67, 0x16), 10, Qt::SolidLine,
+                  Qt::RoundCap));
+    p.drawLine(QPointF(disc.center().x(), disc.center().y() - 42),
+               QPointF(disc.center().x(), disc.center().y() + 42));
+
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(255, 255, 255, 90));
+    p.drawEllipse(QRectF(disc.left() + 34, disc.top() + 26, 56, 34));
+
+    return img;
+}
+
 QImage moonBlockIcon()
 {
     // 世界 sprite 和背包图标共用 assets/images/moon.png。
@@ -254,92 +292,6 @@ QImage orangeShardIcon()
 QImage cyanShardIcon()
 {
     return ShardArt::shardIcon(ShardArt::cyanColor(), IconSize);
-}
-
-QImage pickupIcon(const QString &icon, const QString &itemId)
-{
-    if (icon.startsWith(QStringLiteral("key:"))) {
-        bool ok = false;
-        const int number = icon.mid(4).toInt(&ok);
-        return keyIcon(silver(), ok ? number : 0);
-    }
-    if (icon.startsWith(QStringLiteral("shard:"))) {
-        const QString color = icon.mid(6);
-        if (color.compare(QStringLiteral("pink"), Qt::CaseInsensitive) == 0)
-            return pinkShardIcon();
-        if (color.compare(QStringLiteral("blue"), Qt::CaseInsensitive) == 0)
-            return blueShardIcon();
-        if (color.compare(QStringLiteral("orange"), Qt::CaseInsensitive) == 0)
-            return orangeShardIcon();
-        if (color.compare(QStringLiteral("cyan"), Qt::CaseInsensitive) == 0)
-            return cyanShardIcon();
-
-        struct ShardColor { const char *name; QColor color; int variant; };
-        static const ShardColor extraShards[] = {
-            {"red",    QColor(0xd9, 0x4a, 0x4a), 4},
-            {"yellow", QColor(0xf2, 0xd3, 0x3c), 5},
-            {"purple", QColor(0x9b, 0x5d, 0xe5), 6},
-            {"green",  QColor(0x4c, 0xc3, 0x6a), 7},
-        };
-        for (const ShardColor &shard : extraShards) {
-            if (color.compare(QLatin1String(shard.name), Qt::CaseInsensitive) == 0)
-                return triangleShardIcon(shard.color, shard.variant);
-        }
-    }
-    if (!icon.isEmpty()) {
-        const QImage loaded = imageIcon(icon);
-        if (!loaded.isNull())
-            return loaded;
-    }
-    if (itemId == QStringLiteral("silver_key") || icon == QStringLiteral("silver_key.png"))
-        return keyIcon(silver());
-    if (itemId == QStringLiteral("moon_block") || icon == QStringLiteral("moon.png"))
-        return moonBlockIcon();
-    if (!itemId.isEmpty())
-        return imageIcon(itemId + QStringLiteral(".png"));
-    return {};
-}
-
-QImage iconForItemId(const QString &itemId)
-{
-    if (itemId == QStringLiteral("paper"))
-        return imageIcon(QStringLiteral("paper_fold.png"));
-    if (itemId.startsWith(QStringLiteral("key_"))) {
-        bool ok = false;
-        const int number = itemId.mid(4).toInt(&ok);
-        if (ok && number > 0)
-            return keyIcon(silver(), number);
-    }
-    if (itemId.startsWith(QStringLiteral("shard_")))
-        return pickupIcon(QStringLiteral("shard:") + itemId.mid(6), itemId);
-    return pickupIcon(QString(), itemId);
-}
-
-QString nameForItemId(const QString &itemId)
-{
-    if (itemId.startsWith(QStringLiteral("key_"))) {
-        bool ok = false;
-        const int number = itemId.mid(4).toInt(&ok);
-        if (ok && number > 0)
-            return QStringLiteral("%1号钥匙").arg(number);
-    }
-    static const struct { const char *id; const char *name; } kShards[] = {
-        {"shard_pink",   "粉色碎片"},
-        {"shard_orange", "橙色碎片"},
-        {"shard_cyan",   "青色碎片"},
-        {"shard_blue",   "蓝色碎片"},
-        {"shard_red",    "红色碎片"},
-        {"shard_yellow", "黄色碎片"},
-        {"shard_purple", "紫色碎片"},
-        {"shard_green",  "绿色碎片"},
-    };
-    for (const auto &s : kShards) {
-        if (itemId == QLatin1String(s.id))
-            return QString::fromUtf8(s.name);
-    }
-    if (itemId == QStringLiteral("paper"))
-        return QStringLiteral("纸团");
-    return itemId;
 }
 
 QImage triangleShardIcon(const QColor &color, int variant)

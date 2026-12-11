@@ -17,7 +17,8 @@ class QTimer;
 class QToolButton;
 class RoomManager;
 
-struct InventoryItem {
+// 侧栏绘制用的背包快照：由 MainWindow 按 item id 从 ItemDatabase 解析后填入。
+struct InventorySlot {
     QString id;
     QString name;
     QImage icon;
@@ -73,7 +74,7 @@ public:
     void refreshMiniMap();
 
     // items 是全部物品；显示当前页对应的 12 个。
-    void setInventory(const QList<InventoryItem> &items);
+    void setInventory(const QList<InventorySlot> &items);
     // 当前页内的槽位（0..11），不是全局物品下标。
     void setSelection(int localIndex);
     void setPage(int page);
@@ -81,6 +82,8 @@ public:
 
 signals:
     void slotActivated(int localIndex);
+    // 鼠标点击 1–5 页码：全屏 2D 界面下键盘数字被机关占用时仍能翻背包。
+    void pageRequested(int page);
 
 private:
     static constexpr int SlotCount = SlotsPerPage;
@@ -90,7 +93,7 @@ private:
     QToolButton *m_slots[SlotCount] = {};
     QLabel *m_itemName = nullptr;
     QLabel *m_pageTabs[PageCount] = {};
-    QList<InventoryItem> m_items;
+    QList<InventorySlot> m_items;
     int m_page = 0;
     int m_selection = -1;
     QPoint m_dragStartPos;

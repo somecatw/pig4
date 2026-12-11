@@ -542,65 +542,47 @@
     {
       "room": "room_301",
       "marker": "silver_key",
-      "item": "silver_key",
-      "name": "银质小钥匙",
-      "icon": "silver_key.png"
+      "item": "silver_key"
     },
     {
       "room": "room_303",
       "marker": "moon",
-      "item": "moon_block",
-      "name": "月亮积木",
-      "icon": "moon.png"
+      "item": "moon_block"
     },
     {
       "room": "room_lobby",
       "marker": "item_key1",
-      "item": "key_1",
-      "name": "1号钥匙",
-      "icon": "key:1"
+      "item": "key_1"
     },
     {
       "room": "room_lobby",
       "marker": "item_paper",
-      "item": "paper",
-      "name": "纸团",
-      "icon": "paper_fold.png"
+      "item": "paper"
     },
     {
       "room": "room_billard",
       "marker": "key3",
-      "item": "key_3",
-      "name": "3号钥匙",
-      "icon": "key:3"
+      "item": "key_3"
     },
     {
       "room": "room_2ecorridor",
       "marker": "item_blue_shard",
-      "item": "shard_blue",
-      "name": "蓝色碎片",
-      "icon": "shard:blue"
+      "item": "shard_blue"
     },
     {
       "room": "room_2ecorridor",
       "marker": "item_orange_shard",
-      "item": "shard_orange",
-      "name": "橙色碎片",
-      "icon": "shard:orange"
+      "item": "shard_orange"
     },
     {
       "room": "room_lifesong",
       "marker": "remote",
-      "item": "remote",
-      "name": "遥控器",
-      "icon": "remote.png"
+      "item": "remote"
     },
     {
       "room": "room_manager",
       "marker": "item_cyan_shard",
-      "item": "shard_cyan",
-      "name": "青色碎片",
-      "icon": "shard:cyan"
+      "item": "shard_cyan"
     }
   ]
 }

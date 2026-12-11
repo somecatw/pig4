@@ -1,7 +1,6 @@
 #include "savecontroller.h"
 
 #include "door.h"
-#include "itemicons.h"
 #include "mainwindow.h"
 #include "overlayui.h"
 #include "playercontroller.h"
@@ -43,27 +42,6 @@ bool vec3FromJson(const QJsonValue &value, Vec3 *out)
     return true;
 }
 
-QString encodeIcon(const QImage &icon)
-{
-    if (icon.isNull())
-        return {};
-    QByteArray bytes;
-    QBuffer buffer(&bytes);
-    if (!buffer.open(QIODevice::WriteOnly) || !icon.save(&buffer, "PNG"))
-        return {};
-    return QString::fromLatin1(bytes.toBase64());
-}
-
-QImage decodeIcon(const QString &encoded)
-{
-    if (encoded.isEmpty())
-        return {};
-    QImage image;
-    if (!image.loadFromData(QByteArray::fromBase64(encoded.toLatin1()), "PNG"))
-        return {};
-    return image;
-}
-
 QString puzzleKey(const QString &room, const QString &marker)
 {
     return room + QLatin1Char('\n') + marker;
@@ -99,14 +77,10 @@ QJsonObject SaveController::capture() const
     player.insert(QStringLiteral("inventoryIndex"), m_window.inventoryIndex);
     player.insert(QStringLiteral("inventoryPage"), m_window.inventoryPage);
 
+    // 背包只序列化 item id；名称/图标由道具库在运行时解析。
     QJsonArray inventoryArray;
-    for (const InventoryItem &item : m_window.inventory) {
-        QJsonObject entry;
-        entry.insert(QStringLiteral("id"), item.id);
-        entry.insert(QStringLiteral("name"), item.name);
-        entry.insert(QStringLiteral("icon"), encodeIcon(item.icon));
-        inventoryArray.append(entry);
-    }
+    for (const QString &id : m_window.inventory)
+        inventoryArray.append(id);
     player.insert(QStringLiteral("inventory"), inventoryArray);
     root.insert(QStringLiteral("player"), player);
 
@@ -226,24 +200,16 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
         return fail(QStringLiteral("翻窗过场中不能读档。"));
 
     const QJsonObject player = root.value(QStringLiteral("player")).toObject();
-    QList<InventoryItem> restoredInventory;
+    QStringList restoredInventory;
     for (const QJsonValue &value :
          player.value(QStringLiteral("inventory")).toArray()) {
-        if (!value.isObject())
+        // v1 存档是 {id,name,icon} 对象；v2 起只存 id 字符串。
+        const QString id = value.isString()
+            ? value.toString()
+            : value.toObject().value(QStringLiteral("id")).toString();
+        if (id.isEmpty() || restoredInventory.contains(id))
             continue;
-        const QJsonObject entry = value.toObject();
-        const QString id = entry.value(QStringLiteral("id")).toString();
-        if (id.isEmpty())
-            continue;
-        InventoryItem item;
-        item.id = id;
-        item.name = entry.value(QStringLiteral("name")).toString();
-        if (item.name.isEmpty())
-            item.name = id;
-        item.icon = decodeIcon(entry.value(QStringLiteral("icon")).toString());
-        if (item.icon.isNull())
-            item.icon = ItemIcons::pickupIcon(QString(), id);
-        restoredInventory.append(item);
+        restoredInventory.append(id);
     }
     m_window.inventory = restoredInventory;
     m_window.inventoryIndex =

@@ -260,8 +260,6 @@ BuildingDef BuildingManifest::load(const QString &path)
         pickup.room = o.value("room").toString();
         pickup.marker = o.value("marker").toString();
         pickup.item = o.value("item").toString();
-        pickup.name = o.value("name").toString();
-        pickup.icon = o.value("icon").toString();
         if (!pickup.room.isEmpty() && !pickup.marker.isEmpty() && !pickup.item.isEmpty())
             def.pickups.push_back(pickup);
         else

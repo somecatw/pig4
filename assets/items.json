@@ -1,28 +1,51 @@
 {
   "items": {
-    "moon_block": {
-      "name": "月亮积木",
-      "content": "moon_block",
-      "views": [
-        { "image": "moon.png", "caption": "一块月亮形状的积木。" },
-        { "image": "moon_block_back.png", "caption": "积木背面还有一串数字。" }
-      ]
-    },
-    "paper": {
-      "name": "纸团",
-      "content": "paper"
-    },
     "silver_key": {
       "name": "银质小钥匙",
-      "views": [
-        { "image": "silver_key.png", "caption": "一把银质小钥匙。" }
-      ]
+      "description": "一把银质小钥匙。",
+      "icon": { "kind": "image", "file": "silver_key.png" }
+    },
+    "bronze_key": {
+      "name": "铜质小钥匙",
+      "description": "一把铜质小钥匙。",
+      "icon": { "kind": "key", "metal": "bronze" }
+    },
+    "gold_key": {
+      "name": "金质小钥匙",
+      "description": "一把金质小钥匙。",
+      "icon": { "kind": "key", "metal": "gold" }
+    },
+    "key_1": { "name": "1号钥匙", "description": "一把1号钥匙。", "icon": { "kind": "key", "metal": "silver", "number": 1 } },
+    "key_2": { "name": "2号钥匙", "description": "一把2号钥匙。", "icon": { "kind": "key", "metal": "silver", "number": 2 } },
+    "key_3": { "name": "3号钥匙", "description": "一把3号钥匙。", "icon": { "kind": "key", "metal": "silver", "number": 3 } },
+    "key_4": { "name": "4号钥匙", "description": "一把4号钥匙。", "icon": { "kind": "key", "metal": "silver", "number": 4 } },
+    "key_5": { "name": "5号钥匙", "description": "一把5号钥匙。", "icon": { "kind": "key", "metal": "silver", "number": 5 } },
+    "key_6": { "name": "6号钥匙", "description": "一把6号钥匙。", "icon": { "kind": "key", "metal": "silver", "number": 6 } },
+    "key_7": { "name": "7号钥匙", "description": "一把7号钥匙。", "icon": { "kind": "key", "metal": "silver", "number": 7 } },
+    "key_8": { "name": "8号钥匙", "description": "一把8号钥匙。", "icon": { "kind": "key", "metal": "silver", "number": 8 } },
+    "key_9": { "name": "9号钥匙", "description": "一把9号钥匙。", "icon": { "kind": "key", "metal": "silver", "number": 9 } },
+    "coin": {
+      "name": "金币",
+      "description": "一枚金币。",
+      "icon": { "kind": "coin" }
+    },
+    "shard_pink": { "name": "粉色碎片", "description": "一块粉色的月亮碎片。", "icon": { "kind": "shard", "color": "pink" } },
+    "shard_orange": { "name": "橙色碎片", "description": "一块橙色的月亮碎片。", "icon": { "kind": "shard", "color": "orange" } },
+    "shard_cyan": { "name": "青色碎片", "description": "一块青色的月亮碎片。", "icon": { "kind": "shard", "color": "cyan" } },
+    "shard_blue": { "name": "蓝色碎片", "description": "一块蓝色的月亮碎片。", "icon": { "kind": "shard", "color": "blue" } },
+    "shard_red": { "name": "红色碎片", "description": "一块红色的月亮碎片。", "icon": { "kind": "shard", "color": "red" } },
+    "shard_yellow": { "name": "黄色碎片", "description": "一块黄色的月亮碎片。", "icon": { "kind": "shard", "color": "yellow" } },
+    "shard_purple": { "name": "紫色碎片", "description": "一块紫色的月亮碎片。", "icon": { "kind": "shard", "color": "purple" } },
+    "shard_green": { "name": "绿色碎片", "description": "一块绿色的月亮碎片。", "icon": { "kind": "shard", "color": "green" } },
+    "battery": {
+      "name": "电池",
+      "description": "一节电池。",
+      "icon": { "kind": "image", "file": "battery1.png" }
     },
     "remote": {
       "name": "遥控器",
-      "views": [
-        { "image": "remote.png", "caption": "一个遥控器。" }
-      ],
+      "description": "一个遥控器。",
+      "icon": { "kind": "image", "file": "remote.png" },
       "combines": [
         {
           "with": "battery",
@@ -31,53 +54,78 @@
         }
       ]
     },
-    "battery": {
-      "name": "电池",
-      "views": [
-        { "image": "battery.png", "caption": "一节电池。" }
-      ],
-      "combines": [
-        {
-          "with": "remote",
-          "result": "remote_with_battery",
-          "notice": "把电池装进了遥控器。"
-        }
-      ]
-    },
     "remote_with_battery": {
       "name": "遥控器",
-      "views": [
-        { "image": "remote.png", "caption": "装上了电池的遥控器。" }
-      ]
+      "description": "装上了电池的遥控器。",
+      "icon": { "kind": "image", "file": "remote.png" }
     },
     "door_card": {
       "name": "门禁卡",
-      "views": [
-        { "image": "door_card.png", "caption": "一张门禁卡。" }
-      ]
+      "type": "door_card",
+      "description": "一张门禁卡。",
+      "icon": { "kind": "image", "file": "door_card.png" }
     },
     "idcard": {
       "name": "临时门禁卡",
-      "views": [
-        {
-          "image": "idcard.png",
-          "caption": "一张临时门禁卡，只能使用一次。"
-        }
-      ]
-    },
-    "key_1": {
-      "name": "1号钥匙"
-    },
-    "key_3": {
-      "name": "3号钥匙"
+      "type": "door_card",
+      "description": "一张临时门禁卡，只能使用一次。",
+      "icon": { "kind": "image", "file": "idcard.png" }
     },
     "note_2044": {
       "name": "神秘的纸条",
-      "views": [
-        {
-          "image": "note_2044.png",
-          "caption": "一张神秘的纸条，上面用黑色水笔写着“2044年4月4日”。"
-        }
+      "description": "一张神秘的纸条，上面用黑色水笔写着“2044年4月4日”。",
+      "icon": { "kind": "image", "file": "note_2044.png" }
+    },
+    "paper": {
+      "name": "纸团",
+      "type": "paper",
+      "description": "一个纸团。",
+      "icon": { "kind": "image", "file": "paper_fold.png" }
+    },
+    "paper_wet": {
+      "name": "湿纸团",
+      "type": "paper_wet",
+      "description": "沾水后的纸团显露出了新的红色图案。",
+      "icon": { "kind": "image", "file": "paper_unfold.png" }
+    },
+    "moon_block": {
+      "name": "月亮积木",
+      "type": "moon_block",
+      "description": "一块月亮形状的积木。",
+      "icon": { "kind": "image", "file": "moon.png" }
+    },
+    "chest": {
+      "name": "宝箱",
+      "type": "chest",
+      "description": "一个宝箱，带有金色锁孔。",
+      "icon": { "kind": "image", "file": "chest1.png" },
+      "openIcon": "chest1_open.png",
+      "unlockWith": "gold_key",
+      "gives": "diary"
+    },
+    "diary": {
+      "name": "日记本",
+      "type": "diary",
+      "description": "一本日记。",
+      "icon": { "kind": "image", "file": "diary_0.png" },
+      "pages": [
+        "3月9日  星期一 \n\n科技的发展真是日新月异，虚拟空间终于有机会实现了。等到虚拟空间完全建成后，我一定要到里面去好好玩一番。其实在我们五个女孩子中，对这个最感兴趣的非我姐姐莫属。",
+        "3月11日  星期三 \n\n今天我们看了一部灾难纪录片。姐姐触景生情，想起了爸妈。他们去世的时候我只有两岁，所以我完全没有印象，但是姐姐对他们的印象很深。爸妈给姐姐留下的唯一遗物就是一枚金币，姐姐很珍惜它，一直放在枕边。",
+        "3月13日  星期五 \n\n素素今天做任何事情都很谨慎，仅仅是因为今天是黑色星期五？谨慎不是什么坏事，但我觉得她过分谨慎了，甚至到了疑神疑鬼的地步。",
+        "3月14日  星期六 \n\n素素总算放松下来了。今天晚上她没有出门，而是把自己关在房间里画画。她对美术确实兴趣很浓，不过为什么非要在晚上画画呢？虽然我姐姐想去看个究竟，但被我劝阻了。我知道素素在作画时不希望有人打扰。",
+        "3月15日  星期日 \n\n我终于知道素素为什么要在晚上画画了，原来画的是星空。她画得确实很棒，以后她成为画家也是有可能的。不过说起星空，最近珍弓迷恋上了天文，胥博士得知后，不惜重金给她买了天文望远镜。",
+        "3月20日  星期五 \n\n听说素素最近在研究占卜？怪不得上周五她会是那种表现。难道她画星空也是为了占星？她还说她预感到以后某年的今天将会发生影响整个CTA研究所的大事。谁会信她呢？有科学依据吗？或许等她再长大些她就明白了，毕竟她是我们五个女孩子中最小的一个。",
+        "3月23日  星期一 \n\n再过一个月，校园演唱会就要开始了。现在我的房间成了姐姐的练歌房。在外人看起来好像是姐姐侵占了我的房间，其实那个房间只是名义上属于我，实际上我们姐妹二人都不喜欢一个人住，我平时都是住在姐姐的房间里的，毕竟她的房间更大。",
+        "3月25日  星期三 \n\n下个月月初，我们将迎来三天的假期，这次我们要出去玩一下。姐姐也会一起去的，出去玩的时候也可以练歌。不过最兴奋的好像是佩芝？其实我们都能够理解，佩芝追求时尚潮流，她有着各式各样的服装。她肯定不会放过这样一个展示的机会的。",
+        "3月27日  星期五 \n\n佩芝主动要求帮姐姐挑选演唱会服装，不过姐姐说这件事情先不着急，等到假期结束后再讨论也不迟。佩芝会把姐姐包装成什么样子呢？我也想知道。对了，话说佩芝丢三落四的老毛病又犯了，估计她又把钥匙落在哪个衣兜里了吧。",
+        "4月4日  星期六 \n\n连续忙碌了一个星期，今天终于迎来了假期。唐博士换了一副眼镜，感觉帅气了不少。佩芝果然走起了时尚路线，我真担心她穿露脐装会不会受凉。她甚至还建议姐姐在演唱会上也这么穿，但我知道姐姐是不会同意的，至少现在不会同意。",
+        "4月5日  星期日 \n\n演唱会服装的样式终于确定了，姐姐非常满意。其实姐姐的性格比较内向，能参加校园演唱会已经是一个突破了，后续的突破可以一步一步来。真心觉得以姐姐的资质，完全可以如她的偶像倪丹一样，成为未来的天王巨星！",
+        "4月6日  星期一 \n\n今天是假期的最后一天了。我们照了一张合影作为此次假期的纪念。在拍照的时候，我们一致要求姐姐站在中间的位置上，毕竟她是将来的歌星嘛。我肯定是在她的旁边啦，毕竟我们是亲姐妹嘛。嘻，姐姐老说羡慕人家倪丹白富美，倪丹说不定也羡慕我们有姐妹情呢！",
+        "4月7日  星期二 \n\n假期刚结束，MCDS就开始催着我们做新的实验。但是目前的研究成果还不完善，唐博士担心出事故，就没有接受MCDS的提议，后来干脆回到402房间就不再出来了。至于胥博士，他会怎样做呢？目前还不得而知。",
+        "4月14日  星期二 \n\n又是忙碌的一个星期。不仅是我们，就连服装店也是如此。姐姐的演出服装订单早就下了，却还没有开始制作，因为在我们前面还有大量的订单。",
+        "4月15日  星期三 \n\n胥博士接受了MCDS的提议，准备做实验了。可是，这真的没问题么？唐博士都不敢做的实验，胥博士一个人能做好么？胥博士的水平本来就不如唐博士……千万别让胥博士知道我这么说！我知道他的房间里有把霰弹枪！虽然那是打猎用的。",
+        "4月16日  星期四 \n\n今天晚上胥博士开始做实验了，姐姐想要当他的助手。于是，胥博士和姐姐去了实验室，珍弓、佩芝、素素和我留在了休息室。别看姐姐已经成年，但她的好奇心还是像孩子一样强。实验结果会怎样呢？希望",
+        ""
       ]
     }
   }

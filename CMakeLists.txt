@@ -85,10 +85,16 @@ set(PIG4_SOURCES
     game/buildingmanifest.h game/buildingmanifest.cpp
     game/room.h game/room.cpp
     game/roommanager.h game/roommanager.cpp
-    game/item/itemcatalog.h game/item/itemcatalog.cpp
+    game/item/item.h game/item/item.cpp
+    game/item/itemdb.h game/item/itemdb.cpp
     game/item/itemicons.h game/item/itemicons.cpp
     game/item/itemdrag.h game/item/itemdrag.cpp
     game/item/itemui.h game/item/itemui.cpp
+    game/item/diary.h game/item/diary.cpp
+    game/item/items/paperitem.h game/item/items/paperitem.cpp
+    game/item/items/moonblockitem.h game/item/items/moonblockitem.cpp
+    game/item/items/doorcarditem.h game/item/items/doorcarditem.cpp
+    game/item/items/chestitem.h game/item/items/chestitem.cpp
     game/puzzle/puzzle.h game/puzzle/puzzle.cpp
     game/puzzle/puzzleui.h game/puzzle/puzzleui.cpp
     game/puzzle/shardart.h game/puzzle/shardart.cpp

@@ -1,5 +1,7 @@
 #include "roommanager.h"
 #include "clockart.h"
+#include "item.h"
+#include "itemdb.h"
 #include "itemicons.h"
 #include "roommanifest.h"
 #include "textart.h"
@@ -183,7 +185,8 @@ static float castRoomRay(const Room *room, const Vec3 &origin, const Vec3 &dir,
 static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
                                     const QString &roomDir, float scale,
                                     Stage3D *stage, const Vec3 &roomCenter,
-                                    const BuildingDef &building)
+                                    const BuildingDef &building,
+                                    const ItemDatabase *itemDb)
 {
     QString texturePath = m.texture.isEmpty() ? QString()
                                               : QDir(roomDir).absoluteFilePath(m.texture);
@@ -215,8 +218,12 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
     if (img.isNull()) {
         // Generic generated pickup sprite: lets a marker like PH_SPR_key3 use
         // the same icon factory as the inventory without exporting a PNG.
-        if (const PickupDef *pickup = findPickup(building, room->def.id, m.id))
-            img = ItemIcons::pickupIcon(pickup->icon, pickup->item);
+        if (const PickupDef *pickup = findPickup(building, room->def.id, m.id)) {
+            if (itemDb != nullptr) {
+                if (const Item *item = itemDb->item(pickup->item))
+                    img = item->icon();
+            }
+        }
     }
     if (img.isNull()) {
         // 贴图还没导出的 SPR 先隐藏：不生成网格、不创建交互目标。
@@ -1139,7 +1146,7 @@ void RoomManager::createRoomObjects(Room *room)
 
         if (m.type == "SPR") {
             MeshActor *sprite = createSpriteActor(room, m, roomDir, scale, m_stage,
-                                                  roomCenter, m_def);
+                                                  roomCenter, m_def, m_itemDb);
             // 缺贴图的 SPR 按约定隐藏：createSpriteActor 返回 nullptr，
             // 这里不建 InteractTarget，玩家不会瞄到隐形交互物。
             if (sprite != nullptr) {
@@ -1322,8 +1329,6 @@ bool RoomManager::loadBuilding(const QString &path)
             continue;
         }
         target->pickupItem = def.item;
-        target->pickupName = def.name;
-        target->pickupIcon = def.icon;
         qDebug() << "pickup:" << def.room << def.marker << "->" << def.item;
     }
 

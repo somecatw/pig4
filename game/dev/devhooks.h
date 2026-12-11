@@ -18,7 +18,6 @@ public:
 
 private:
     static void unlockDoorCheat(MainWindow &window);
-    static void giveShardPreview(MainWindow &window, int index);
     static void giveItemById(MainWindow &window, const QString &id);
     static void giveAllItems(MainWindow &window);
 };

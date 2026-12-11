@@ -178,6 +178,9 @@ GameSidebar::GameSidebar(QWidget *parent)
         m_pageTabs[i]->setObjectName("pageTab");
         m_pageTabs[i]->setAlignment(Qt::AlignCenter);
         m_pageTabs[i]->setFixedHeight(22);
+        m_pageTabs[i]->setCursor(Qt::PointingHandCursor);
+        m_pageTabs[i]->setToolTip(QStringLiteral("背包第 %1 页").arg(i + 1));
+        m_pageTabs[i]->installEventFilter(this);
         pageLayout->addWidget(m_pageTabs[i], 1);
     }
     root->addWidget(pageRow);
@@ -230,6 +233,19 @@ GameSidebar::GameSidebar(QWidget *parent)
 
 bool GameSidebar::eventFilter(QObject *watched, QEvent *event)
 {
+    for (int i = 0; i < PageCount; ++i) {
+        if (m_pageTabs[i] == watched) {
+            if (event->type() == QEvent::MouseButtonPress) {
+                auto *mouse = static_cast<QMouseEvent *>(event);
+                if (mouse->button() == Qt::LeftButton) {
+                    emit pageRequested(i);
+                    return true;
+                }
+            }
+            return QWidget::eventFilter(watched, event);
+        }
+    }
+
     int slot = -1;
     for (int i = 0; i < SlotCount; ++i) {
         if (m_slots[i] == watched) {
@@ -258,7 +274,7 @@ bool GameSidebar::eventFilter(QObject *watched, QEvent *event)
             if (delta.manhattanLength() >= QApplication::startDragDistance()) {
                 const int itemIndex = itemIndexForSlot(slot);
                 if (itemIndex >= 0 && itemIndex < m_items.size()) {
-                    const InventoryItem item = m_items[itemIndex];
+                    const InventorySlot item = m_items[itemIndex];
                     m_dragSlot = -1;
                     if (auto *button = qobject_cast<QToolButton *>(watched))
                         button->setDown(false);
@@ -283,7 +299,7 @@ void GameSidebar::refreshSlot(int slotIndex)
     QToolButton *slot = m_slots[slotIndex];
     const int itemIndex = itemIndexForSlot(slotIndex);
     if (itemIndex >= 0 && itemIndex < m_items.size()) {
-        const InventoryItem &item = m_items[itemIndex];
+        const InventorySlot &item = m_items[itemIndex];
         slot->setIcon(QIcon(QPixmap::fromImage(item.icon)));
         slot->setToolTip(item.name);
         slot->setAccessibleName(item.name);
@@ -341,7 +357,7 @@ void GameSidebar::refreshMiniMap()
         m_miniMap->refresh();
 }
 
-void GameSidebar::setInventory(const QList<InventoryItem> &items)
+void GameSidebar::setInventory(const QList<InventorySlot> &items)
 {
     m_items = items;
     if (m_selection >= 0 && itemIndexForSlot(m_selection) >= m_items.size())

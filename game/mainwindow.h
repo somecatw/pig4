@@ -6,7 +6,8 @@
 #include <QMainWindow>
 #include <QTimer>
 #include "gameui.h"
-#include "itemcatalog.h"
+#include "item.h"
+#include "itemdb.h"
 #include "map/mapstate.h"
 #include "playercontroller.h"
 #include "roommanager.h"
@@ -81,7 +82,8 @@ private:
     Transform savedStoryCamera;
     QLabel *roomLabel = nullptr;
 
-    ItemCatalog itemCatalog;
+    ItemDatabase itemDb;
+    ItemViewContext itemViewContext;
     RoomManager *roomManager = nullptr;
     ElevatorSystem *elevatorSystem = nullptr;
     StoryDirector *storyDirector = nullptr;
@@ -90,7 +92,7 @@ private:
     MapState mapState;
 
     QString activeItemId;
-    QList<InventoryItem> inventory;
+    QStringList inventory;
     int inventoryIndex = 0;
     int inventoryPage = 0;
     QString currentRoom;
@@ -115,9 +117,9 @@ private:
     bool raycastTarget(const InteractTarget &target, const Ray &ray, float &dis) const;
     void interactHovered();
 
-    // 背包与道具查看/组合。
+    // 背包与道具查看/组合。背包只保存 item id。
     QString selectedItemId() const;
-    void addItem(const QString &id, const QString &name, const QImage &icon);
+    void addItem(const QString &id);
     bool removeItem(const QString &id);
     void refreshInventoryUi();
     void cycleInventory(int delta);

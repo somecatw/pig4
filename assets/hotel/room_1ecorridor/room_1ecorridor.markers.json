@@ -102,7 +102,7 @@
       "side": "",
       "openAngle": 0.0,
       "style": "item_chest",
-      "texture": "",
+      "texture": "../../images/chest1.png",
       "billboard": false
     }
   ]

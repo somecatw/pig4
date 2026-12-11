@@ -1,0 +1,179 @@
+#include "itemdb.h"
+
+#include "diary.h"
+#include "item.h"
+#include "itemicons.h"
+#include "items/chestitem.h"
+#include "items/doorcarditem.h"
+#include "items/moonblockitem.h"
+#include "items/paperitem.h"
+
+#include <QDebug>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+
+namespace {
+
+QImage imageFromSpec(const QJsonValue &spec, const QString &id)
+{
+    if (spec.isString()) {
+        const QImage image = ItemIcons::imageIcon(spec.toString());
+        if (!image.isNull())
+            return image;
+    } else if (spec.isObject()) {
+        const QJsonObject o = spec.toObject();
+        const QString kind = o.value(QStringLiteral("kind")).toString();
+        if (kind == QStringLiteral("key")) {
+            const QString metal = o.value(QStringLiteral("metal")).toString();
+            QColor color = ItemIcons::silver();
+            if (metal == QStringLiteral("bronze"))
+                color = ItemIcons::bronze();
+            else if (metal == QStringLiteral("gold"))
+                color = ItemIcons::gold();
+            return ItemIcons::keyIcon(color,
+                                      o.value(QStringLiteral("number")).toInt(0));
+        }
+        if (kind == QStringLiteral("shard")) {
+            const QString color = o.value(QStringLiteral("color")).toString();
+            if (color.compare(QStringLiteral("pink"), Qt::CaseInsensitive) == 0)
+                return ItemIcons::pinkShardIcon();
+            if (color.compare(QStringLiteral("blue"), Qt::CaseInsensitive) == 0)
+                return ItemIcons::blueShardIcon();
+            if (color.compare(QStringLiteral("orange"), Qt::CaseInsensitive) == 0)
+                return ItemIcons::orangeShardIcon();
+            if (color.compare(QStringLiteral("cyan"), Qt::CaseInsensitive) == 0)
+                return ItemIcons::cyanShardIcon();
+            if (color.compare(QStringLiteral("red"), Qt::CaseInsensitive) == 0)
+                return ItemIcons::triangleShardIcon(QColor(0xd9, 0x4a, 0x4a), 4);
+            if (color.compare(QStringLiteral("yellow"), Qt::CaseInsensitive) == 0)
+                return ItemIcons::triangleShardIcon(QColor(0xf2, 0xd3, 0x3c), 5);
+            if (color.compare(QStringLiteral("purple"), Qt::CaseInsensitive) == 0)
+                return ItemIcons::triangleShardIcon(QColor(0x9b, 0x5d, 0xe5), 6);
+            if (color.compare(QStringLiteral("green"), Qt::CaseInsensitive) == 0)
+                return ItemIcons::triangleShardIcon(QColor(0x4c, 0xc3, 0x6a), 7);
+        }
+        if (kind == QStringLiteral("coin"))
+            return ItemIcons::coinIcon();
+        if (kind == QStringLiteral("moon"))
+            return ItemIcons::moonBlockIcon();
+        if (kind == QStringLiteral("image"))
+            return ItemIcons::imageIcon(o.value(QStringLiteral("file")).toString());
+    }
+
+    const QImage fallback = ItemIcons::imageIcon(id + QStringLiteral(".png"));
+    if (fallback.isNull())
+        qWarning() << "item icon missing:" << id;
+    return fallback;
+}
+
+QList<ItemCombine> parseCombines(const QJsonObject &o)
+{
+    QList<ItemCombine> combines;
+    for (const QJsonValue &value : o.value(QStringLiteral("combines")).toArray()) {
+        const QJsonObject entry = value.toObject();
+        ItemCombine combine;
+        combine.with = entry.value(QStringLiteral("with")).toString();
+        combine.result = entry.value(QStringLiteral("result")).toString();
+        combine.notice = entry.value(QStringLiteral("notice")).toString();
+        if (!combine.with.isEmpty() && !combine.result.isEmpty())
+            combines.push_back(combine);
+    }
+    return combines;
+}
+
+Item *createItem(const QString &id, const QJsonObject &o)
+{
+    QString name = o.value(QStringLiteral("name")).toString();
+    if (name.isEmpty()) {
+        qWarning() << "item has no name:" << id;
+        name = id;
+    }
+    const QString description = o.value(QStringLiteral("description")).toString();
+    const QImage icon = imageFromSpec(o.value(QStringLiteral("icon")), id);
+    const QString type = o.value(QStringLiteral("type")).toString();
+
+    Item *item = nullptr;
+    if (type == QStringLiteral("paper")) {
+        item = new PaperItem(id, name, description, icon, false);
+    } else if (type == QStringLiteral("paper_wet")) {
+        item = new PaperItem(id, name, description, icon, true);
+    } else if (type == QStringLiteral("moon_block")) {
+        item = new MoonBlockItem(id, name, description, icon);
+    } else if (type == QStringLiteral("door_card")) {
+        item = new DoorCardItem(id, name, description, icon);
+    } else if (type == QStringLiteral("diary")) {
+        QStringList pages;
+        for (const QJsonValue &value : o.value(QStringLiteral("pages")).toArray())
+            pages.push_back(value.toString());
+        item = new DiaryItem(id, name, description, icon, pages);
+    } else if (type == QStringLiteral("chest")) {
+        const QImage openIcon = ItemIcons::imageIcon(
+            o.value(QStringLiteral("openIcon")).toString());
+        const QString unlockWith = o.value(QStringLiteral("unlockWith")).toString();
+        const QString gives = o.value(QStringLiteral("gives")).toString();
+        if (unlockWith.isEmpty() || gives.isEmpty())
+            qWarning() << "chest item missing unlockWith/gives:" << id;
+        item = new ChestItem(id, name, description, icon, openIcon,
+                             unlockWith, gives);
+    } else {
+        item = new Item(id, name, description, icon);
+    }
+
+    item->setCombines(parseCombines(o));
+    return item;
+}
+
+} // namespace
+
+ItemDatabase::~ItemDatabase()
+{
+    qDeleteAll(m_items);
+}
+
+bool ItemDatabase::load(const QString &itemsJsonPath, QString *errorMessage)
+{
+    if (errorMessage != nullptr)
+        errorMessage->clear();
+
+    QFile file(itemsJsonPath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (errorMessage != nullptr)
+            *errorMessage = QStringLiteral("无法读取道具表：") + itemsJsonPath;
+        return false;
+    }
+    QJsonParseError parseError{};
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
+        if (errorMessage != nullptr)
+            *errorMessage = QStringLiteral("道具表格式错误：") + parseError.errorString();
+        return false;
+    }
+
+    const QJsonObject items = doc.object().value(QStringLiteral("items")).toObject();
+    for (auto it = items.constBegin(); it != items.constEnd(); ++it) {
+        if (m_items.contains(it.key())) {
+            qWarning() << "duplicate item id:" << it.key();
+            continue;
+        }
+        Item *item = createItem(it.key(), it.value().toObject());
+        m_items.insert(it.key(), item);
+        m_order.push_back(item);
+    }
+
+    qDebug() << "item database loaded:" << m_items.size() << "items from"
+             << itemsJsonPath;
+    return true;
+}
+
+QStringList ItemDatabase::ids() const
+{
+    QStringList result;
+    result.reserve(m_order.size());
+    for (const Item *item : m_order)
+        result.append(item->id());
+    result.sort();
+    return result;
+}

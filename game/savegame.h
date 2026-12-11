@@ -8,7 +8,7 @@
 // 这里只负责版本、目录和原子写入。
 namespace SaveGame
 {
-constexpr int FormatVersion = 1;
+constexpr int FormatVersion = 2;
 
 QString defaultDirectory();
 QString slotPath(int slot);

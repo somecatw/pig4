@@ -317,20 +317,18 @@ Pure text sprites are **not** interact targets by default. Set
 `"interactive": true` plus `prompt` / `notice` if the player should be able to
 aim at them.
 
-`pickups` binds a marker to an inventory item. `icon` can be `key:1` for a
-numbered key, `shard:pink|blue|orange` for the shared moon-shard art, or a
-filename under `assets/images/`:
+`pickups` binds a marker to an inventory item **id**; name, icon and detail
+view all come from that item's `assets/items.json` definition:
 
 ```json
 "pickups": [
-  { "room": "room_lobby", "marker": "item_key1",
-    "item": "key_1", "name": "1号钥匙", "icon": "key:1" }
+  { "room": "room_lobby", "marker": "item_key1", "item": "key_1" }
 ]
 ```
 
 The pickup prompt is automatic (`[F] 拾取 <name>`); F adds the item and removes
-the world sprite. The item's `assets/items.json` entry may omit `views` and
-will use the inventory icon as its detail view.
+the world sprite. The world sprite texture is the item's icon unless the marker
+provides its own texture.
 
 ## Puzzles
 
@@ -485,11 +483,13 @@ again whenever the 2D puzzle art changes so the 3D sprite stays in sync.
 
 ## Item icons
 
-`assets/images/<id>.png` is the canonical item image. `build_room_manifest.py`
-prefers it for `PH_SPR_<id>` and writes a relative path such as
-`../../images/silver_key.png`; the inventory loads the same file, so the world
-sprite and inventory icon cannot drift apart. Room-local `sprites/<id>.png`
-remains a fallback for non-item decorations.
+Item appearance (name / icon / description / detail view) is defined per id in
+`assets/items.json` through the `icon` descriptor (`image` / `key` / `shard` /
+`coin` / `moon`). `build_room_manifest.py` still prefers
+`assets/images/<id>.png` for `PH_SPR_<id>` markers and writes a relative path
+such as `../../images/silver_key.png`. World pickups use the item icon from the
+database; an explicit marker `texture` wins when present. Room-local
+`sprites/<id>.png` remains a fallback for non-item decorations.
 
 The sprite quad is fitted to the image aspect ratio, so portrait icons (for
 example the silver key) are not stretched by a marker box.

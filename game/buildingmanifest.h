@@ -161,15 +161,12 @@ struct TextSpriteDef
     QString notice;
 };
 
-// 通用拾取配置：把 marker 绑到 inventory item。
-// icon 支持 "key:1" 这种钥匙编号，或直接给 images/ 下的文件名。
+// 通用拾取配置：把 marker 绑到 inventory item。表现信息由道具库按 id 提供。
 struct PickupDef
 {
     QString room;
     QString marker;
     QString item;
-    QString name;
-    QString icon;
 };
 
 // Puzzle 挂载信息：只描述场景定位、机关类型和可选的原始 JSON 参数。
