@@ -16,6 +16,8 @@ void GameObject::updatePosition(const Transform &t){}
 
 void GameObject::submitForRender(){}
 
+bool GameObject::culledBy(const Frustum &frustum){ return false; }
+
 void GameObject::translate(const Vec3 &v){
     modified = true;
     transform = transform * Transform::translate(v);
@@ -73,6 +75,30 @@ void MeshActor::updatePosition(const Transform &t){
     mesh = assetManager.getMeshes().at(meshID);
     mesh.scale(this->scale);
     mesh.applyTransform(t);
+    m_boundsDirty = true;
+}
+
+void MeshActor::setMesh(const Mesh &m){
+    mesh = m;
+    m_boundsDirty = true;
+}
+
+bool MeshActor::culledBy(const Frustum &frustum){
+    if(m_boundsDirty){
+        BBox3D box;
+        for(const Vertex &v : mesh.vertices){
+            box.x1 = std::min(box.x1, v.pos.x);
+            box.x2 = std::max(box.x2, v.pos.x);
+            box.y1 = std::min(box.y1, v.pos.y);
+            box.y2 = std::max(box.y2, v.pos.y);
+            box.z1 = std::min(box.z1, v.pos.z);
+            box.z2 = std::max(box.z2, v.pos.z);
+        }
+        m_bounds = box;
+        m_boundsDirty = false;
+    }
+    if(mesh.vertices.empty()) return false;
+    return frustum.culls(m_bounds);
 }
 
 void MeshActor::submitForRender(){

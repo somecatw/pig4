@@ -79,6 +79,8 @@ public:
     bool isRenderVisible() const { return m_renderVisible; }
     virtual void updatePosition(const Transform &t);
     virtual void submitForRender();
+    // 视锥剔除：默认不剔除，MeshActor 按自身 AABB 判断。
+    virtual bool culledBy(const Frustum &frustum);
     // 每帧动画入口；默认不做事，Door 等动态对象覆盖它
     virtual void tick(float dt) { (void)dt; }
 
@@ -165,10 +167,16 @@ public:
     explicit MeshActor(uint _meshID, bool isStatic = false, QObject *parent = nullptr);
     void updatePosition(const Transform &t) override;
     void submitForRender() override;
+    bool culledBy(const Frustum &frustum) override;
+    // mesh 是公开可写的；直接替换必须走这里，否则缓存的 AABB 会过期。
+    void setMesh(const Mesh &m);
     void setScale(float s);
     float getScale()const{return scale;}
 protected:
     float scale = 1.0f;
+private:
+    BBox3D m_bounds;
+    bool m_boundsDirty = true;
 };
 
 class Camera : public GameObject{

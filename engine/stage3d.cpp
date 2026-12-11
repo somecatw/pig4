@@ -45,7 +45,7 @@ void Stage3D::updateFrame(){
     // 在并行渲染线程启动前完成后台已解码贴图的 O(1) swap 交接。
     textureStreamer.pumpMainThread();
     if(activeCam != nullptr){
-        submitObjects(root);
+        submitObjects(root, Frustum::fromCamera(activeCam->camInfo));
         int pw = activeCam->camInfo.width * tileSize;
         int ph = activeCam->camInfo.height * tileSize;
         if(frameBuffer.isNull() || pw != frameBuffer.width() || ph != frameBuffer.height()){
@@ -104,7 +104,7 @@ void Stage3D::renderSceneFrame(uint64_t *submitNs, uint64_t *drawNs){
         if(drawNs) *drawNs = 0;
         return;
     }
-    submitObjects(root);
+    submitObjects(root, Frustum::fromCamera(activeCam->camInfo));
     const int pw = activeCam->camInfo.width * tileSize;
     const int ph = activeCam->camInfo.height * tileSize;
     if(frameBuffer.isNull() || pw != frameBuffer.width() || ph != frameBuffer.height()){
@@ -207,13 +207,15 @@ void Stage3D::updateObjects(GameObject *rt, const Transform &curr, bool ignoreFl
         updateObjects(child, ttfa, ignoreFlag || child->modified);
     }
 }
-void Stage3D::submitObjects(GameObject *rt) const{
+void Stage3D::submitObjects(GameObject *rt, const Frustum &frustum) const{
     if(rt == nullptr) return;
     for(GameObject *child: rt->children()){
         if (!child->isRenderVisible())
             continue;
-        child->submitForRender();
-        submitObjects(child);
+        // 只跳过这一个对象自己的提交，子树照常遍历。
+        if(!child->culledBy(frustum))
+            child->submitForRender();
+        submitObjects(child, frustum);
     }
 }
 

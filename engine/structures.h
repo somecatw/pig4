@@ -2,6 +2,8 @@
 #define STRUCTURES
 
 #include "mathbase.h"
+#include <initializer_list>
+#include <utility>
 #include <vector>
 #include <QImage>
 #include "transform.h"
@@ -51,6 +53,52 @@ struct Mesh{
             v.pos *= s;
         }
     }
+};
+
+struct BBox3D{
+    float x1, x2, y1, y2, z1, z2;
+    BBox3D(){x1=1e9,x2=-1e9,y1=1e9,y2=-1e9,z1=1e9,z2=-1e9;}
+    BBox3D(const std::vector<Vec3> &l){
+        x1=1e9,x2=-1e9,y1=1e9,y2=-1e9,z1=1e9,z2=-1e9;
+        for(const Vec3 &v:l){
+            x1=std::min(x1,v.x),x2=std::max(x2,v.x);
+            y1=std::min(y1,v.y),y2=std::max(y2,v.y);
+            z1=std::min(z1,v.z),z2=std::max(z2,v.z);
+        }
+    }
+    BBox3D(const std::initializer_list<Vec3> &l){
+        x1=1e9,x2=-1e9,y1=1e9,y2=-1e9,z1=1e9,z2=-1e9;
+        for(const Vec3 &v:l){
+            x1=std::min(x1,v.x),x2=std::max(x2,v.x),
+            y1=std::min(y1,v.y),y2=std::max(y2,v.y),
+            z1=std::min(z1,v.z),z2=std::max(z2,v.z);
+        }
+    }
+    BBox3D merge(const BBox3D &other)const{
+        BBox3D ret;
+        ret.x1=std::min(x1,other.x1),ret.x2=std::max(x2,other.x2);
+        ret.y1=std::min(y1,other.y1),ret.y2=std::max(y2,other.y2);
+        ret.z1=std::min(z1,other.z1),ret.z2=std::max(z2,other.z2);
+        return ret;
+    }
+    bool disjointCheck(const BBox3D &other)const{
+        return x1>other.x2||x2<other.x1||y1>other.y2||y2<other.y1||z1>other.z2||z2<other.z1;
+    }
+    std::pair<float, float> project(const Vec3 axis)const{
+        float minv = 1e18;
+        float maxv = -1e18;
+        for(float x:{x1, x2}){
+            for(float y:{y1, y2}){
+                for(float z:{z1, z2}){
+                    float curr = Vec3({x, y, z}).dot(axis);
+                    minv = std::min(minv, curr);
+                    maxv = std::max(maxv, curr);
+                }
+            }
+        }
+        return {minv, maxv};
+    }
+    float intersectDis(const Ray &ray)const;
 };
 
 struct Iterator2D{
@@ -139,6 +187,47 @@ struct CameraInfo{
     Vec3 screenSize;
     float focalLength;
     LocalFrame frame;
+};
+
+// 视锥的 5 个平面（near + 四个侧面，没有 far），内部为 (p - point)·normal >= 0。
+// 侧面由 vertexProject 的投影公式反推，halfW/halfH 沿用它的整数除法，
+// 保证剔除边界和 frontClip/getFragments 完全一致。
+struct Frustum{
+    Plane planes[5];
+
+    static Frustum fromCamera(const CameraInfo &camera){
+        const float focal = camera.focalLength;
+        const uint pixelW = camera.width * tileSize;
+        const uint pixelH = camera.height * tileSize;
+        const float halfW = float(pixelW / 2);
+        const float halfH = float(pixelH / 2);
+        const float kx = focal * float(pixelW) / camera.screenSize.x;
+        const float ky = focal * float(pixelH) / camera.screenSize.y;
+        const Vec3 &axisX = camera.frame.axisX;
+        const Vec3 &axisY = camera.frame.axisY;
+        const Vec3 &axisZ = camera.frame.axisZ;
+
+        Frustum f;
+        f.planes[0] = {camera.pos + axisZ * focal, axisZ};
+        f.planes[1] = {camera.pos, axisX * kx + axisZ * halfW};
+        f.planes[2] = {camera.pos, axisX * -kx + axisZ * (float(pixelW) - halfW)};
+        f.planes[3] = {camera.pos, axisY * ky + axisZ * halfH};
+        f.planes[4] = {camera.pos, axisY * -ky + axisZ * (float(pixelH) - halfH)};
+        return f;
+    }
+
+    // p-vertex 测试：任一平面把整个 box 挡在外面就剔除。
+    bool culls(const BBox3D &box) const{
+        for(const Plane &pl : planes){
+            const Vec3 p = {
+                pl.normal.x > 0.0f ? box.x2 : box.x1,
+                pl.normal.y > 0.0f ? box.y2 : box.y1,
+                pl.normal.z > 0.0f ? box.z2 : box.z1,
+            };
+            if((p - pl.point).dot(pl.normal) < 0.0f) return true;
+        }
+        return false;
+    }
 };
 
 struct FrameStat{

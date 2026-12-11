@@ -95,7 +95,7 @@ private:
     std::vector<double> frameTimes;
     void updateAnimations(GameObject *rt, float dt) const;
     void updateObjects(GameObject *rt, const Transform &c, bool ignoreFlag=false) const;
-    void submitObjects(GameObject *rt) const;
+    void submitObjects(GameObject *rt, const Frustum &frustum) const;
 
     // AssetManager assetManager;
     RaytestManager raytestManager;

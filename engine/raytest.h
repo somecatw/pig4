@@ -6,52 +6,6 @@
 #include <QDebug>
 #include <set>
 
-struct BBox3D{
-    float x1, x2, y1, y2, z1, z2;
-    BBox3D(){x1=1e9,x2=-1e9,y1=1e9,y2=-1e9,z1=1e9,z2=-1e9;}
-    BBox3D(const std::vector<Vec3> &l){
-        x1=1e9,x2=-1e9,y1=1e9,y2=-1e9,z1=1e9,z2=-1e9;
-        for(const Vec3 &v:l){
-            x1=std::min(x1,v.x),x2=std::max(x2,v.x);
-            y1=std::min(y1,v.y),y2=std::max(y2,v.y);
-            z1=std::min(z1,v.z),z2=std::max(z2,v.z);
-        }
-    }
-    BBox3D(const std::initializer_list<Vec3> &l){
-        x1=1e9,x2=-1e9,y1=1e9,y2=-1e9,z1=1e9,z2=-1e9;
-        for(const Vec3 &v:l){
-            x1=std::min(x1,v.x),x2=std::max(x2,v.x),
-            y1=std::min(y1,v.y),y2=std::max(y2,v.y),
-            z1=std::min(z1,v.z),z2=std::max(z2,v.z);
-        }
-    }
-    BBox3D merge(const BBox3D &other)const{
-        BBox3D ret;
-        ret.x1=std::min(x1,other.x1),ret.x2=std::max(x2,other.x2);
-        ret.y1=std::min(y1,other.y1),ret.y2=std::max(y2,other.y2);
-        ret.z1=std::min(z1,other.z1),ret.z2=std::max(z2,other.z2);
-        return ret;
-    }
-    bool disjointCheck(const BBox3D &other)const{
-        return x1>other.x2||x2<other.x1||y1>other.y2||y2<other.y1||z1>other.z2||z2<other.z1;
-    }
-    std::pair<float, float> project(const Vec3 axis)const{
-        float minv = 1e18;
-        float maxv = -1e18;
-        for(float x:{x1, x2}){
-            for(float y:{y1, y2}){
-                for(float z:{z1, z2}){
-                    float curr = Vec3({x, y, z}).dot(axis);
-                    minv = std::min(minv, curr);
-                    maxv = std::max(maxv, curr);
-                }
-            }
-        }
-        return {minv, maxv};
-    }
-    float intersectDis(const Ray &ray)const;
-};
-
 struct BoxtestResult{
     Vec3 normal;
     float ymin;

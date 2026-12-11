@@ -348,7 +348,7 @@ static void resizeSpriteQuad(Stage3D *stage, MeshActor *sprite,
         v.pos.x *= sx;
         v.pos.y *= sy;
     }
-    sprite->mesh = updated;
+    sprite->setMesh(updated);
 
     if (stage != nullptr) {
         stage->updateRuntimeMesh(sprite->meshID, updated);
