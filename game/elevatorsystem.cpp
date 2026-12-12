@@ -24,23 +24,73 @@ void ElevatorSystem::bindPuzzles()
     if (m_roomManager == nullptr)
         return;
 
+    QList<ElevatorPanelPuzzle *> panels;
     for (Puzzle *puzzle : m_roomManager->puzzles()) {
         if (auto *call = qobject_cast<ElevatorCallPuzzle *>(puzzle)) {
             connect(call, &ElevatorCallPuzzle::callRequested, this,
                     [this, call] {
                 onCallRequested(call->roomId(), call->floorId());
             });
+        } else if (auto *panel = qobject_cast<ElevatorPanelPuzzle *>(puzzle)) {
+            panels.push_back(panel);
         }
+    }
+
+    QStringList installed;
+    for (ElevatorPanelPuzzle *panel : panels) {
+        if (!panel->currentFloor().isEmpty())
+            installed.push_back(panel->currentFloor());
+    }
+    for (ElevatorPanelPuzzle *panel : panels) {
+        QStringList reachable;
+        for (const QString &floor : panel->floors()) {
+            if (installed.contains(floor))
+                reachable.push_back(floor);
+        }
+        // 本层一定在列表里，即使配置漏写了自己。
+        if (!panel->currentFloor().isEmpty()
+            && !reachable.contains(panel->currentFloor()))
+            reachable.push_back(panel->currentFloor());
+        panel->setReachableFloors(reachable);
     }
 }
 
 bool ElevatorSystem::canOpenPuzzle(Puzzle *puzzle)
 {
+    const bool isElevator = qobject_cast<ElevatorPanelPuzzle *>(puzzle) != nullptr
+        || qobject_cast<ElevatorCallPuzzle *>(puzzle) != nullptr;
+    if (m_disabled && isElevator) {
+        emit noticeRequested(m_disabledNotice, 1800);
+        return false;
+    }
     if (m_travelActive && qobject_cast<ElevatorPanelPuzzle *>(puzzle) != nullptr) {
         emit noticeRequested(QStringLiteral("电梯运行中……"), 900);
         return false;
     }
     return true;
+}
+
+void ElevatorSystem::bindEvents()
+{
+    if (m_roomManager == nullptr)
+        return;
+
+    const ElevatorDef &def = m_roomManager->building().elevator;
+    m_disabledNotice = def.disabledNotice;
+    for (const QString &event : def.disableEvents)
+        m_roomManager->events().on(event, [this] { setDisabled(true); });
+    for (const QString &event : def.enableEvents)
+        m_roomManager->events().on(event, [this] { setDisabled(false); });
+}
+
+void ElevatorSystem::setDisabled(bool disabled)
+{
+    if (m_disabled == disabled)
+        return;
+    m_disabled = disabled;
+    if (disabled)
+        emit closePanelRequested();
+    qDebug() << "elevator" << (disabled ? "disabled" : "enabled");
 }
 
 void ElevatorSystem::attachOpenPanel(Puzzle *puzzle, PuzzleView *view)
@@ -70,6 +120,17 @@ void ElevatorSystem::detachOpenPanel()
     }
     m_activePanel = nullptr;
     m_activeView = nullptr;
+}
+
+void ElevatorSystem::reset()
+{
+    detachOpenPanel();
+    m_travelActive = false;
+    m_disabled = false;
+    m_sourceWorld = Transform();
+    m_destWorld = Transform();
+    m_destRoomId.clear();
+    m_destFloor.clear();
 }
 
 Door *ElevatorSystem::elevatorDoor(const QString &roomId,
@@ -104,6 +165,10 @@ void ElevatorSystem::onFloorSelected(const QString &floorId)
         showError(QStringLiteral("电梯面板没有锚点。"));
         return;
     }
+    if (m_disabled) {
+        showError(m_disabledNotice);
+        return;
+    }
 
     const QString destinationId = QStringLiteral("elevator_panel_") + floorId;
     InteractTarget *destination =
@@ -119,6 +184,16 @@ void ElevatorSystem::onFloorSelected(const QString &floorId)
 
     const QString sourceRoom = panel->roomId();
     const QString sourceFloor = panel->currentFloor();
+    const int from = sourceFloor.endsWith(QLatin1Char('F'))
+        ? sourceFloor.left(sourceFloor.size() - 1).toInt() : 0;
+    const int to = floorId.endsWith(QLatin1Char('F'))
+        ? floorId.left(floorId.size() - 1).toInt() : 0;
+    if (from > 0 && to > 0 && (from % 2) != (to % 2)) {
+        showError((from % 2)
+            ? QStringLiteral("从奇数层只能到奇数层。")
+            : QStringLiteral("从偶数层只能到偶数层。"));
+        return;
+    }
 
     m_travelActive = true;
     m_sourceWorld = source->getGlobalTransform();
@@ -174,6 +249,10 @@ void ElevatorSystem::onOpenDoorRequested()
     auto *panel = qobject_cast<ElevatorPanelPuzzle *>(m_activePanel);
     if (panel == nullptr || m_roomManager == nullptr || m_travelActive)
         return;
+    if (m_disabled) {
+        emit noticeRequested(m_disabledNotice, 1800);
+        return;
+    }
 
     const QString roomId = panel->roomId();
     const QString floorId = panel->currentFloor();
@@ -195,6 +274,10 @@ void ElevatorSystem::onCallRequested(const QString &roomId,
 {
     if (floorId.isEmpty())
         return;
+    if (m_disabled) {
+        emit noticeRequested(m_disabledNotice, 1800);
+        return;
+    }
 
     Door *door = elevatorDoor(roomId, floorId);
     if (door == nullptr) {

@@ -12,8 +12,7 @@ KeypadPuzzle::KeypadPuzzle(const PuzzleDef &def, MeshActor *sprite,
     , m_event(def.config.value("event").toString())
     , m_solvedText(def.config.value("solvedText").toString(
           QStringLiteral("密码正确，门锁解除")))
-    , m_errorText(def.config.value("errorText").toString(
-          QStringLiteral("没有反应……")))
+    , m_errorText(def.config.value("errorText").toString())
     , m_prompt(def.config.value("prompt").toString(QStringLiteral("交互")))
 {
 }
@@ -78,6 +77,17 @@ PuzzleView *KeypadPuzzle::createKeypadView(QWidget *parent)
     return new KeypadPuzzleView(parent);
 }
 
+void KeypadPuzzle::showKeypadFeedback(PuzzleView *view, const QString &text) const
+{
+    if (view == nullptr || text.isEmpty())
+        return;
+    view->applyEvent(PuzzleViewEvent{
+        QString::fromLatin1(KeypadViewEvents::Feedback),
+        {{QString::fromLatin1(KeypadViewEvents::Text), text},
+         {QString::fromLatin1(KeypadViewEvents::DurationMs), 900}}
+    });
+}
+
 void KeypadPuzzle::markKeypadCompleted()
 {
     if (m_solved)
@@ -102,16 +112,8 @@ PuzzleView *KeypadPuzzle::createView(QWidget *parent)
         return nullptr;
     m_input.clear();
 
-    auto showFeedback = [view](const QString &text) {
-        view->applyEvent(PuzzleViewEvent{
-            QString::fromLatin1(KeypadViewEvents::Feedback),
-            {{QString::fromLatin1(KeypadViewEvents::Text), text},
-             {QString::fromLatin1(KeypadViewEvents::DurationMs), 900}}
-        });
-    };
-
     connect(view, &PuzzleView::viewEvent, this,
-            [this, view, showFeedback](const PuzzleViewEvent &event) {
+            [this, view](const PuzzleViewEvent &event) {
         if (m_solved
             || event.type != QLatin1String(KeypadViewEvents::Digit)) {
             return;
@@ -135,10 +137,11 @@ PuzzleView *KeypadPuzzle::createView(QWidget *parent)
 
         const bool ok = m_input == m_solution;
         m_input.clear();
-        if (ok)
+        if (ok) {
             onKeypadSolved(view);
-        else
-            showFeedback(keypadErrorText());
+        } else {
+            showKeypadFeedback(view, keypadErrorText());
+        }
     });
 
     return view;

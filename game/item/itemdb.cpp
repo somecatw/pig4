@@ -15,6 +15,8 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 
+#include <algorithm>
+
 namespace {
 
 QImage imageFromSpec(const QJsonValue &spec, const QString &id)
@@ -61,12 +63,43 @@ QImage imageFromSpec(const QJsonValue &spec, const QString &id)
             return ItemIcons::moonBlockIcon();
         if (kind == QStringLiteral("image"))
             return ItemIcons::imageIcon(o.value(QStringLiteral("file")).toString());
+        if (kind == QStringLiteral("chest_coin"))
+            return ItemIcons::chestCoinSlotIcon(false);
+        if (kind == QStringLiteral("chest_coin_open"))
+            return ItemIcons::chestCoinSlotIcon(true);
     }
 
     const QImage fallback = ItemIcons::imageIcon(id + QStringLiteral(".png"));
     if (fallback.isNull())
         qWarning() << "item icon missing:" << id;
     return fallback;
+}
+
+// 日记封面是共用画框，有效像素只在右半幅；裁到不透明包围盒后，
+// 背包格子里的缩略图才会居中。
+QImage trimToContent(const QImage &image)
+{
+    if (image.isNull())
+        return image;
+    const QImage argb = image.convertToFormat(QImage::Format_ARGB32);
+    int minX = argb.width();
+    int minY = argb.height();
+    int maxX = -1;
+    int maxY = -1;
+    for (int y = 0; y < argb.height(); ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(argb.constScanLine(y));
+        for (int x = 0; x < argb.width(); ++x) {
+            if (qAlpha(line[x]) == 0)
+                continue;
+            minX = std::min(minX, x);
+            maxX = std::max(maxX, x);
+            minY = std::min(minY, y);
+            maxY = std::max(maxY, y);
+        }
+    }
+    if (maxX < 0)
+        return image;
+    return image.copy(QRect(minX, minY, maxX - minX + 1, maxY - minY + 1));
 }
 
 QList<ItemCombine> parseCombines(const QJsonObject &o)
@@ -108,10 +141,13 @@ Item *createItem(const QString &id, const QJsonObject &o)
         QStringList pages;
         for (const QJsonValue &value : o.value(QStringLiteral("pages")).toArray())
             pages.push_back(value.toString());
-        item = new DiaryItem(id, name, description, icon, pages);
+        item = new DiaryItem(id, name, description,
+                             trimToContent(ItemIcons::diaryCoverIcon()), pages);
     } else if (type == QStringLiteral("chest")) {
-        const QImage openIcon = ItemIcons::imageIcon(
-            o.value(QStringLiteral("openIcon")).toString());
+        const QJsonValue openSpec = o.value(QStringLiteral("openIcon"));
+        const QImage openIcon = openSpec.isObject()
+            ? imageFromSpec(openSpec, id + QStringLiteral("_open"))
+            : ItemIcons::imageIcon(openSpec.toString());
         const QString unlockWith = o.value(QStringLiteral("unlockWith")).toString();
         const QString gives = o.value(QStringLiteral("gives")).toString();
         if (unlockWith.isEmpty() || gives.isEmpty())

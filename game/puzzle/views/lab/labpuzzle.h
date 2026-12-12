@@ -7,7 +7,7 @@
 QVector<int> labInitialBoard();
 QVector<int> labTargetBoard();
 
-// 六楼北走廊的八数码华容道：需要先手持临时门禁卡打开，还原后刷卡解锁 6N_lab。
+// 六楼北走廊的八数码华容道：先还原滑块露出刷卡器，之后刷卡解锁 6N_lab。
 class LabPuzzle : public Puzzle
 {
     Q_OBJECT
@@ -28,6 +28,7 @@ public:
 
 private:
     QVector<int> m_board;
+    bool m_readerOnly = false;
     bool m_readerOpen = false;
     bool m_solved = false;
     QString m_event;
@@ -38,7 +39,7 @@ private:
     bool isSolved() const;
 };
 
-QImage initialLabImage();
+QImage initialLabImage(const PuzzleDef &def);
 Puzzle *createLabPuzzle(const PuzzleDef &def, MeshActor *sprite);
 
 #endif // LABPUZZLE_H

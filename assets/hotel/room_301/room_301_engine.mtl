@@ -75,3 +75,7 @@ newmtl Rectangle024
 Kd 1.0 1.0 1.0
 map_Kd Rectangle024_VRayCompleteMap.png
 
+newmtl Houseplant_7
+Kd 1.0 1.0 1.0
+map_Kd Houseplant_7_VRayCompleteMap.png
+

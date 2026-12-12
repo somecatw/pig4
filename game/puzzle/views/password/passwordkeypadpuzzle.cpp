@@ -2,6 +2,8 @@
 #include "passwordart.h"
 #include "passwordkeypadview.h"
 
+#include "worldstate.h"
+
 #include <QJsonArray>
 
 namespace {
@@ -35,11 +37,11 @@ PasswordKeypadPuzzle::PasswordKeypadPuzzle(const PuzzleDef &def,
     , m_backspaceKey(def.config.value("backspaceKey").toString())
     , m_submitKey(def.config.value("submitKey").toString())
     , m_solution(def.config.value("solution").toString())
+    , m_requireEvent(def.config.value("requireEvent").toString())
     , m_event(def.config.value("event").toString())
     , m_solvedText(def.config.value("solvedText").toString(
           QStringLiteral("密码正确，门锁解除")))
-    , m_errorText(def.config.value("errorText").toString(
-          QStringLiteral("没有反应……")))
+    , m_errorText(def.config.value("errorText").toString())
     , m_prompt(def.config.value("prompt").toString(
           QStringLiteral("输入密码")))
 {
@@ -127,7 +129,11 @@ PuzzleView *PasswordKeypadPuzzle::createView(QWidget *parent)
             return;
         }
 
-        if (m_input.compare(m_solution, Qt::CaseInsensitive) == 0) {
+        // 原版里这个密码器要先赢下扑克牌（re=true）才认 1860。
+        const bool gateOpen = m_requireEvent.isEmpty()
+            || (worldState() != nullptr
+                && worldState()->hasFact(QStringLiteral("event.") + m_requireEvent));
+        if (gateOpen && m_input.compare(m_solution, Qt::CaseInsensitive) == 0) {
             setViewInput(m_input);
             view->syncAppearance();
             completeSolved();
@@ -136,7 +142,8 @@ PuzzleView *PasswordKeypadPuzzle::createView(QWidget *parent)
 
         m_input.clear();
         setViewInput(m_input);
-        showViewFeedback(m_errorText);
+        if (!m_errorText.isEmpty())
+            showViewFeedback(m_errorText);
         view->syncAppearance();
     };
 

@@ -4,6 +4,7 @@
 #include <QColor>
 #include <QHash>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QString>
 #include <QStringList>
 #include <QList>
@@ -56,10 +57,14 @@ struct PortalDef
 
 // 楼梯/楼板开口等非 grid 直线关系的上下房间连接。
 // 渲染集合在任一端都会包含另一端；没有配置就完全不做垂直扩展。
+// 配了 enableEvent / disableEvent 的连接默认不通，收到 enableEvent 才参与
+// 渲染/碰撞集合（例如旋转后才对齐的楼梯）；两个都留空就是常驻连接。
 struct VerticalLinkDef
 {
     QString lower;
     QString upper;
+    QString enableEvent;
+    QString disableEvent;
 };
 
 // 门/窗锁配置放在 building.json，而不是每次重新导出的 markers JSON。
@@ -73,6 +78,8 @@ struct LockDef
     // 可选：只有站在这个房间里时，才能从“这一侧”直接打开反锁。
     // 其他房间仍然只显示普通钥匙提示。
     QString directRoom;
+    // 可选：单向门允许打开的一侧房间；通过后自动关门，另一侧无法打开。
+    QString oneWayRoom;
 };
 
 // 无动画阻挡物：楼梯挡板等。用 marker 的位置/朝向生成一个木色长方体，
@@ -97,13 +104,14 @@ struct DoorStateDef
     QString action = QStringLiteral("none");
 };
 
-// 事件到门动作的连接表。加载时由 DoorSystem 注册到 GameEvents。
+// 事件到门/挡板动作的连接表。加载时由 RoomManager 分发：目标在 blockers 里的
+// 走 setBlockerEnabled（action 只支持 enable / disable），其余交给 DoorSystem。
 struct ConnectionDef
 {
     QString event;   // 例如 puzzle_303.solved
     QString room;
     QString marker;
-    QString action;  // unlock / lock / open / close / toggle
+    QString action;  // 门：unlock / lock / open / close / toggle；挡板：enable / disable
 };
 
 // 通用 3D 交互物：通常是房间模型里的 HOT/TRIG 热区（钟表、假门等）。
@@ -119,15 +127,15 @@ struct InteractionDef
 };
 
 // 事件/房间到剧情的连接表。例如 pickup.key_3 -> _5_MeetShadow:module_1。
-// room 非空时走房间条件检查；requiresItems 必须全部在背包里。
-// once 用 id（为空时用 event+story）记录，同一段只能触发一次。
+// room 非空时走房间条件检查；when 是结构化 predicate（all/any/not + 叶子）。
+// once 的"已触发"记录在 WorldState 事实里（trigger.<id>）。
 struct StoryTriggerDef
 {
     QString id;
     QString event;
     QString story;
     QString room;
-    QStringList requiresItems;
+    QJsonValue when;
     bool once = true;
 };
 
@@ -184,6 +192,28 @@ struct PuzzleDef
     QJsonObject config;
 };
 
+// 楼层整体旋转（转动魔方机关）。RoomManager 监听 turnEvent / resetEvent，
+// 把 floors 里的楼层（RoomDef::cell[2]）挂到同一个父节点上整体转 180°。
+struct FloorRotationDef
+{
+    QString turnEvent;
+    QString resetEvent;
+    QList<int> floors;
+
+    bool isValid() const
+    {
+        return !turnEvent.isEmpty() && !resetEvent.isEmpty() && !floors.isEmpty();
+    }
+};
+
+// 电梯总控：收到 disableEvents 里的事件后停用，收到 enableEvents 后恢复。
+struct ElevatorDef
+{
+    QStringList disableEvents;
+    QStringList enableEvents;
+    QString disabledNotice = QStringLiteral("电梯暂时无法使用。");
+};
+
 struct BuildingDef
 {
     QString building;
@@ -204,6 +234,8 @@ struct BuildingDef
     QList<PickupDef> pickups;
     QList<BlockerDef> blockers;
     QList<PuzzleDef> puzzles;
+    FloorRotationDef floorRotation;
+    ElevatorDef elevator;
 };
 
 class BuildingManifest

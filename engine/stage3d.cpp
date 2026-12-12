@@ -125,10 +125,12 @@ void Stage3D::paintEvent(QPaintEvent *evt){
     if(frameBuffer.isNull()) return;
     QPainter painter(this);
     painter.fillRect(rect(), Qt::black);
-    QImage img = frameBuffer.scaled(size(), Qt::KeepAspectRatio, Qt::FastTransformation);
-    int x = (width() - img.width())/2;
-    int y = (height() - img.height())/2;
-    painter.drawImage(x, y, img);
+    // 直接按目标矩形缩放贴帧缓冲，避免每帧额外分配一张缩放图。
+    const QSize target = frameBuffer.size().scaled(size(), Qt::KeepAspectRatio);
+    const QRect targetRect((width() - target.width()) / 2,
+                           (height() - target.height()) / 2,
+                           target.width(), target.height());
+    painter.drawImage(targetRect, frameBuffer);
 
     if(!reticleVisible) return;
 
@@ -235,6 +237,12 @@ SceneRayHit Stage3D::raytestMesh(MeshActor *actor, const Ray &ray)const{
 
 SceneRayHit Stage3D::raytest(const Ray &ray)const{
     QList<SceneRayHit> res = root->forEach([&](MeshActor *actor) -> SceneRayHit{
+        // 隐藏的对象不参与场景射线：玩家头顶探测走的就是这条射线，
+        // 被禁用的挡板只是隐藏了网格，碰撞体已关，但这里仍会把它当成天花板。
+        for (const GameObject *node = actor; node != nullptr; node = node->parent()) {
+            if (!node->isRenderVisible())
+                return {};
+        }
         return raytestMesh(actor, ray);
     });
     if (res.isEmpty()) return {};

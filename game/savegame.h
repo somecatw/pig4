@@ -5,14 +5,10 @@
 #include <QString>
 
 // 存档文件的格式读写。游戏状态采集/恢复在 SaveController 里，
-// 这里只负责版本、目录和原子写入。
+// 这里只负责版本和原子写入；槽位/媒体路径在 saveslot/mediapool。
 namespace SaveGame
 {
-constexpr int FormatVersion = 2;
-
-QString defaultDirectory();
-QString slotPath(int slot);
-QString autoSavePath(int index);
+constexpr int FormatVersion = 3;
 
 bool writeFile(const QString &path, const QJsonObject &root,
                QString *errorMessage = nullptr);

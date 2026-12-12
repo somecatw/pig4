@@ -23,6 +23,9 @@ assets/hotel/**/*_VRayAOMap.*
 assets/hotel/dev/
 assets/hotel/*/dev/screenshots/
 
+# 绿色存档目录（exe/build、dist 旁边）
+saves/
+
 # Python caches
 __pycache__/
 *.pyc

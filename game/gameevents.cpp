@@ -11,6 +11,10 @@ void GameEvents::on(const QString &event, Handler handler)
 
 void GameEvents::publish(const QString &event) const
 {
+    // 先记账再分发：处理函数里可能马上查询 predicate。
+    if (m_observer)
+        m_observer(event);
+
     const auto it = m_handlers.constFind(event);
     if (it == m_handlers.constEnd()) {
         qDebug() << "event:" << event << "(no handlers)";

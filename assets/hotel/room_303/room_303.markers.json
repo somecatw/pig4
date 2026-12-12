@@ -8,7 +8,7 @@
       "position": [
         148.338,
         15.0,
-        -23.4646
+        -23.3777
       ],
       "basisX": [
         0.0,
@@ -31,7 +31,7 @@
       ],
       "thickness": 4.0,
       "side": "R",
-      "openAngle": 1.4,
+      "openAngle": 1.57,
       "style": "9",
       "asset": "../shared/props/door_9_engine.obj"
     },
@@ -42,7 +42,7 @@
       "position": [
         96.89945,
         17.13345,
-        53.01595
+        53.10285
       ],
       "basisX": [
         1.0,
@@ -77,7 +77,7 @@
       "position": [
         146.3878,
         18.4641,
-        -9.5367
+        -9.4498
       ],
       "basisX": [
         0.0,
@@ -102,7 +102,77 @@
       "side": "",
       "openAngle": 0.0,
       "style": "puzzle_303",
-      "texture": "sprites/puzzle_303.png",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_hexagram303",
+      "type": "SPR",
+      "id": "hexagram303",
+      "position": [
+        146.0217,
+        18.8071,
+        27.8689
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "hexagram303",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_hand303",
+      "type": "SPR",
+      "id": "hand303",
+      "position": [
+        146.0217,
+        18.8071,
+        14.9417
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "hand303",
+      "texture": "",
       "billboard": false
     }
   ]

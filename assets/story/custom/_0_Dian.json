@@ -1,0 +1,29 @@
+{
+  "plots": [
+    {
+      "id": "_0_Dian",
+      "modules": [
+        {
+          "name": "module_1",
+          "steps": [
+            { "type": "line", "speaker": "丹", "text": "我有不好的预感……" },
+            { "type": "line", "speaker": "丹", "text": "真的要下楼吗？" }
+          ]
+        },
+        {
+          "name": "module_2",
+          "steps": [
+            { "type": "line", "speaker": "丹", "text": "啊——！" },
+            { "type": "line", "speaker": "丹", "text": "（这……水里……难道……）" },
+            { "type": "line", "speaker": "丹", "text": "（带……电……）" },
+            { "type": "narration", "text": "……" },
+            { "type": "narration", "text": "【丹倒在积水里，失去了知觉……】" },
+            { "type": "command", "name": "showCg", "args": ["黑屏", "立即"] },
+            { "type": "narration", "text": "“触电结局”达成！" },
+            { "type": "command", "name": "returnToTitle", "args": [] }
+          ]
+        }
+      ]
+    }
+  ]
+}

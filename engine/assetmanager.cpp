@@ -2,6 +2,7 @@
 // By doubao
 
 #include <QFile>
+#include <QFileInfo>
 #include <QTextStream>
 #include <QDir>
 #include <QDebug>
@@ -290,6 +291,24 @@ int AssetManager::addMaterial(const QImage &img, bool keepAlpha)
     m.img = img;
     m.keepAlpha = keepAlpha;
     m.updateImage();
+    m_materials.push_back(std::move(m));
+    return int(m_materials.size()) - 1;
+}
+
+int AssetManager::addStreamableMaterial(const QString &sourcePath, bool keepAlpha)
+{
+    const QFileInfo info(sourcePath);
+    if (!info.exists())
+        return -1;
+
+    Material m;
+    m.sourcePath = info.canonicalFilePath();
+    if (m.sourcePath.isEmpty())
+        m.sourcePath = info.absoluteFilePath();
+    m.keepAlpha = keepAlpha;
+    m.streamable = true;
+    m.resident = false;
+    m.mipmap2 = Material::buildPlaceholderMipmap();
     m_materials.push_back(std::move(m));
     return int(m_materials.size()) - 1;
 }

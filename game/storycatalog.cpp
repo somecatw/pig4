@@ -113,8 +113,7 @@ bool StoryCatalog::load(const QString &directory)
 
     const QDir dir(directory);
 
-    // Opening is authored in movie_text.json together with the other movie
-    // timelines. opening.json is only a compatibility fallback.
+    // Opening 默认取 movie_text.json 的 KaiChangBai；custom/opening.json 会覆盖它。
     QFile movieFile(dir.filePath(QStringLiteral("movie_text.json")));
     if (movieFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
         QJsonParseError error{};
@@ -128,20 +127,22 @@ bool StoryCatalog::load(const QString &directory)
         }
     }
 
-    if (m_opening.isEmpty()) {
-        QFile openingFile(dir.filePath(QStringLiteral("opening.json")));
-        if (openingFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            QJsonParseError error{};
-            const QJsonDocument document =
-                QJsonDocument::fromJson(openingFile.readAll(), &error);
-            if (error.error == QJsonParseError::NoError && document.isObject()) {
-                m_opening = stepsFromOpening(
-                    document.object().value(QStringLiteral("lines")).toArray());
-            } else {
-                qWarning() << "opening.json parse failed:" << error.errorString();
+    // custom/opening.json 覆盖上面的自动开场白，可以带 showCg / setBackground / select 等命令。
+    QFile customOpening(dir.filePath(QStringLiteral("custom/opening.json")));
+    if (customOpening.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        QJsonParseError error{};
+        const QJsonDocument document =
+            QJsonDocument::fromJson(customOpening.readAll(), &error);
+        if (error.error == QJsonParseError::NoError && document.isObject()) {
+            const QList<StoryStep> steps = stepsFromSteps(
+                document.object().value(QStringLiteral("steps")).toArray(), {});
+            if (!steps.isEmpty()) {
+                m_opening = steps;
+                qInfo() << "story custom opening:" << steps.size() << "steps";
             }
         } else {
-            qWarning() << "opening.json not found in" << directory;
+            qWarning() << "custom/opening.json parse failed:"
+                       << error.errorString();
         }
     }
 
@@ -230,21 +231,34 @@ bool StoryCatalog::load(const QString &directory)
 
     applyPlots(root.value(QStringLiteral("plots")).toArray(), false);
 
-    // 手写脚本覆盖同名 plot/module；extract_flash_story.py 不会写这个文件。
-    QFile customFile(dir.filePath(QStringLiteral("plots_custom.json")));
-    if (customFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    // 手写脚本覆盖同名 plot/module：一个 plot 一个 JSON 文件，按文件名顺序套用。
+    // extract_flash_story.py 不写这个目录。
+    const QDir customDir(dir.filePath(QStringLiteral("custom")));
+    const QStringList customFiles = customDir.entryList(
+        {QStringLiteral("*.json")}, QDir::Files, QDir::Name);
+    int customLoaded = 0;
+    for (const QString &fileName : customFiles) {
+        // opening.json 是开场白步骤，不是 plot 覆盖文件。
+        if (fileName == QLatin1String("opening.json"))
+            continue;
+        QFile customFile(customDir.filePath(fileName));
+        if (!customFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            qWarning() << "story custom script unreadable:" << fileName;
+            continue;
+        }
         QJsonParseError error{};
         const QJsonDocument document =
             QJsonDocument::fromJson(customFile.readAll(), &error);
-        if (error.error == QJsonParseError::NoError && document.isObject()) {
-            const QJsonObject customRoot = document.object();
-            applyPlots(customRoot.value(QStringLiteral("plots")).toArray(), true);
-            qInfo() << "story custom scripts:" << customFile.fileName();
-        } else {
-            qWarning() << "plots_custom.json parse failed:"
+        if (error.error != QJsonParseError::NoError || !document.isObject()) {
+            qWarning() << "story custom script parse failed:" << fileName
                        << error.errorString();
+            continue;
         }
+        applyPlots(document.object().value(QStringLiteral("plots")).toArray(), true);
+        ++customLoaded;
     }
+    qInfo() << "story custom scripts:" << customDir.absolutePath()
+            << customLoaded << "files";
 
     m_loaded = !m_opening.isEmpty() || !m_plots.isEmpty();
     qInfo() << "story catalog:" << m_plots.size() << "plots,"

@@ -1,13 +1,18 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include <QDateTime>
 #include <QImage>
+#include <QJsonObject>
 #include <QLabel>
 #include <QMainWindow>
 #include <QTimer>
 #include "gameui.h"
+#include "gamesettings.h"
 #include "item.h"
 #include "itemdb.h"
+#include "mediapool.h"
+#include "worldstate.h"
 #include "map/mapstate.h"
 #include "playercontroller.h"
 #include "roommanager.h"
@@ -32,8 +37,10 @@ class SaveController;
 class MapView;
 class OptionsOverlay;
 class QStackedWidget;
+class QCloseEvent;
 class CastView;
 class TitleView;
+class SaveTimelineView;
 class DevHooks;
 
 class MainWindow : public QMainWindow
@@ -49,6 +56,8 @@ public:
     bool loadGame(const QString &path, QString *errorMessage = nullptr);
 
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void closeEvent(QCloseEvent *evt) override;
     void keyPressEvent(QKeyEvent *evt) override;
     void keyReleaseEvent(QKeyEvent *evt) override;
     void mousePressEvent(QMouseEvent *evt) override;
@@ -60,7 +69,6 @@ private:
     friend class SaveController;
 
     Ui::MainWindow *ui = nullptr;
-    QLabel *fpsLabel = nullptr;
     QTimer *timer = nullptr;
 
     Stage3D *stage = nullptr;
@@ -69,10 +77,16 @@ private:
     DialogueBar *dialogueBar = nullptr;
     DebugOverlay *debugOverlay = nullptr;
     StageOverlay *stageOverlay = nullptr;
+    // 相册/笔记用的第二层（只允许叠在机关全屏之上）。
+    StageOverlay *metaOverlay = nullptr;
+    QWidget *topBar = nullptr;
+    QWidget *topActions = nullptr;
+    QWidget *photoFlash = nullptr;
     PuzzleView *activePuzzleView = nullptr;
     Puzzle *activePuzzle = nullptr;
     ItemDetailView *itemDetailView = nullptr;
     StoryView *storyView = nullptr;
+    SaveTimelineView *saveTimelineView = nullptr;
     MapView *mapView = nullptr;
     OptionsOverlay *optionsOverlay = nullptr;
     QStackedWidget *rootStack = nullptr;
@@ -82,8 +96,23 @@ private:
     Transform savedStoryCamera;
     QLabel *roomLabel = nullptr;
 
+    // 游戏页鼠标捕获：光标隐藏并钉在画面中心，移动直接转视角。
+    // 打开任意全屏界面、进标题/演职员表或窗口失焦时释放。
+    bool m_mouseCaptured = false;
+    bool m_warpingMouse = false;
+    bool m_ignoreNextMove = false;
+
     ItemDatabase itemDb;
     ItemViewContext itemViewContext;
+    WorldState worldState;
+    GameSettings gameSettings;
+    QList<PhotoEntry> photos;
+    QString activeSlotId;
+    // 新游戏开局快照：首次保存时作为时间线的“新建游戏”根节点。
+    bool hasNewGameRoot = false;
+    QJsonObject newGameRootState;
+    QString newGameRootRoom;
+    QDateTime newGameStartedAt;
     RoomManager *roomManager = nullptr;
     ElevatorSystem *elevatorSystem = nullptr;
     StoryDirector *storyDirector = nullptr;
@@ -98,8 +127,14 @@ private:
     QString currentRoom;
     int hoveredTarget = -1;
     qint64 lastDebugUpdateMs = 0;
+    // 主循环实际帧率（墙钟统计，F3 显示用）。
+    qint64 fpsWindowStartMs = 0;
+    int fpsWindowFrames = 0;
+    double actualFps = 0.0;
 
-    void updateFpsLabel();
+    bool mouseCaptureDesired() const;
+    void updateMouseCapture();
+
     void maybeRefreshDebugOverlay();
     void updateDebugOverlay();
     void updateRoomUi();
@@ -109,12 +144,29 @@ private:
     void showOverlay(OverlayContent *content);
     void hideOverlay(OverlayContent *content);
 
+    // meta 层：相册/笔记。只允许在无全屏内容或机关视图上打开。
+    void showMetaOverlay(OverlayContent *content);
+    void closeMetaOverlay();
+    void updateTopActionsEnabled();
+    bool metaOverlayAllowed() const;
+
+    // 相册与拍照。
+    void openAlbum();
+    void takePhoto();
+    QStringList livePhotoRefs() const;
+
+    // 槽位级笔记；首次存档时把 pending 文件搬进槽位目录。
+    void openNotes();
+    void movePendingNotesToSlot(const QString &slotId);
+
     // 准星射线与按 F 交互。
     void updateInteraction();
     void setHoveredTarget(int index);
     void refreshHoveredPrompt();
     void setTargetHighlight(const InteractTarget &target, bool on);
     bool raycastTarget(const InteractTarget &target, const Ray &ray, float &dis) const;
+    // 交互物的前置条件（代码规则，不满足时静默跳过：无高亮/无提示/F 无效）。
+    bool targetAvailable(const InteractTarget &target) const;
     void interactHovered();
 
     // 背包与道具查看/组合。背包只保存 item id。
@@ -136,6 +188,19 @@ private:
     void closeMap();
     void openOptionsMenu();
     void closeOptionsMenu();
+    // 统一进入游戏：新游戏重置世界并出生，读档应用时间线节点。
+    enum class GameEntry { NewGame, Load };
+    bool enterGame(GameEntry entry, const QString &slotId = QString(),
+                   int nodeId = 1, QString *errorMessage = nullptr);
+    void resetWorld();
+
+    // 存档时间线：槽位/节点由 SaveSlotStore 管理；保存/读取在关闭界面后执行。
+    void beginNewGame();
+    void openSaveTimeline();
+    void closeSaveTimeline();
+    bool saveToTimeline(QString *errorMessage = nullptr);
+    bool loadTimelineNode(const QString &slotId, int nodeId,
+                          QString *errorMessage = nullptr);
     void playStoryRequest(const QString &request);
 };
 

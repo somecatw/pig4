@@ -7,7 +7,6 @@
 #include "puzzle.h"
 #include "roommanager.h"
 #include "savegame.h"
-#include "storydirector.h"
 
 #include <QBuffer>
 #include <QHash>
@@ -55,9 +54,16 @@ SaveController::SaveController(MainWindow &window)
 
 QJsonObject SaveController::capture() const
 {
-    QJsonObject root;
+    QJsonObject root = captureState();
     root.insert(QStringLiteral("format"), QStringLiteral("pig4-save"));
     root.insert(QStringLiteral("version"), SaveGame::FormatVersion);
+    return root;
+}
+
+QJsonObject SaveController::captureState() const
+{
+    QJsonObject root;
+    root.insert(QStringLiteral("world"), m_window.worldState.saveState());
 
     QJsonObject player;
     if (m_window.camera != nullptr) {
@@ -100,30 +106,6 @@ QJsonObject SaveController::capture() const
     }
     root.insert(QStringLiteral("doors"), doors);
 
-    QJsonArray pickups;
-    QJsonArray interactions;
-    if (m_window.roomManager != nullptr) {
-        for (const InteractTarget &target : m_window.roomManager->interactables()) {
-            if (target.room == nullptr)
-                continue;
-            if (!target.pickupItem.isEmpty()) {
-                QJsonObject entry;
-                entry.insert(QStringLiteral("room"), target.room->def.id);
-                entry.insert(QStringLiteral("marker"), target.id);
-                entry.insert(QStringLiteral("item"), target.pickupItem);
-                entry.insert(QStringLiteral("collected"), target.collected);
-                pickups.append(entry);
-            }
-            if (!target.story.isEmpty() || target.storyPlayed) {
-                QJsonObject entry;
-                entry.insert(QStringLiteral("room"), target.room->def.id);
-                entry.insert(QStringLiteral("marker"), target.id);
-                entry.insert(QStringLiteral("storyPlayed"), target.storyPlayed);
-                interactions.append(entry);
-            }
-        }
-    }
-
     QJsonArray blockers;
     if (m_window.roomManager != nullptr) {
         for (const RoomManager::BlockerState &state :
@@ -136,9 +118,8 @@ QJsonObject SaveController::capture() const
         }
     }
 
+    // 拾取/剧情进度已经以 taken.* / flag.story.* 事实保存，这里只剩 blocker 快照。
     QJsonObject items;
-    items.insert(QStringLiteral("pickups"), pickups);
-    items.insert(QStringLiteral("interactions"), interactions);
     items.insert(QStringLiteral("blockers"), blockers);
     root.insert(QStringLiteral("items"), items);
 
@@ -162,10 +143,19 @@ QJsonObject SaveController::capture() const
                     m_window.roomManager->dynamicCodes().saveState());
     }
 
-    if (m_window.storyDirector != nullptr)
-        root.insert(QStringLiteral("story"), m_window.storyDirector->saveState());
-
     root.insert(QStringLiteral("map"), m_window.mapState.saveState());
+
+    // 相册只存媒体池引用；文件本体在 saves/media/ 共享。
+    QJsonArray photos;
+    for (const PhotoEntry &photo : m_window.photos) {
+        QJsonObject entry;
+        entry.insert(QStringLiteral("media"), photo.media);
+        entry.insert(QStringLiteral("at"), photo.at);
+        entry.insert(QStringLiteral("room"), photo.room);
+        entry.insert(QStringLiteral("label"), photo.label);
+        photos.append(entry);
+    }
+    root.insert(QStringLiteral("photos"), photos);
 
     return root;
 }
@@ -199,6 +189,27 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     if (m_window.player.inPortalTransition())
         return fail(QStringLiteral("翻窗过场中不能读档。"));
 
+    // 事实先恢复：后续系统恢复期间如果触发 predicate，读到的就是存档状态。
+    if (!m_window.worldState.restoreState(
+            root.value(QStringLiteral("world")).toObject(), errorMessage)) {
+        return false;
+    }
+
+    // v1/v2 存档的 story 段并入事实：firedTriggers -> trigger.*，introStarted -> flag。
+    // completed 没有读取方，直接丢弃。
+    const QJsonObject legacyStory = root.value(QStringLiteral("story")).toObject();
+    if (!legacyStory.isEmpty()) {
+        for (const QJsonValue &value :
+             legacyStory.value(QStringLiteral("firedTriggers")).toArray()) {
+            QString key = value.toString();
+            key.replace(QChar(10), QLatin1Char('@'));
+            if (!key.isEmpty())
+                m_window.worldState.setFact(QStringLiteral("trigger.") + key);
+        }
+        if (legacyStory.value(QStringLiteral("introStarted")).toBool(false))
+            m_window.worldState.setFact(QStringLiteral("flag.intro_started"));
+    }
+
     const QJsonObject player = root.value(QStringLiteral("player")).toObject();
     QStringList restoredInventory;
     for (const QJsonValue &value :
@@ -212,6 +223,9 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
         restoredInventory.append(id);
     }
     m_window.inventory = restoredInventory;
+    // v2 存档没有 got.* 事实；当前持有就等价于"获得过"。
+    for (const QString &id : restoredInventory)
+        m_window.worldState.setFact(QStringLiteral("got.") + id);
     m_window.inventoryIndex =
         player.value(QStringLiteral("inventoryIndex")).toInt(-1);
     m_window.inventoryPage =
@@ -235,26 +249,37 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     }
 
     const QJsonObject items = root.value(QStringLiteral("items")).toObject();
+
+    // v1/v2 的 items 快照并入事实；v3 起拾取/剧情进度只在 world.facts 里。
     for (const QJsonValue &value :
          items.value(QStringLiteral("pickups")).toArray()) {
         if (!value.isObject())
             continue;
         const QJsonObject entry = value.toObject();
-        m_window.roomManager->setPickupCollected(
-            entry.value(QStringLiteral("room")).toString(),
-            entry.value(QStringLiteral("marker")).toString(),
-            entry.value(QStringLiteral("collected")).toBool(false));
+        if (!entry.value(QStringLiteral("collected")).toBool(false))
+            continue;
+        const QString room = entry.value(QStringLiteral("room")).toString();
+        const QString marker = entry.value(QStringLiteral("marker")).toString();
+        if (!room.isEmpty() && !marker.isEmpty()) {
+            m_window.worldState.setFact(QStringLiteral("taken.")
+                + room + QLatin1Char('.') + marker);
+        }
     }
     for (const QJsonValue &value :
          items.value(QStringLiteral("interactions")).toArray()) {
         if (!value.isObject())
             continue;
         const QJsonObject entry = value.toObject();
-        m_window.roomManager->setInteractionStoryPlayed(
-            entry.value(QStringLiteral("room")).toString(),
-            entry.value(QStringLiteral("marker")).toString(),
-            entry.value(QStringLiteral("storyPlayed")).toBool(false));
+        if (!entry.value(QStringLiteral("storyPlayed")).toBool(false))
+            continue;
+        const QString room = entry.value(QStringLiteral("room")).toString();
+        const QString marker = entry.value(QStringLiteral("marker")).toString();
+        if (!room.isEmpty() && !marker.isEmpty()) {
+            m_window.worldState.setFact(QStringLiteral("flag.story.")
+                + room + QLatin1Char('.') + marker);
+        }
     }
+    m_window.roomManager->applyInteractionFacts(m_window.worldState);
     for (const QJsonValue &value :
          items.value(QStringLiteral("blockers")).toArray()) {
         if (!value.isObject())
@@ -295,13 +320,6 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
             root.value(QStringLiteral("dynamicCodes")).toObject());
     }
 
-    if (m_window.storyDirector != nullptr) {
-        if (!m_window.storyDirector->restoreState(
-                root.value(QStringLiteral("story")).toObject(), errorMessage)) {
-            return false;
-        }
-    }
-
     Vec3 position;
     Vec3 look;
     if (vec3FromJson(player.value(QStringLiteral("position")), &position)
@@ -324,10 +342,27 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
         return fail(QStringLiteral("存档中的房间不存在。"));
     }
 
+    // 旧存档没有 photos 字段时清空相册。
+    m_window.photos.clear();
+    for (const QJsonValue &value : root.value(QStringLiteral("photos")).toArray()) {
+        if (!value.isObject())
+            continue;
+        const QJsonObject entry = value.toObject();
+        PhotoEntry photo;
+        photo.media = entry.value(QStringLiteral("media")).toString();
+        photo.at = entry.value(QStringLiteral("at")).toString();
+        photo.room = entry.value(QStringLiteral("room")).toString();
+        photo.label = entry.value(QStringLiteral("label")).toString();
+        if (!photo.media.isEmpty())
+            m_window.photos.append(photo);
+    }
+
     // 旧存档没有 map 字段时会清空已访问房间；updateRoomUi() 随后会重新
     // 标记读档落点所在的房间。
     m_window.mapState.restoreState(
         root.value(QStringLiteral("map")).toObject());
+    for (const QString &roomId : m_window.mapState.visitedRooms())
+        m_window.worldState.setFact(QStringLiteral("visited.") + roomId);
 
     if (m_window.inventory.isEmpty()) {
         m_window.inventoryIndex = -1;

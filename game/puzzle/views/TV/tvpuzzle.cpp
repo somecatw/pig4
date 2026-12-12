@@ -1,6 +1,9 @@
 #include "tvpuzzle.h"
 #include "tvart.h"
 
+#include "worldstate.h"
+
+#include <QDebug>
 #include <QTimer>
 
 TVPuzzle::TVPuzzle(const PuzzleDef &def, MeshActor *sprite, QObject *parent)
@@ -52,12 +55,16 @@ void TVPuzzle::startPlayback()
 
 void TVPuzzle::turnOn()
 {
+    if (m_on)
+        return;
     ensureTimers();
     m_on = true;
     m_seed = 0x51a7c3u;
     m_charIndex = 0;
     refreshWorldFrame();
     startPlayback();
+    qDebug() << "tv: turned on";
+    emit eventPublished(QStringLiteral("tv.on"));
 }
 
 void TVPuzzle::applyWorldAppearance(MeshActor *sprite)
@@ -94,6 +101,9 @@ bool TVPuzzle::restoreState(const QJsonObject &state, QString *errorMessage)
     m_on = state.value(QStringLiteral("on")).toBool(false);
     m_seed = quint32(state.value(QStringLiteral("seed")).toDouble(0x51a7c3u));
     m_charIndex = qMax(0, state.value(QStringLiteral("charIndex")).toInt(0));
+    // 旧档里电视是开的、但没有 tv.on 事实：读档时补齐，保证门槛一致。
+    if (m_on && worldState() != nullptr)
+        worldState()->setFact(QStringLiteral("event.tv.on"));
     return true;
 }
 

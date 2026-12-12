@@ -39,7 +39,8 @@ QImage loadImage(const QString &fileName)
 }
 
 // 保留原图的明暗细节，只把灰度映射到金属色，比直接 SourceIn 上色更像实物。
-QImage tintMetalImage(const QImage &base, const QColor &metal)
+// gamma < 1 会把中间调整体提亮，用于让金币看起来更“金”。
+QImage tintMetalImage(const QImage &base, const QColor &metal, float gamma = 1.05f)
 {
     const QImage src = base.convertToFormat(QImage::Format_ARGB32);
     QImage out(src.size(), QImage::Format_ARGB32);
@@ -54,7 +55,7 @@ QImage tintMetalImage(const QImage &base, const QColor &metal)
             if (alpha == 0)
                 continue;
             const float lum = std::clamp(qGray(px) / 255.0f, 0.0f, 1.0f);
-            const float t = std::pow(lum, 1.05f);
+            const float t = std::pow(lum, gamma);
             int r = int(dark.red()   + (light.red()   - dark.red())   * t);
             int g = int(dark.green() + (light.green() - dark.green()) * t);
             int b = int(dark.blue()  + (light.blue()  - dark.blue())  * t);
@@ -122,6 +123,38 @@ void setImageDirectory(const QString &dir)
 QImage imageIcon(const QString &fileName)
 {
     return loadImage(fileName);
+}
+
+QImage chestCoinSlotIcon(bool open)
+{
+    QImage image = loadImage(open ? QStringLiteral("chest1_open.png")
+                                  : QStringLiteral("chest1.png"));
+    if (image.isNull())
+        return {};
+    image = image.convertToFormat(QImage::Format_ARGB32);
+
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    const qreal w = image.width();
+    const QPointF center(w * 0.41, image.height() * (open ? 0.68 : 0.68));
+    const qreal radius = w * 0.090;
+
+    // 外圈阴影，做出“凹进去”的感觉。
+    // QRadialGradient shade(center, radius * 1.12);
+    // shade.setColorAt(0.80, QColor(10, 6, 4));
+    // shade.setColorAt(1.0, QColor(76, 38, 22, 230));
+    // painter.setPen(Qt::NoPen);
+    // painter.setBrush(shade);
+    // painter.drawEllipse(center, radius * 1.10, radius * 1.10);
+
+    painter.setBrush(QColor(11, 7, 5));
+    painter.drawEllipse(center, radius, radius);
+
+    // 槽底的小圆点。
+    painter.setBrush(QColor(74, 38, 24));
+    painter.drawEllipse(center, radius * 0.22, radius * 0.22);
+    return image;
 }
 
 QColor silver() { return QColor(0xc9, 0xce, 0xd6); }
@@ -205,7 +238,7 @@ QImage coinIcon()
     // 有 assets/images/coin.png 时直接用图；否则画一枚金币占位。
     const QImage shared = loadImage(QStringLiteral("coin.png"));
     if (!shared.isNull())
-        return shared;
+        return tintMetalImage(shared, QColor(0xff, 0xe1, 0x32), 0.75f);
 
     QImage img = transparentIcon();
     QPainter p(&img);
@@ -235,6 +268,18 @@ QImage coinIcon()
     p.drawEllipse(QRectF(disc.left() + 34, disc.top() + 26, 56, 34));
 
     return img;
+}
+
+QImage diaryCoverIcon()
+{
+    return tintMetalImage(loadImage(QStringLiteral("diary_0.png")),
+                          QColor(0x4b, 0x82, 0x76));
+}
+
+QImage diaryOpeningIcon()
+{
+    return tintMetalImage(loadImage(QStringLiteral("diary_1.png")),
+                          QColor(0x4b, 0x82, 0x76));
 }
 
 QImage moonBlockIcon()

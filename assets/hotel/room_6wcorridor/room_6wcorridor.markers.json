@@ -1,0 +1,144 @@
+{
+  "room": "room_6wcorridor",
+  "markers": [
+    {
+      "name": "PH_SPR_puzzle_6wcolor",
+      "type": "SPR",
+      "id": "puzzle_6wcolor",
+      "position": [
+        270.0586,
+        23.9603,
+        -447.1448
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "puzzle_6wcolor",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_DOOR_6F_elevator",
+      "type": "DOOR",
+      "id": "6F_elevator",
+      "position": [
+        215.1757,
+        15.0,
+        -463.407
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        27.0,
+        32.0
+      ],
+      "thickness": 4.0,
+      "side": "",
+      "openAngle": 1.57,
+      "style": "default",
+      "asset": "../shared/props/door_9_engine.obj"
+    },
+    {
+      "name": "PH_SPR_call_elevator_6F",
+      "type": "SPR",
+      "id": "call_elevator_6F",
+      "position": [
+        218.3336,
+        18.4641,
+        -481.5634
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "call_elevator_6F",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_elevator_panel_6F",
+      "type": "SPR",
+      "id": "elevator_panel_6F",
+      "position": [
+        211.8335,
+        18.4641,
+        -446.0013
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "elevator_panel_6F",
+      "texture": "",
+      "billboard": false
+    }
+  ]
+}

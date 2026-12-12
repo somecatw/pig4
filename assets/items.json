@@ -103,6 +103,15 @@
       "unlockWith": "gold_key",
       "gives": "diary"
     },
+    "chest2": {
+      "name": "宝箱",
+      "type": "chest",
+      "description": "一个宝箱，带有圆形凹槽。",
+      "icon": { "kind": "chest_coin" },
+      "openIcon": { "kind": "chest_coin_open" },
+      "unlockWith": "coin",
+      "gives": "key_9"
+    },
     "diary": {
       "name": "日记本",
       "type": "diary",

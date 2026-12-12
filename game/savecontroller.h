@@ -14,6 +14,8 @@ public:
     explicit SaveController(MainWindow &window);
 
     QJsonObject capture() const;
+    // 时间线节点用的状态：capture() 去掉 format/version 等外层字段。
+    QJsonObject captureState() const;
     bool apply(const QJsonObject &root, QString *errorMessage = nullptr);
 
     bool save(const QString &path, QString *errorMessage = nullptr);

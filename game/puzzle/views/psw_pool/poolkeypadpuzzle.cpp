@@ -3,6 +3,10 @@
 #include "poolart.h"
 #include "poolkeypadview.h"
 
+#include "worldstate.h"
+
+#include <QDebug>
+
 PoolKeypadPuzzle::PoolKeypadPuzzle(const PuzzleDef &def, MeshActor *sprite,
                                    QObject *parent)
     : KeypadPuzzle(def, sprite, parent)
@@ -36,6 +40,16 @@ void PoolKeypadPuzzle::onKeypadSolved(PuzzleView *view)
 {
     if (m_unlocked)
         return;
+
+    // 原版：电视没打开时，即使密码正确也按错误处理。
+    if (worldState() == nullptr
+        || !worldState()->hasFact(QStringLiteral("event.tv.on"))) {
+        qDebug() << "pool keypad: correct code but TV is off";
+        showKeypadFeedback(view, keypadErrorText());
+        return;
+    }
+
+    qDebug() << "pool keypad: unlocked";
     m_unlocked = true;
     applyWorldAppearance(sprite());
 

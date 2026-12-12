@@ -65,6 +65,8 @@ BuildingDef BuildingManifest::load(const QString &path)
         VerticalLinkDef link;
         link.lower = o.value("lower").toString();
         link.upper = o.value("upper").toString();
+        link.enableEvent = o.value("enableEvent").toString();
+        link.disableEvent = o.value("disableEvent").toString();
         if (!link.lower.isEmpty() && !link.upper.isEmpty())
             def.verticalLinks.push_back(link);
         else
@@ -130,6 +132,7 @@ BuildingDef BuildingManifest::load(const QString &path)
         lock.id = o.value("id").toString();
         lock.label = o.value("label").toString();
         lock.directRoom = o.value("directRoom").toString();
+        lock.oneWayRoom = o.value("oneWayRoom").toString();
         if (!lock.room.isEmpty() && !lock.marker.isEmpty() && !lock.type.isEmpty())
             def.locks.push_back(lock);
         else
@@ -181,12 +184,7 @@ BuildingDef BuildingManifest::load(const QString &path)
         trigger.story = o.value("story").toString();
         trigger.room = o.value("room").toString();
         trigger.once = o.value("once").toBool(true);
-        const QJsonArray requiresItems = o.value("requiresItems").toArray();
-        for (const QJsonValue &itemValue : requiresItems) {
-            const QString item = itemValue.toString();
-            if (!item.isEmpty())
-                trigger.requiresItems.push_back(item);
-        }
+        trigger.when = o.value("when");
         if (!trigger.event.isEmpty() && !trigger.story.isEmpty())
             def.storyTriggers.push_back(trigger);
         else
@@ -280,6 +278,26 @@ BuildingDef BuildingManifest::load(const QString &path)
             def.blockers.push_back(blocker);
         else
             qWarning() << "building manifest: blocker missing room/marker, skipped";
+    }
+
+    const QJsonObject floorRotation = root.value("floorRotation").toObject();
+    if (!floorRotation.isEmpty()) {
+        def.floorRotation.turnEvent = floorRotation.value("turnEvent").toString();
+        def.floorRotation.resetEvent = floorRotation.value("resetEvent").toString();
+        for (const QJsonValue &value : floorRotation.value("floors").toArray())
+            def.floorRotation.floors.push_back(value.toInt());
+        if (!def.floorRotation.isValid())
+            qWarning() << "building manifest: floorRotation incomplete, ignored";
+    }
+
+    const QJsonObject elevator = root.value("elevator").toObject();
+    if (!elevator.isEmpty()) {
+        for (const QJsonValue &value : elevator.value("disableEvents").toArray())
+            def.elevator.disableEvents.push_back(value.toString());
+        for (const QJsonValue &value : elevator.value("enableEvents").toArray())
+            def.elevator.enableEvents.push_back(value.toString());
+        def.elevator.disabledNotice = elevator.value("disabledNotice").toString(
+            def.elevator.disabledNotice);
     }
 
     const QJsonArray puzzles = root.value("puzzles").toArray();

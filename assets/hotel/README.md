@@ -95,6 +95,15 @@ link; the relation is symmetric at runtime:
 ]
 ```
 
+A link that only lines up in some world state (stairs that meet after the cube
+rotation) adds `enableEvent` / `disableEvent`. Such a link starts disconnected
+and joins the render/collision sets only after `enableEvent` is published:
+
+```json
+{ "lower": "room_4ecorridor", "upper": "room_manager",
+  "enableEvent": "cube.turned", "disableEvent": "cube.reset" }
+```
+
 No automatic `floor ± 1` expansion is done.
 
 ### Static collision set
@@ -173,6 +182,9 @@ the game's `GameEvents` bus at load time, so a door can be unlocked/locked by
 any later story event without adding puzzle-specific code. Actions run in JSON
 order; use `unlock` before `open` on a locked door.
 
+A connection whose `room + marker` is a blocker instead uses `enable` /
+`disable` and calls `RoomManager::setBlockerEnabled`.
+
 ## Door interaction states
 
 Door locks are not the whole story. A door can enter a story-controlled
@@ -221,6 +233,14 @@ remove its collision and visibility later.
 
 `depth <= 0` uses the marker thickness.
 
+Blockers are toggled by events through `connections` (`enable` / `disable`),
+for example the stair blockers that open up once the cube is rotated:
+
+```json
+{ "event": "cube.turned", "room": "room_manager", "marker": "manager_stairblock", "action": "disable" },
+{ "event": "cube.reset",  "room": "room_manager", "marker": "manager_stairblock", "action": "enable" }
+```
+
 ## Story triggers
 
 `storyTriggers` maps a transient `GameEvents` event to a story. Generic pickups
@@ -246,7 +266,7 @@ after item pickup/removal, and when a story closes. `requiresItems` must all be
 in the inventory. `once` defaults to true and is keyed by `id` (falling back to
 `event + story`), so a condition-gated trigger and a plain event trigger can
 share an event without consuming each other. The story module itself is
-hand-authored in `assets/story/plots_custom.json`; commands such as `teleport`,
+hand-authored in `assets/story/custom/<plotId>.json`; commands such as `teleport`,
 `giveItem`, `lockDoor` and `setDoorState` belong there rather than in the door
 connection table. Unknown story commands are passed, so a module can be wired
 before every command has a handler.
@@ -336,6 +356,20 @@ Puzzles are attached to existing `SPR` targets by `room + marker`. The scene
 sprite is unchanged; `interactive: false` marks a clue sprite that highlights
 but does not open a view.
 
+### Puzzle/door conventions
+
+Door-bound puzzles (a puzzle whose event unlocks a door through `connections`)
+must follow two fixed conventions:
+
+1. **Fixed solve text, silent solving**: the solve notice is always exactly
+   `门锁解除。`. Set `solvedText` to that string or omit it to use the default;
+   do not add custom flavour text. While the player is working on the puzzle,
+   show no text feedback at all (no `errorText`, no wrong-input or progress
+   messages); use only visual feedback.
+2. **Unlock only, never auto-open**: use `"action": "unlock"` in
+   `connections`, never `"action": "open"`. The player opens the door
+   explicitly with F after the lock is released.
+
 Puzzle-target sprites are placed against the wall using a short ray from the
 marker in the outward direction: the sprite snaps to the first wall surface and
 is lifted by a very small offset (1.4 world units at the default scale) to
@@ -386,8 +420,7 @@ is reached.
   "keys": ["a", "b", "c", "d", "e", "f", "r", "s", "t", "w", "z", "C"],
   "columns": 3,
   "clearKey": "C",
-  "event": "5W_puzzle1.solved",
-  "errorText": "没有反应……"
+  "event": "5W_puzzle1.solved"
 }
 ```
 
@@ -468,6 +501,17 @@ room and maps the camera's transform relative to the current panel onto it.
 
 Only floors whose rooms and `elevator_panel_<floor>` markers exist are
 teleportable; the panel reports a missing floor otherwise.
+
+The whole elevator can be switched off by events (panel, call button and doors
+all refuse with `disabledNotice`):
+
+```json
+"elevator": {
+  "disableEvents": ["cube.turned"],
+  "enableEvents": ["cube.reset"],
+  "disabledNotice": "电梯因楼层旋转无法使用。"
+}
+```
 
 `PH_DOOR_*elevator*` currently uses a generated gray placeholder leaf and
 slides along its marker `basisX` by one door width (west for the current 3F

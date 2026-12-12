@@ -65,6 +65,7 @@ void MiniMapWidget::bind(RoomManager *roomManager,
 void MiniMapWidget::rebuild()
 {
     m_document.build(m_roomManager, m_state);
+    m_lastRotated = m_roomManager != nullptr && m_roomManager->floorsRotated();
     m_hasLastCamera = false;
     update();
 }
@@ -73,6 +74,14 @@ void MiniMapWidget::refresh()
 {
     if (m_camera == nullptr || !isVisible())
         return;
+
+    // 转动魔方之后楼层平面图要跟着重画。
+    const bool rotated = m_roomManager != nullptr
+        && m_roomManager->floorsRotated();
+    if (rotated != m_lastRotated) {
+        rebuild();
+        return;
+    }
 
     const Vec3 pos = m_camera->camInfo.pos;
     const Vec3 dir = m_camera->camInfo.frame.axisZ;

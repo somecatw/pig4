@@ -11,6 +11,15 @@ class Hotspot;
 class Puzzle;
 class Room;
 
+// 双套烘焙：同一个静态网格的正常贴图和 *_lit 贴图成对登记，
+// 房间电光按状态在两者之间硬切（不做逐像素混合）。
+struct RoomLightPair
+{
+    MeshActor *actor = nullptr;
+    int normalMaterial = -1;
+    int litMaterial = -1;
+};
+
 // 一个可交互目标。门、贴纸、热区可以共享同一个 id。
 // door/sprite 提供可视/射线网格；hotspot 提供额外的 OBB 触发体积。
 struct InteractTarget
@@ -45,6 +54,7 @@ public:
     Vec3 localCenter;
     BVHTree<Triangle> staticBVH;
     QSet<int> streamableMaterialIds;
+    QList<RoomLightPair> lightPairs;
 };
 
 #endif // ROOM_H

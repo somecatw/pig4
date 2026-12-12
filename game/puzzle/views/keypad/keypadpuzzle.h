@@ -32,6 +32,8 @@ protected:
     virtual QString keypadErrorText() const { return m_errorText; }
 
     void markKeypadCompleted();
+    // 在面板上显示短提示（密码错误等）；非虚，供派生类复用。
+    void showKeypadFeedback(PuzzleView *view, const QString &text) const;
 
     QString m_solution;
     QString m_codeId;

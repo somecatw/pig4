@@ -8,6 +8,7 @@
 
 class Camera;
 class RoomManager;
+class WorldState;
 class Stage3D;
 struct InteractTarget;
 struct Ray;
@@ -24,6 +25,8 @@ struct DebugOverlaySnapshot
     int inventoryIndex = -1;
     int inventoryPage = 0;
     QString selectedItem;
+    WorldState *world = nullptr;
+    double actualFps = 0.0;   // 主循环实际交付帧率（墙钟统计）
     std::function<bool(const InteractTarget &, const Ray &, float &)> raycastTarget;
 };
 

@@ -69,11 +69,16 @@ public:
 private:
     void buildRoom(MapRoom &out, Room *room, QList<QLineF> &walls);
     void buildDoors(MapFloor &floor);
+    bool roomRotates(const Room *room) const;
+    QPointF rotatePoint(const QPointF &point) const;
+    QPointF roomPoint(const Room *room, float x, float z) const;
 
     RoomManager *m_roomManager = nullptr;
     const MapState *m_state = nullptr;
     float m_scale = 28.0f;
     QRectF m_gridBounds;
+    bool m_rotated = false;
+    QPointF m_rotationCenter;
     QList<MapFloor> m_floors;
 };
 

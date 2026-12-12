@@ -1,0 +1,109 @@
+{
+  "room": "room_405",
+  "markers": [
+    {
+      "name": "PH_SPR_item_bronze_key",
+      "type": "SPR",
+      "id": "item_bronze_key",
+      "position": [
+        761.1236,
+        8.619,
+        -562.294075
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        0.0,
+        0.258817,
+        0.965926
+      ],
+      "basisZ": [
+        0.0,
+        -0.965926,
+        0.258817
+      ],
+      "size": [
+        5.0,
+        5.00007
+      ],
+      "thickness": 0.999996,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "item_bronze_key",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_DOOR_405_4e",
+      "type": "DOOR",
+      "id": "4e",
+      "position": [
+        731.6035,
+        15.0,
+        -647.738
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "size": [
+        14.6,
+        30.0
+      ],
+      "thickness": 4.0,
+      "side": "",
+      "openAngle": 1.57,
+      "style": "default",
+      "asset": "../shared/props/door_9_engine.obj"
+    },
+    {
+      "name": "PH_SPR_puzzle_405_electro",
+      "type": "SPR",
+      "id": "puzzle_405_electro",
+      "position": [
+        683.2885,
+        18.7633,
+        -620.7238
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "puzzle_405_electro",
+      "texture": "",
+      "billboard": false
+    }
+  ]
+}

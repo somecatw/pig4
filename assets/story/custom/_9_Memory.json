@@ -1,0 +1,29 @@
+{
+  "plots": [
+    {
+      "id": "_9_Memory",
+      "modules": [
+        {
+          "name": "module_1",
+          "steps": [
+            { "type": "command", "name": "showCg", "args": ["电击枪"] },
+            { "type": "narration", "text": "【回忆。】" },
+            { "type": "line", "speaker": "???", "text": "嘻嘻嘻哈哈哈……" },
+            { "type": "line", "speaker": "???", "text": "小妹妹，别跑啊，来陪叔叔玩玩吧。" },
+            { "type": "line", "speaker": "???", "text": "你看，这是叔叔的新玩具，想不想玩玩？哇哈哈哈……" },
+            { "type": "line", "speaker": "丹", "text": "新玩具？" },
+            { "type": "line", "speaker": "???", "text": "没错，大家都在玩，要不要试试？" },
+            { "type": "line", "speaker": "丹", "text": "可是……我觉得……好可怕的样子……" },
+            { "type": "line", "speaker": "???", "text": "放心，叔叔会把电压调低，不会让你因为触电而死的。" },
+            { "type": "line", "speaker": "丹", "text": "触电？不……不要……救命啊！" },
+            { "type": "line", "speaker": "???", "text": "来吧，哇哈哈哈……" },
+            { "type": "line", "speaker": "丹", "text": "啊————————！" },
+            { "type": "command", "name": "showCg", "args": ["白屏", "立即"] },
+            { "type": "line", "speaker": "丹", "text": "……" },
+            { "type": "narration", "text": "【丹突然感觉头部一阵抽痛。】" }
+          ]
+        }
+      ]
+    }
+  ]
+}

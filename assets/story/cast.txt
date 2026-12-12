@@ -14,6 +14,8 @@ Somecat
 
 Somecat
 
+Seedance v5.5 pro
+
 
 
 引擎
@@ -37,6 +39,8 @@ klii0314
 DeepSeek V4.1 Flash 1017
 
 Gemini 4 Neon
+
+Minimax M4
 
 
 

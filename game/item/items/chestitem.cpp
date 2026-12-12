@@ -27,8 +27,14 @@ public:
 
     QString caption() const override
     {
-        if (m_item == nullptr || !m_item->opened())
-            return QStringLiteral("一个宝箱，带有金色锁孔。");
+        if (m_item == nullptr || !m_item->opened()) {
+            // 未打开时用道具表里的描述，区分金色锁孔和金币凹槽两种宝箱。
+            const QString description = m_item != nullptr
+                ? m_item->description() : QString();
+            return description.isEmpty()
+                ? QStringLiteral("一个宝箱，带有金色锁孔。")
+                : description;
+        }
         return QStringLiteral("使用") + unlockName() + QStringLiteral("打开了宝箱。");
     }
 

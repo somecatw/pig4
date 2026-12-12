@@ -194,15 +194,54 @@ QString MapDocument::floorLabel(int level)
     return QString::number(level + 3) + QStringLiteral("F");
 }
 
+bool MapDocument::roomRotates(const Room *room) const
+{
+    return m_rotated && room != nullptr && m_roomManager != nullptr
+        && m_roomManager->levelRotates(room->def.cell[2]);
+}
+
+QPointF MapDocument::rotatePoint(const QPointF &point) const
+{
+    return QPointF(2.0 * m_rotationCenter.x() - point.x(),
+                   2.0 * m_rotationCenter.y() - point.y());
+}
+
+QPointF MapDocument::roomPoint(const Room *room, float x, float z) const
+{
+    const QPointF point = roomSourceToMap(room, x, z);
+    return roomRotates(room) ? rotatePoint(point) : point;
+}
+
 bool MapDocument::build(RoomManager *roomManager, const MapState *state)
 {
     m_roomManager = roomManager;
     m_state = state;
     m_floors.clear();
+    m_rotated = false;
     if (roomManager == nullptr)
         return false;
 
     m_scale = roomManager->building().scale;
+    m_rotated = roomManager->floorsRotated();
+    if (m_rotated) {
+        // 旋转楼层在地图上绕自己 cell 块的中心转 180°，这样平面图和世界一致。
+        int c0 = 1 << 30, c1 = -(1 << 30), r0 = 1 << 30, r1 = -(1 << 30);
+        for (Room *room : roomManager->rooms()) {
+            if (room == nullptr || !roomManager->levelRotates(room->def.cell[2]))
+                continue;
+            const RoomDef &def = room->def;
+            c0 = std::min(c0, def.cell[0]);
+            c1 = std::max(c1, def.cell[0] + std::max(1, int(std::ceil(def.span[0]))));
+            r0 = std::min(r0, def.cell[1]);
+            r1 = std::max(r1, def.cell[1] + std::max(1, int(std::ceil(def.span[1]))));
+        }
+        if (c0 <= c1 && r0 <= r1) {
+            m_rotationCenter = QPointF((c0 + c1) * 0.5, -(r0 + r1) * 0.5);
+        } else {
+            m_rotated = false;
+        }
+    }
+
     QSet<int> levels;
     int minCol = 1 << 30, maxCol = -(1 << 30);
     int minRow = 1 << 30, maxRow = -(1 << 30);
@@ -264,6 +303,11 @@ void MapDocument::buildRoom(MapRoom &out, Room *room, QList<QLineF> &walls)
     out.floor = room->def.cell[2];
     out.room = room;
     out.rect = roomMapRect(room);
+    if (roomRotates(room)) {
+        out.rect = QRectF(2.0 * m_rotationCenter.x() - out.rect.right(),
+                          2.0 * m_rotationCenter.y() - out.rect.bottom(),
+                          out.rect.width(), out.rect.height());
+    }
 
     // 房间壳：XZ 接近整间房、Y 接近整层高度。地板/天花板只有 1 单位厚，
     // 会被 Y 比例排除；家具也不会覆盖整个房间。
@@ -328,8 +372,8 @@ void MapDocument::buildRoom(MapRoom &out, Room *room, QList<QLineF> &walls)
                     if (dx * dx + dz * dz < 4.0f)
                         continue;
 
-                    QPointF q0 = roomSourceToMap(room, p0.x, p0.z);
-                    QPointF q1 = roomSourceToMap(room, p1.x, p1.z);
+                    QPointF q0 = roomPoint(room, p0.x, p0.z);
+                    QPointF q1 = roomPoint(room, p1.x, p1.z);
                     if (q0.x() > q1.x()
                         || (q0.x() == q1.x() && q0.y() > q1.y())) {
                         std::swap(q0, q1);
@@ -414,8 +458,10 @@ void MapDocument::buildRoom(MapRoom &out, Room *room, QList<QLineF> &walls)
                 direction = QPointF(0.0, highEnd ? -1.0 : 1.0);
             }
 
-            const QPointF point = roomSourceToMap(
+            const QPointF point = roomPoint(
                 sourceRoom, (lo.x + hi.x) * 0.5f, (lo.z + hi.z) * 0.5f);
+            if (roomRotates(sourceRoom))
+                direction = QPointF(-direction.x(), -direction.y());
             const QString key = QStringLiteral("%1,%2")
                 .arg(point.x(), 0, 'f', 2).arg(point.y(), 0, 'f', 2);
             if (!stairCenters.contains(key)) {
@@ -432,7 +478,7 @@ void MapDocument::buildRoom(MapRoom &out, Room *room, QList<QLineF> &walls)
     // 把通向本层的向下楼梯也显示出来。
     if (out.stairs.isEmpty() && m_roomManager != nullptr) {
         for (const VerticalLinkDef &link : m_roomManager->building().verticalLinks) {
-            if (link.upper != room->def.id)
+            if (link.upper != room->def.id || !m_roomManager->linkActive(link))
                 continue;
             Room *lowerRoom = m_roomManager->room(link.lower);
             collectRoomStairs(lowerRoom, stairCenters);
@@ -458,7 +504,7 @@ void MapDocument::buildDoors(MapFloor &floor)
         MapDoor entry;
         entry.room = door->roomId();
         entry.marker = door->markerId();
-        entry.position = roomSourceToMap(room, local.x, local.z);
+        entry.position = roomPoint(room, local.x, local.z);
         entry.door = door;
         floor.doors.append(entry);
     }
@@ -491,7 +537,7 @@ QPointF MapDocument::playerMapPoint(const Vec3 &world) const
     if (room == nullptr)
         return {};
     const Vec3 local = roomLocalFromWorld(room, world, m_scale);
-    return roomSourceToMap(room, local.x, local.z);
+    return roomPoint(room, local.x, local.z);
 }
 
 QPointF MapDocument::playerMapDirection(const Vec3 &worldPos,
@@ -506,5 +552,8 @@ QPointF MapDocument::playerMapDirection(const Vec3 &worldPos,
     // 整栋楼的 flipX 是绕 X 轴 180°，漏掉它会让方向的 Z 分量反号。
     const Transform inv = room->getGlobalTransform().inverseTransform();
     const Vec3 local = worldDir * inv.rotation;
-    return QPointF(local.x, -local.z);
+    QPointF direction(local.x, -local.z);
+    if (roomRotates(room))
+        direction = QPointF(-direction.x(), -direction.y());
+    return direction;
 }

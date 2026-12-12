@@ -43,9 +43,9 @@ struct StoryScript
 };
 
 // 读取 assets/story/movie_text.json 的 KaiChangBai 作为开场白，
-// 缺失时回退到 opening.json；plots.json 提供从 export 提取的文本。
-// plots_custom.json 是手写脚本，用来覆盖同名 plot/module，并携带我们自己的
-// command 步骤；原始的 raw 步骤只留在 plots.json 里作为迁移参考，不执行。
+// custom/opening.json 带命令时覆盖开场白；plots.json 提供从 export 提取的文本。
+// custom/<plotId>.json 是手写脚本，按 plot/module 覆盖同名内容，并携带我们
+// 自己的 command 步骤；原始的 raw 步骤只留在 plots.json 里作为迁移参考，不执行。
 class StoryCatalog
 {
 public:

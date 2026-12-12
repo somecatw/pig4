@@ -19,6 +19,8 @@ QVector<int> labTargetBoard()
 LabPuzzle::LabPuzzle(const PuzzleDef &def, MeshActor *sprite, QObject *parent)
     : Puzzle(def, sprite, parent)
     , m_board(labInitialBoard())
+    , m_readerOnly(def.config.value("readerOnly").toBool(false))
+    , m_readerOpen(m_readerOnly)
     , m_event(def.config.value("event").toString(
           QStringLiteral("puzzle_6N_lab.solved")))
     , m_solvedText(def.config.value("solvedText").toString(
@@ -31,14 +33,12 @@ QString LabPuzzle::debugStateText() const
     return m_solved ? QStringLiteral("Solved") : QString();
 }
 
-void LabPuzzle::interact(const QString &selectedItemId)
+void LabPuzzle::interact(const QString &)
 {
+    // 八数码阶段不需要门禁卡；只有滑块还原、刷卡器露出之后，
+    // 刷卡/拖卡的操作才要求 idcard（由 view 的 swipe 事件检查）。
     if (m_solved)
         return;
-    if (selectedItemId != QStringLiteral("idcard")) {
-        emit noticeRequested(QStringLiteral("需要一个门禁卡。"));
-        return;
-    }
     emit openViewRequested();
 }
 
@@ -83,7 +83,7 @@ void LabPuzzle::sendState(PuzzleView *view, bool solvedNow)
         view->applyEvent(PuzzleViewEvent{
             QString::fromLatin1(LabViewEvents::Feedback),
             {{QString::fromLatin1(LabViewEvents::Text),
-              QStringLiteral("机关解除，请刷卡。")},
+              QStringLiteral("需要刷卡。")},
              {QString::fromLatin1(LabViewEvents::DurationMs), 1800}}
         });
     }
@@ -198,13 +198,15 @@ bool LabPuzzle::restoreState(const QJsonObject &state, QString *errorMessage)
         restored[i] = tile;
     }
     m_board = restored;
-    m_readerOpen = state.value(QStringLiteral("readerOpen")).toBool(false);
+    m_readerOpen = m_readerOnly || state.value(QStringLiteral("readerOpen")).toBool(false);
     m_solved = state.value(QStringLiteral("solved")).toBool(false);
     return true;
 }
 
-QImage initialLabImage()
+QImage initialLabImage(const PuzzleDef &def)
 {
+    if (def.config.value("readerOnly").toBool(false))
+        return LabArt::readerImage();
     return LabArt::gridPanelImage(labInitialBoard());
 }
 

@@ -1,23 +1,18 @@
 #include "optionsui.h"
-#include "savegame.h"
 
 #include <QCheckBox>
-#include <QDateTime>
-#include <QFileInfo>
+#include <QComboBox>
 #include <QFrame>
 #include <QHBoxLayout>
-#include <QJsonObject>
-#include <QKeyEvent>
 #include <QLabel>
 #include <QPushButton>
-#include <QStackedWidget>
+#include <QSlider>
 #include <QToolButton>
 #include <QVBoxLayout>
 
-OptionsOverlay::OptionsOverlay(RoomNameResolver roomNameResolver,
+OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit,
                                QWidget *parent)
     : OverlayContent(parent)
-    , m_roomNameResolver(std::move(roomNameResolver))
 {
     setObjectName(QStringLiteral("optionsOverlay"));
     setAttribute(Qt::WA_StyledBackground, true);
@@ -61,22 +56,23 @@ OptionsOverlay::OptionsOverlay(RoomNameResolver roomNameResolver,
         "QCheckBox[optCheck=\"true\"]::indicator:checked {"
         "  background-color: #d8d8d8;"
         "}"
-        "QPushButton[slotBtn=\"true\"] {"
-        "  background-color: rgba(28, 28, 34, 210);"
-        "  color: #f0f0f0;"
-        "  border: 1px solid #666666;"
-        "  padding: 8px 12px;"
-        "  text-align: left;"
-        "  font-size: 13px;"
+        "QLabel[optValue=\"true\"] {"
+        "  color: #b8b8c2;"
+        "  font-size: 14px;"
         "}"
-        "QPushButton[slotBtn=\"true\"]:hover {"
-        "  background-color: rgba(54, 72, 54, 230);"
-        "  border-color: #7dff7d;"
-        "}"
-        "QPushButton[slotBtn=\"true\"]:disabled {"
-        "  color: #777777;"
-        "  border-color: #3a3a3a;"
-        "}");
+        "QSlider::groove:horizontal {"
+        "  height: 4px; background: #4a4a52; border-radius: 2px; }"
+        "QSlider::sub-page:horizontal {"
+        "  background: #7dff7d; border-radius: 2px; }"
+        "QSlider::handle:horizontal {"
+        "  width: 12px; margin: -5px 0; border-radius: 6px;"
+        "  background: #e0e0e4; }"
+        "QComboBox {"
+        "  background: #181818; color: #f0f0f0; border: 1px solid #555555;"
+        "  padding: 1px 6px; }"
+        "QComboBox QAbstractItemView {"
+        "  background: #181818; color: #f0f0f0;"
+        "  selection-background-color: #364836; }");
 
     auto *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -107,23 +103,18 @@ OptionsOverlay::OptionsOverlay(RoomNameResolver roomNameResolver,
     topBar->addWidget(closeBtn);
     cardLayout->addLayout(topBar);
 
-    m_stack = new QStackedWidget(card);
-    cardLayout->addWidget(m_stack, 1);
-
-    // Page 0: 选项主菜单
-    auto *mainPage = new QWidget(m_stack);
-    auto *mainLayout = new QVBoxLayout(mainPage);
+    auto *mainLayout = new QVBoxLayout();
     mainLayout->setContentsMargins(8, 0, 14, 8);
     mainLayout->setSpacing(14);
 
-    auto *title = new QLabel(QStringLiteral("选项"), mainPage);
+    auto *title = new QLabel(QStringLiteral("选项"), card);
     title->setObjectName(QStringLiteral("optionsTitle"));
     title->setAlignment(Qt::AlignCenter);
     mainLayout->addWidget(title);
     mainLayout->addSpacing(8);
 
     auto addActionButton = [&](const QString &text, auto slot) {
-        auto *btn = new QPushButton(text, mainPage);
+        auto *btn = new QPushButton(text, card);
         btn->setProperty("optItem", true);
         btn->setCursor(Qt::PointingHandCursor);
         btn->setFocusPolicy(Qt::NoFocus);
@@ -132,16 +123,73 @@ OptionsOverlay::OptionsOverlay(RoomNameResolver roomNameResolver,
         return btn;
     };
 
-    addActionButton(QStringLiteral("保存游戏"), &OptionsOverlay::showSavePage);
-    addActionButton(QStringLiteral("读取游戏"), &OptionsOverlay::showLoadPage);
+    addActionButton(QStringLiteral("存档 / 读档"), [this] {
+        emit timelineRequested();
+    });
+
+    auto addSettingRow = [&](const QString &labelText) {
+        auto *row = new QHBoxLayout();
+        row->setSpacing(8);
+        row->addStretch(1);
+        auto *lbl = new QLabel(labelText, card);
+        lbl->setProperty("optRowLabel", true);
+        row->addWidget(lbl);
+        return row;
+    };
+
+    auto *sensRow = addSettingRow(QStringLiteral("灵敏度"));
+    m_sensitivitySlider = new QSlider(Qt::Horizontal, card);
+    m_sensitivitySlider->setRange(20, 300);
+    m_sensitivitySlider->setSingleStep(10);
+    m_sensitivitySlider->setPageStep(20);
+    m_sensitivitySlider->setValue(qRound(mouseSensitivity * 100.0));
+    m_sensitivitySlider->setFixedWidth(110);
+    m_sensitivitySlider->setFocusPolicy(Qt::NoFocus);
+    m_sensitivitySlider->setCursor(Qt::PointingHandCursor);
+    sensRow->addWidget(m_sensitivitySlider);
+    m_sensitivityValue = new QLabel(card);
+    m_sensitivityValue->setProperty("optValue", true);
+    m_sensitivityValue->setFixedWidth(40);
+    m_sensitivityValue->setText(
+        QString::number(m_sensitivitySlider->value() / 100.0, 'f', 1)
+        + QStringLiteral("×"));
+    sensRow->addWidget(m_sensitivityValue);
+    sensRow->addStretch(1);
+    mainLayout->addLayout(sensRow);
+    connect(m_sensitivitySlider, &QSlider::valueChanged, this,
+            [this](int value) {
+        const double sensitivity = value / 100.0;
+        m_sensitivityValue->setText(QString::number(sensitivity, 'f', 1)
+                                    + QStringLiteral("×"));
+        emit sensitivityChanged(sensitivity);
+    });
+
+    auto *fpsRow = addSettingRow(QStringLiteral("帧率上限"));
+    m_fpsCombo = new QComboBox(card);
+    m_fpsCombo->addItem(QStringLiteral("60"), 60);
+    m_fpsCombo->addItem(QStringLiteral("120"), 120);
+    m_fpsCombo->addItem(QStringLiteral("不限"), 0);
+    m_fpsCombo->setFixedWidth(90);
+    m_fpsCombo->setFocusPolicy(Qt::NoFocus);
+    m_fpsCombo->setCursor(Qt::PointingHandCursor);
+    const int fpsIndex = m_fpsCombo->findData(fpsLimit);
+    if (fpsIndex >= 0)
+        m_fpsCombo->setCurrentIndex(fpsIndex);
+    fpsRow->addWidget(m_fpsCombo);
+    fpsRow->addStretch(1);
+    mainLayout->addLayout(fpsRow);
+    connect(m_fpsCombo, &QComboBox::currentIndexChanged, this,
+            [this](int index) {
+        emit fpsLimitChanged(m_fpsCombo->itemData(index).toInt());
+    });
 
     auto addCheckRow = [&](const QString &labelText, bool checked) {
         auto *row = new QHBoxLayout();
         row->setSpacing(16);
         row->addStretch(1);
-        auto *lbl = new QLabel(labelText, mainPage);
+        auto *lbl = new QLabel(labelText, card);
         lbl->setProperty("optRowLabel", true);
-        auto *chk = new QCheckBox(mainPage);
+        auto *chk = new QCheckBox(card);
         chk->setProperty("optCheck", true);
         chk->setChecked(checked);
         chk->setFocusPolicy(Qt::NoFocus);
@@ -160,146 +208,10 @@ OptionsOverlay::OptionsOverlay(RoomNameResolver roomNameResolver,
     addActionButton(QStringLiteral("退出游戏"), &OptionsOverlay::quitRequested);
     mainLayout->addStretch(1);
 
-    // Page 1: 保存/读取槽位列表
-    auto *slotPage = new QWidget(m_stack);
-    auto *slotLayout = new QVBoxLayout(slotPage);
-    slotLayout->setContentsMargins(4, 0, 10, 4);
-    slotLayout->setSpacing(10);
-
-    m_slotTitle = new QLabel(QStringLiteral("保存游戏"), slotPage);
-    m_slotTitle->setObjectName(QStringLiteral("optionsTitle"));
-    m_slotTitle->setAlignment(Qt::AlignCenter);
-    slotLayout->addWidget(m_slotTitle);
-
-    m_slotListLayout = new QVBoxLayout();
-    m_slotListLayout->setSpacing(8);
-    slotLayout->addLayout(m_slotListLayout);
-    slotLayout->addStretch(1);
-
-    auto *backBtn = new QPushButton(QStringLiteral("返回"), slotPage);
-    backBtn->setProperty("optItem", true);
-    backBtn->setCursor(Qt::PointingHandCursor);
-    backBtn->setFocusPolicy(Qt::NoFocus);
-    connect(backBtn, &QPushButton::clicked, this, &OptionsOverlay::showMainPage);
-    slotLayout->addWidget(backBtn, 0, Qt::AlignHCenter);
-
-    m_stack->addWidget(mainPage);
-    m_stack->addWidget(slotPage);
+    cardLayout->addLayout(mainLayout, 1);
 
     centerRow->addWidget(card);
     centerRow->addStretch(1);
     outer->addLayout(centerRow);
     outer->addStretch(1);
-
-    showMainPage();
-}
-
-void OptionsOverlay::showMainPage()
-{
-    m_stack->setCurrentIndex(0);
-}
-
-void OptionsOverlay::showSavePage()
-{
-    m_slotMode = SlotMode::Save;
-    m_slotTitle->setText(QStringLiteral("保存游戏"));
-    rebuildSlotList(SlotMode::Save);
-    m_stack->setCurrentIndex(1);
-}
-
-void OptionsOverlay::showLoadPage()
-{
-    m_slotMode = SlotMode::Load;
-    m_slotTitle->setText(QStringLiteral("读取游戏"));
-    rebuildSlotList(SlotMode::Load);
-    m_stack->setCurrentIndex(1);
-}
-
-void OptionsOverlay::rebuildSlotList(SlotMode mode)
-{
-    while (QLayoutItem *item = m_slotListLayout->takeAt(0)) {
-        if (QWidget *w = item->widget())
-            w->deleteLater();
-        delete item;
-    }
-
-    auto addSlot = [&](const QString &title, const QString &path) {
-        bool exists = false;
-        const QString text = formatSlotLabel(title, path, &exists);
-        auto *btn = new QPushButton(text, this);
-        btn->setProperty("slotBtn", true);
-        btn->setCursor(Qt::PointingHandCursor);
-        btn->setFocusPolicy(Qt::NoFocus);
-        if (mode == SlotMode::Load && !exists)
-            btn->setEnabled(false);
-        connect(btn, &QPushButton::clicked, this, [this, mode, path] {
-            if (mode == SlotMode::Save)
-                emit saveSlotRequested(path);
-            else
-                emit loadSlotRequested(path);
-        });
-        m_slotListLayout->addWidget(btn);
-    };
-
-    for (int slot = 1; slot <= 3; ++slot)
-        addSlot(QStringLiteral("存档 %1").arg(slot), SaveGame::slotPath(slot));
-
-    if (mode == SlotMode::Load) {
-        for (int i = 0; i < 3; ++i)
-            addSlot(QStringLiteral("自动存档 %1").arg(i + 1),
-                    SaveGame::autoSavePath(i));
-    }
-}
-
-QString OptionsOverlay::formatSlotLabel(const QString &title,
-                                        const QString &path,
-                                        bool *existsOut) const
-{
-    if (!QFileInfo::exists(path)) {
-        if (existsOut != nullptr)
-            *existsOut = false;
-        return title + QStringLiteral("\n（空）");
-    }
-
-    QJsonObject root;
-    if (!SaveGame::readFile(path, &root)) {
-        if (existsOut != nullptr)
-            *existsOut = false;
-        return title + QStringLiteral("\n（存档损坏）");
-    }
-
-    if (existsOut != nullptr)
-        *existsOut = true;
-
-    const QString roomId = root.value(QStringLiteral("player"))
-                               .toObject()
-                               .value(QStringLiteral("room"))
-                               .toString();
-    QString roomName = roomId;
-    if (m_roomNameResolver) {
-        const QString resolved = m_roomNameResolver(roomId);
-        if (!resolved.isEmpty())
-            roomName = resolved;
-    }
-    if (roomName.isEmpty())
-        roomName = QStringLiteral("未知区域");
-
-    QString timeText = root.value(QStringLiteral("savedAt")).toString();
-    const QDateTime dt = QDateTime::fromString(timeText, Qt::ISODate);
-    if (dt.isValid())
-        timeText = dt.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
-
-    return QStringLiteral("%1 · %2\n%3").arg(title, roomName, timeText);
-}
-
-bool OptionsOverlay::handleContentKey(QKeyEvent *evt)
-{
-    if (evt->key() == Qt::Key_Escape && !evt->isAutoRepeat()) {
-        if (m_stack->currentIndex() != 0)
-            showMainPage();
-        else
-            emit closeRequested();
-        return true;
-    }
-    return OverlayContent::handleContentKey(evt);
 }

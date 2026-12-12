@@ -1,0 +1,40 @@
+{
+  "room": "room_dining2",
+  "markers": [
+    {
+      "name": "PH_SPR_item_chest2",
+      "type": "SPR",
+      "id": "item_chest2",
+      "position": [
+        610.5233,
+        16.083025,
+        639.8408
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        -0.258817,
+        0.965926,
+        0.0
+      ],
+      "basisZ": [
+        -0.965926,
+        -0.258817,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.00007
+      ],
+      "thickness": 0.999996,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "item_chest2",
+      "texture": "",
+      "billboard": false
+    }
+  ]
+}

@@ -86,6 +86,7 @@ void DoorSystem::applyLock(const LockDef &lock)
         return;
     }
     door->setLock(lock.type, lock.id, lock.label, lock.directRoom);
+    door->setOneWayRoom(lock.oneWayRoom);
     syncCollider(door);
     qDebug() << "door lock:" << lock.room << lock.marker
              << lock.type << lock.id << "state" << int(door->state());
@@ -228,6 +229,12 @@ DoorSystem::Query DoorSystem::query(const Door *door, const QString &selectedIte
         return result;
     }
 
+    if (!door->oneWayRoom().isEmpty() && currentRoom != door->oneWayRoom()) {
+        result.prompt = openPrompt;
+        result.action = Action::None;
+        return result;
+    }
+
     if (door->isLocked()) {
         // 站在 directRoom 这一侧时，门虽然锁着，但反锁就在手边，
         // 可以直接打开；钥匙那行仍然显示，作为另一侧的说明。
@@ -296,6 +303,12 @@ DoorSystem::Action DoorSystem::interact(Door *door, const QString &selectedItemI
         return Action::Close;
     }
 
+    if (!door->oneWayRoom().isEmpty() && currentRoom != door->oneWayRoom()) {
+        if (notice != nullptr)
+            *notice = QStringLiteral("不能从这一侧打开。");
+        return Action::None;
+    }
+
     if (door->isLocked()) {
         const bool directHere = !door->lockDirectRoom().isEmpty()
                              && door->lockDirectRoom() == currentRoom;
@@ -349,6 +362,20 @@ void DoorSystem::applyAction(Door *door, const QString &action)
     syncCollider(door);
 }
 
+void DoorSystem::onRoomEntered(const QString &roomId)
+{
+    if (roomId.isEmpty())
+        return;
+    for (Door *door : m_doors) {
+        if (door == nullptr || door->oneWayRoom().isEmpty())
+            continue;
+        if (door->isOpen() && roomId != door->oneWayRoom()) {
+            door->close();
+            syncCollider(door);
+        }
+    }
+}
+
 void DoorSystem::closeAndLock(Door *door)
 {
     if (door == nullptr)
@@ -379,4 +406,16 @@ void DoorSystem::syncCollider(Door *door)
     // 窗户永远挡人，门只在关着/锁住时挡人。
     const bool enabled = door->isWindow() || !door->isOpen();
     m_stage->setDynamicColliderEnabled(*it, enabled);
+}
+
+void DoorSystem::rebindCollider(Door *door)
+{
+    if (door == nullptr || m_stage == nullptr || !door->hasColliderVolume())
+        return;
+    const int oldId = m_colliderIds.take(door);
+    if (oldId != 0)
+        m_stage->removeDynamicCollider(oldId);
+    m_colliderIds.insert(door, m_stage->addDynamicCollider(
+        door->colliderTransform(), door->colliderHalfSize(), true));
+    syncCollider(door);
 }

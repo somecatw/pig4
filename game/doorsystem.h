@@ -42,9 +42,12 @@ public:
                     const QString &currentRoom, QString *notice = nullptr);
 
     void applyAction(Door *door, const QString &action);
+    void onRoomEntered(const QString &roomId);
     void closeAndLock(Door *door);
     void forceOpenAll();
     void syncCollider(Door *door);
+    // 楼层旋转后门的世界位置变了：按新的世界变换重新注册碰撞体。
+    void rebindCollider(Door *door);
 
 private:
     static void (Door::*actionFor(const QString &name))();

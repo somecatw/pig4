@@ -5,8 +5,10 @@
 #include "storycatalog.h"
 
 class DialoguePanel;
+class QHBoxLayout;
 class QPushButton;
 class QTimer;
+class StoryBackgroundLayer;
 class StoryCgLayer;
 class StoryPortraitLayer;
 
@@ -34,6 +36,10 @@ public:
     void showCg(const QString &name, const QString &transition = QString());
     void clearCg(bool immediate = false);
 
+    // 常驻场景背景：在 CG/立绘层之下铺满视口，直到剧情结束或再次设置。
+    void setBackground(const QString &name);
+    void clearBackground();
+
     void setScript(const StoryScript &script);
     void clearScript();
 
@@ -48,6 +54,8 @@ signals:
     void storyFinished();
     // 命令在正常推进或快进经过该步骤时触发；未注册的命令由接收方 pass。
     void commandRequested(const StoryCommand &command, const QString &storyKey);
+    // select 命令的选项被选中（快进时自动选第一个）。
+    void choiceSelected(int index, const QString &option, const QString &storyKey);
 
 protected:
     bool handleContentKey(QKeyEvent *evt) override;
@@ -55,10 +63,16 @@ protected:
     void mousePressEvent(QMouseEvent *evt) override;
 
 private:
+    StoryBackgroundLayer *m_backgroundLayer = nullptr;
     StoryCgLayer *m_cgLayer = nullptr;
     StoryPortraitLayer *m_portraitLayer = nullptr;
     DialoguePanel *m_panel = nullptr;
     QPushButton *m_fastForwardButton = nullptr;
+    QWidget *m_choiceLayer = nullptr;
+    QHBoxLayout *m_choiceLayout = nullptr;
+    QList<QPushButton *> m_choiceButtons;
+    QStringList m_choiceOptions;
+    bool m_waitingForChoice = false;
 
     QList<StoryStep> m_steps;
     QString m_storyKey;
@@ -81,6 +95,9 @@ private:
     void finishTypingCurrentLine();
     void setFastForwarding(bool enabled);
     void finishStory();
+    void showChoice(const QStringList &options);
+    void hideChoice();
+    void chooseOption(int index);
 };
 
 #endif // STORYUI_H

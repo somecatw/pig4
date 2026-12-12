@@ -1,0 +1,109 @@
+{
+  "room": "room_gym",
+  "markers": [
+    {
+      "name": "PH_SPR_puzzle_gym",
+      "type": "SPR",
+      "id": "puzzle_gym",
+      "position": [
+        149.7222,
+        18.4641,
+        -493.263
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "puzzle_gym",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_gym_secret",
+      "type": "SPR",
+      "id": "gym_secret",
+      "position": [
+        53.0861,
+        18.4641,
+        -492.5119
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "gym_secret",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_DOOR_gym_6w",
+      "type": "DOOR",
+      "id": "gym_6w",
+      "position": [
+        151.108,
+        15.0,
+        -505.914
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14.6,
+        30.0
+      ],
+      "thickness": 4.0,
+      "side": "",
+      "openAngle": 1.57,
+      "style": "default",
+      "asset": "../shared/props/door_9_engine.obj"
+    }
+  ]
+}

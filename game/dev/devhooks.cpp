@@ -1,5 +1,5 @@
 #include "devhooks.h"
-
+#include "albumview.h"
 #include "door.h"
 #include "doorsystem.h"
 #include "gameobject.h"
@@ -8,7 +8,11 @@
 #include "itemui.h"
 #include "mainwindow.h"
 #include "mathbase.h"
+#include "mediapool.h"
 #include "password/passwordkeypadview.h"
+#include "predicate.h"
+#include "saveslot.h"
+#include "savetimeline.h"
 #include "puzzle.h"
 #include "puzzleui.h"
 #include "room.h"
@@ -16,15 +20,25 @@
 #include "shard_pink/shardpinkpuzzle.h"
 #include "stage3d.h"
 #include "storyui.h"
+#include "titleview.h"
 #include "transform.h"
 
 #include <QColor>
 #include <QCoreApplication>
 #include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QTimer>
+
+#include <cmath>
 
 namespace {
 
@@ -230,6 +244,179 @@ void DevHooks::startup(MainWindow &window)
             qWarning() << "PIG4_SAVE failed:" << error;
     }
 
+    // PIG4_SAVE_SELFTEST=1：无界面自检存档树数据层（建议配合 PIG4_SAVE_DIR）。
+    if (qEnvironmentVariableIsSet("PIG4_SAVE_SELFTEST")) {
+        SaveSlotStore store;
+        QString selftestError;
+
+        QJsonObject state1;
+        state1.insert(QStringLiteral("world"),
+                      QJsonObject{{QStringLiteral("facts"), QJsonArray()}});
+        state1.insert(QStringLiteral("player"),
+                      QJsonObject{{QStringLiteral("room"),
+                                   QStringLiteral("room_301")}});
+        QImage thumb(320, 180, QImage::Format_RGB32);
+        thumb.fill(QColor(20, 60, 40));
+
+        SaveSlotInfo slot;
+        const bool created = store.createSlot(
+            state1, QStringLiteral("room_301"), QStringLiteral("三楼·301房"),
+            12, thumb, &slot, &selftestError);
+        qDebug() << "selftest create:" << created << slot.id << store.savesRoot()
+                 << selftestError;
+
+        QJsonObject state2;
+        state2.insert(QStringLiteral("world"),
+                      QJsonObject{{QStringLiteral("facts"),
+                                   QJsonArray{QStringLiteral("got.gold_key")}}});
+        state2.insert(QStringLiteral("player"),
+                      QJsonObject{{QStringLiteral("room"),
+                                   QStringLiteral("room_303")}});
+        int node2 = -1;
+        const bool appended = store.appendNode(
+            slot.id, state2, QStringLiteral("manual"),
+            QStringLiteral("room_303"), QStringLiteral("三楼·303房"), 70,
+            QImage(), &node2, &selftestError);
+        qDebug() << "selftest append:" << appended << "node" << node2
+                 << selftestError;
+
+        QList<SaveSlotInfo> slotList;
+        store.listSlots(&slotList, &selftestError);
+        qDebug() << "selftest list:" << slotList.size()
+                 << (slotList.isEmpty() ? QString() : slotList.first().id)
+                 << "nodes" << (slotList.isEmpty() ? 0 : slotList.first().nodeCount);
+
+        SaveSlotStore::SlotData data;
+        const bool loaded = store.loadSlot(slot.id, &data, &selftestError);
+        qDebug() << "selftest load:" << loaded << "head" << data.info.head
+                 << "nodes" << data.nodes.size() << selftestError;
+
+        QJsonObject nodeState;
+        const bool got = store.loadNodeState(slot.id, node2, &nodeState,
+                                             &selftestError);
+        qDebug() << "selftest node state:" << got
+                 << nodeState.value(QStringLiteral("player")).toObject()
+                        .value(QStringLiteral("room")).toString()
+                 << selftestError;
+
+        const bool headSet = store.setHead(slot.id, 1, &selftestError);
+        qDebug() << "selftest setHead:" << headSet << selftestError;
+
+        // 从 root 再存一个节点，制造一条分支（UI 演示用）。
+        int branchNode = -1;
+        const bool branched = store.appendNode(
+            slot.id, state2, QStringLiteral("manual"),
+            QStringLiteral("room_305"), QStringLiteral("三楼·305房"), 90,
+            QImage(), &branchNode, &selftestError);
+        const bool headRestored = store.setHead(slot.id, node2, &selftestError);
+        qDebug() << "selftest branch:" << branched << "node" << branchNode
+                 << "head restored" << headRestored << selftestError;
+
+        SaveSlotInfo doomed;
+        store.createSlot(state1, QStringLiteral("room_301"),
+                         QStringLiteral("待删槽位"), 0, QImage(), &doomed,
+                         &selftestError);
+
+        // 删节点：1←2←3 中删掉 2，验证 3 改挂到 1 且 head 不动；
+        // 再删 head（3），验证 head 回退到 1；根节点必须拒绝。
+        int doomedChild = -1;
+        int doomedGrand = -1;
+        store.appendNode(doomed.id, state1, QStringLiteral("manual"),
+                         QStringLiteral("room_303"), QStringLiteral("三楼·303房"),
+                         30, QImage(), &doomedChild, &selftestError);
+        store.appendNode(doomed.id, state1, QStringLiteral("manual"),
+                         QStringLiteral("room_305"), QStringLiteral("三楼·305房"),
+                         40, QImage(), &doomedGrand, &selftestError);
+        const bool middleDeleted = store.deleteNode(doomed.id, doomedChild,
+                                                    &selftestError);
+        SaveSlotStore::SlotData afterMiddle;
+        int grandParent = -2;
+        int headAfterMiddle = -1;
+        if (store.loadSlot(doomed.id, &afterMiddle, &selftestError)) {
+            headAfterMiddle = afterMiddle.info.head;
+            for (const SaveNodeInfo &node : afterMiddle.nodes) {
+                if (node.id == doomedGrand)
+                    grandParent = node.parent;
+            }
+        }
+        const bool headDeleted = store.deleteNode(doomed.id, doomedGrand,
+                                                  &selftestError);
+        SaveSlotStore::SlotData afterHead;
+        int headAfterDelete = -2;
+        if (store.loadSlot(doomed.id, &afterHead, &selftestError))
+            headAfterDelete = afterHead.info.head;
+        const bool rootRefused = !store.deleteNode(doomed.id, 1, &selftestError);
+
+        qDebug() << "selftest delete node:" << middleDeleted
+                 << "reparented" << grandParent << "head" << headAfterMiddle
+                 << "head delete" << headDeleted << "head ->" << headAfterDelete
+                 << "root refused" << rootRefused;
+
+        const bool slotDeleted = store.deleteSlot(doomed.id, &selftestError);
+        qDebug() << "selftest delete slot:" << slotDeleted << doomed.id
+                 << selftestError;
+    }
+
+    // PIG4_FLAG=flag.a,flag.b：显式注入事实（放在读档之后，方便测试 predicate）。
+    const QString flagList = qEnvironmentVariable("PIG4_FLAG");
+    if (!flagList.isEmpty()) {
+        for (const QString &fact : flagList.split(',', Qt::SkipEmptyParts)) {
+            const QString trimmed = fact.trimmed();
+            if (!trimmed.isEmpty())
+                window.worldState.setFact(trimmed);
+        }
+    }
+
+    // PIG4_LEAF=item.gold_key,here.room_301：逐个求值事实/resolver 叶子。
+    const QString leafList = qEnvironmentVariable("PIG4_LEAF");
+    if (!leafList.isEmpty()) {
+        for (const QString &leaf : leafList.split(',', Qt::SkipEmptyParts)) {
+            bool value = false;
+            QString leafError;
+            if (window.worldState.evaluateLeaf(leaf.trimmed(), &value, &leafError))
+                qDebug() << "world leaf:" << leaf.trimmed() << "=" << value;
+            else
+                qWarning() << "world leaf error:" << leaf.trimmed() << leafError;
+        }
+    }
+
+    // PIG4_PRED='{"all":["item.gold_key"]}'：求值结构化条件并打印原因。
+    const QString predText = qEnvironmentVariable("PIG4_PRED");
+    if (!predText.isEmpty()) {
+        QJsonParseError parseError{};
+        const QJsonDocument doc = QJsonDocument::fromJson(predText.toUtf8(), &parseError);
+        if (parseError.error != QJsonParseError::NoError) {
+            qWarning() << "PIG4_PRED parse error:" << parseError.errorString();
+        } else {
+            const QJsonValue node = doc.isArray()
+                ? QJsonValue(doc.array())
+                : doc.isObject() ? QJsonValue(doc.object()) : QJsonValue();
+            const Predicate::Result result = Predicate::evaluate(node, window.worldState);
+            qDebug() << "world predicate:"
+                     << (result.ok ? (result.value ? "true" : "false") : "error")
+                     << "detail:" << result.detail;
+        }
+    }
+
+    // PIG4_TARGET_AVAILABLE=room_id/marker_id：打印交互目标的前置条件结果。
+    const QString targetProbe = qEnvironmentVariable("PIG4_TARGET_AVAILABLE");
+    if (!targetProbe.isEmpty() && window.roomManager != nullptr) {
+        const QStringList parts = targetProbe.split('/');
+        if (parts.size() == 2) {
+            for (const InteractTarget &target :
+                 window.roomManager->interactables()) {
+                if (target.room == nullptr || target.room->def.id != parts.at(0)
+                    || target.id != parts.at(1)) {
+                    continue;
+                }
+                qDebug() << "target available:" << targetProbe << "="
+                         << window.targetAvailable(target)
+                         << "collected" << target.collected
+                         << "storyPlayed" << target.storyPlayed;
+            }
+        }
+    }
+
     // PIG4_OPEN_PUZZLE=puzzle_303 直接触发某个 puzzle。放在 LOAD 之后，
     // 这样调试时可以先读档再打开机关，界面会显示读档后的状态。
     const QString openPuzzleTest = qEnvironmentVariable("PIG4_OPEN_PUZZLE");
@@ -244,6 +431,162 @@ void DevHooks::startup(MainWindow &window)
 
     if (qEnvironmentVariableIsSet("PIG4_OPEN_MAP"))
         window.openMap();
+    if (qEnvironmentVariableIsSet("PIG4_OPEN_OPTIONS"))
+        window.openOptionsMenu();
+
+    // PIG4_WORLD_DUMP=1：启动结束时把事实集合打到日志（无界面测试用）。
+    if (qEnvironmentVariableIsSet("PIG4_WORLD_DUMP")) {
+        for (const QString &fact : window.worldState.sortedFacts())
+            qDebug() << "world fact:" << fact;
+        qDebug() << "world resolvers:"
+                 << window.worldState.resolverPrefixes().join(QStringLiteral(", "));
+    }
+
+    // 时间线调试钩子（先读/存，再开界面，顺序有依赖）。
+    const QString timelineLoad = qEnvironmentVariable("PIG4_TIMELINE_LOAD");
+    if (!timelineLoad.isEmpty()) {
+        QTimer::singleShot(0, &window, [&window, timelineLoad] {
+            const QStringList parts = timelineLoad.split(QStringLiteral(":"));
+            QString error;
+            bool ok = false;
+            if (parts.size() == 2)
+                ok = window.loadTimelineNode(parts.at(0), parts.at(1).toInt(),
+                                             &error);
+            qDebug() << "timeline load:" << ok << error;
+        });
+    }
+    if (qEnvironmentVariableIsSet("PIG4_TIMELINE_SAVE")) {
+        // 先拍照/写笔记后存档时，把保存推迟到这些动作之后。
+        const int photoCount = qEnvironmentVariableIntValue("PIG4_TAKE_PHOTO");
+        const bool notesSeeded = !qEnvironmentVariable("PIG4_NOTES_WRITE").isEmpty();
+        const int saveDelay = (photoCount > 0 || notesSeeded)
+            ? 700 + photoCount * 450 : 0;
+        QTimer::singleShot(saveDelay, &window, [&window] {
+            QString error;
+            const bool ok = window.saveToTimeline(&error);
+            qDebug() << "timeline save:" << ok << error
+                     << "slot" << window.activeSlotId;
+        });
+    }
+    if (qEnvironmentVariableIsSet("PIG4_OPEN_TIMELINE")) {
+        QTimer::singleShot(0, &window, [&window] { window.openSaveTimeline(); });
+    }
+    // PIG4_TIMELINE_SELECT=<nodeId>：打开时间线后选中某个节点（高亮连线截图用）。
+    const QString timelineSelect = qEnvironmentVariable("PIG4_TIMELINE_SELECT");
+    if (!timelineSelect.isEmpty()) {
+        QTimer::singleShot(80, &window, [&window, timelineSelect] {
+            if (window.saveTimelineView != nullptr)
+                window.saveTimelineView->selectNode(timelineSelect.toInt());
+        });
+    }
+
+    // PIG4_TAKE_PHOTO=N：错开时间拍 N 张（等第一帧渲染完）。
+    const int photoCount = qEnvironmentVariableIntValue("PIG4_TAKE_PHOTO");
+    for (int i = 0; i < photoCount; ++i) {
+        QTimer::singleShot(300 + i * 450, &window, [&window] {
+            window.takePhoto();
+        });
+    }
+
+    // PIG4_DROP_PHOTO=1：丢掉内存相册最后一张并回收，验证“无引用才删文件”。
+    if (qEnvironmentVariableIsSet("PIG4_DROP_PHOTO")) {
+        QTimer::singleShot(700 + photoCount * 450 + 500, &window, [&window] {
+            if (window.photos.isEmpty()) {
+                qDebug() << "photo drop: album empty";
+                return;
+            }
+            const PhotoEntry photo = window.photos.takeLast();
+            const QString path = MediaPool::filePath(photo.media);
+            MediaPool::sweepOrphans(window.livePhotoRefs());
+            qDebug() << "photo drop:" << photo.media
+                     << "file exists after sweep" << QFileInfo::exists(path);
+        });
+    }
+
+    // PIG4_OPEN_ALBUM=1 / PIG4_OPEN_NOTES=1：打开对应 meta 界面（截图用）。
+    if (qEnvironmentVariableIsSet("PIG4_OPEN_ALBUM")) {
+        QTimer::singleShot(300 + photoCount * 450 + 500, &window, [&window] {
+            window.openAlbum();
+        });
+    }
+    // PIG4_ALBUM_BIG=<index>：相册打开后再打开某张的大图（截图用）。
+    const QString albumBig = qEnvironmentVariable("PIG4_ALBUM_BIG");
+    if (!albumBig.isEmpty()) {
+        QTimer::singleShot(300 + photoCount * 450 + 900, &window,
+                           [&window, albumBig] {
+            if (window.metaOverlay == nullptr)
+                return;
+            if (auto *album = qobject_cast<AlbumView *>(
+                    window.metaOverlay->content())) {
+                album->showBig(albumBig.toInt());
+            }
+        });
+    }
+    if (qEnvironmentVariableIsSet("PIG4_OPEN_NOTES")) {
+        QTimer::singleShot(400, &window, [&window] { window.openNotes(); });
+    }
+
+    // PIG4_NOTES_WRITE=<text>：给当前槽位（或 pending）写入笔记，验证搬运/加载。
+    const QString notesWrite = qEnvironmentVariable("PIG4_NOTES_WRITE");
+    if (!notesWrite.isEmpty()) {
+        QTimer::singleShot(150, &window, [&window, notesWrite] {
+            const QString path = window.activeSlotId.isEmpty()
+                ? SaveSlotStore::pendingNotesPath()
+                : SaveSlotStore::slotNotesPath(window.activeSlotId);
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QFile file(path);
+            if (file.open(QIODevice::WriteOnly | QIODevice::Text))
+                file.write(notesWrite.toUtf8());
+            qDebug() << "notes seeded:" << path;
+        });
+    }
+
+    // PIG4_MOVE_PROBE=<ms>：切飞行、按住 W 一段时间，打印水平位移。
+    // 用来验证帧率上限不会改变移动速度（不同 fps 设置下距离应当一致）。
+    const int moveProbeMs = qEnvironmentVariableIntValue("PIG4_MOVE_PROBE");
+    if (moveProbeMs > 0) {
+        QTimer::singleShot(400, &window, [&window, moveProbeMs] {
+            QKeyEvent zPress(QEvent::KeyPress, Qt::Key_Z, Qt::NoModifier);
+            QKeyEvent zRelease(QEvent::KeyRelease, Qt::Key_Z, Qt::NoModifier);
+            QCoreApplication::sendEvent(&window, &zPress);
+            QCoreApplication::sendEvent(&window, &zRelease);
+            QKeyEvent wPress(QEvent::KeyPress, Qt::Key_W, Qt::NoModifier);
+            QCoreApplication::sendEvent(&window, &wPress);
+            const Vec3 start = window.camera->camInfo.pos;
+            QTimer::singleShot(moveProbeMs, &window, [&window, start] {
+                QKeyEvent wRelease(QEvent::KeyRelease, Qt::Key_W,
+                                   Qt::NoModifier);
+                QCoreApplication::sendEvent(&window, &wRelease);
+                const Vec3 end = window.camera->camInfo.pos;
+                const float dx = end.x - start.x;
+                const float dz = end.z - start.z;
+                qDebug() << "move probe:" << std::sqrt(dx * dx + dz * dz);
+                QCoreApplication::quit();
+            });
+        });
+    }
+
+    // PIG4_OPEN_TITLE_TIMELINE=1：在标题页点开“读取进度”时间线（截图用）。
+    if (qEnvironmentVariableIsSet("PIG4_OPEN_TITLE_TIMELINE")) {
+        QTimer::singleShot(100, &window, [&window] {
+            if (window.titleView == nullptr || !window.titleView->isVisible())
+                return;
+            const auto buttons = window.titleView->findChildren<QPushButton *>();
+            for (QPushButton *btn : buttons) {
+                if (btn->text().contains(QStringLiteral("读取进度"))) {
+                    btn->click();
+                    break;
+                }
+            }
+        });
+    }
+
+    // PIG4_ENTER_GAME=1：走统一入口开新游戏（重置世界/出生/开场）。
+    if (qEnvironmentVariableIsSet("PIG4_ENTER_GAME")) {
+        QTimer::singleShot(0, &window, [&window] {
+            window.enterGame(MainWindow::GameEntry::NewGame);
+        });
+    }
 
     // PIG4_STORY=opening 或 _4_KaiChangBai:module_1 启动剧情界面。
     const QString storyTest = qEnvironmentVariable("PIG4_STORY");

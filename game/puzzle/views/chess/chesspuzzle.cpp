@@ -33,7 +33,7 @@ ChessPuzzle::ChessPuzzle(const PuzzleDef &def, MeshActor *sprite,
     , m_event(def.config.value("event").toString(
           QStringLiteral("puzzle_1E.solved")))
     , m_solvedText(def.config.value("solvedText").toString(
-          QStringLiteral("三子连线，机关解除")))
+          QStringLiteral("门锁解除。")))
     , m_prompt(def.config.value("prompt").toString(QStringLiteral("下棋")))
 {
 }

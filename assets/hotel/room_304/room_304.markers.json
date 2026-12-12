@@ -1,0 +1,110 @@
+{
+  "room": "room_304",
+  "markers": [
+    {
+      "name": "PH_SPR_hand304",
+      "type": "SPR",
+      "id": "hand304",
+      "position": [
+        146.0217,
+        18.8071,
+        -261.6846
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "hand304",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_hexagram304",
+      "type": "SPR",
+      "id": "hexagram304",
+      "position": [
+        146.0217,
+        18.8071,
+        -278.43
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "hexagram304",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_puzzle_cta_travel",
+      "type": "SPR",
+      "id": "puzzle_cta_travel",
+      "position": [
+        49.6179,
+        18.8071,
+        -268.9436
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "puzzle_cta_travel",
+      "texture": "",
+      "billboard": false
+    }
+  ]
+}

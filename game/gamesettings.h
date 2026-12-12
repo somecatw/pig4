@@ -1,0 +1,17 @@
+#ifndef GAMESETTINGS_H
+#define GAMESETTINGS_H
+
+#include <QString>
+
+// 3D 相关的用户设置，绿色存放：saves/settings.json（随 PIG4_SAVE_DIR 走）。
+struct GameSettings
+{
+    double mouseSensitivity = 1.0;   // 0.2 – 3.0
+    int fpsLimit = 60;               // 60 / 120 / 0 = 不限
+
+    static GameSettings load();
+    bool save() const;
+    static QString filePath();
+};
+
+#endif // GAMESETTINGS_H

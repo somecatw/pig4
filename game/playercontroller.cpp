@@ -16,6 +16,7 @@
 namespace {
 
 constexpr float kMoveSpeed = 40.0f;
+constexpr float kFlySpeed = 120.0f;
 constexpr float kLiftThreshold = 162.0f;
 constexpr float kHeadClearance = 100.0f;
 
@@ -81,6 +82,9 @@ void PlayerController::resetInput()
     m_wasd[0] = m_wasd[1] = m_wasd[2] = m_wasd[3] = false;
     m_dragging = false;
     m_jumpQueued = false;
+    m_spaceHeld = false;
+    m_shiftHeld = false;
+    m_flyKeyHeld = false;
     m_xAcc = 0;
     m_yAcc = 0;
 }
@@ -99,7 +103,19 @@ bool PlayerController::handleKeyPress(int key)
     case Qt::Key_A: m_wasd[1] = true; return true;
     case Qt::Key_S: m_wasd[2] = true; return true;
     case Qt::Key_D: m_wasd[3] = true; return true;
-    case Qt::Key_Space: m_jumpQueued = true; return true;
+    case Qt::Key_Space: m_jumpQueued = true; m_spaceHeld = true; return true;
+    case Qt::Key_Shift: m_shiftHeld = true; return true;
+    case Qt::Key_Z:
+        // 按住不放时系统会自动重复，按下沿才切换。
+        if (!m_flyKeyHeld) {
+            m_flyKeyHeld = true;
+            m_fly = !m_fly;
+            m_falling = false;
+            m_ySpeed = 0.0f;
+            m_jumpQueued = false;
+            qDebug() << "fly mode" << (m_fly ? "on" : "off");
+        }
+        return true;
     default: return false;
     }
 }
@@ -111,6 +127,9 @@ void PlayerController::handleKeyRelease(int key)
     case Qt::Key_A: m_wasd[1] = false; break;
     case Qt::Key_S: m_wasd[2] = false; break;
     case Qt::Key_D: m_wasd[3] = false; break;
+    case Qt::Key_Space: m_spaceHeld = false; break;
+    case Qt::Key_Shift: m_shiftHeld = false; break;
+    case Qt::Key_Z: m_flyKeyHeld = false; break;
     default: break;
     }
 }
@@ -139,18 +158,77 @@ void PlayerController::handleMouseRelease(QMouseEvent *evt)
         m_dragging = false;
 }
 
-void PlayerController::stepMovement(Stage3D *stage, Camera *camera)
+void PlayerController::setLookCaptured(bool on)
+{
+    m_lookCaptured = on;
+    m_dragging = false;
+    m_xAcc = 0;
+    m_yAcc = 0;
+}
+
+void PlayerController::addLookDelta(int dx, int dy)
+{
+    m_xAcc += dx;
+    m_yAcc += dy;
+}
+
+void PlayerController::setLookSensitivity(float sensitivity)
+{
+    m_lookSensitivity = qBound(0.2f, sensitivity, 3.0f);
+}
+
+void PlayerController::stepMovement(Stage3D *stage, Camera *camera,
+                                    float frameScale)
 {
     if (stage == nullptr || camera == nullptr)
         return;
 
-    if (m_dragging) {
-        camera->rotateAroundAxis({0.0f, 1.0f, 0.0f}, -0.01f * m_xAcc);
-        const Transform prev = camera->getTransform();
-        camera->rotateAroundAxis(camera->getTransform().rotation.row(0),
-                                 0.01f * m_yAcc);
-        if (camera->getGlobalTransform().rotation.row(1).y <= 0.0f)
-            camera->setTransform(prev);
+    const float scale = qBound(0.0f, frameScale, 8.0f);
+    const float lookStep = 0.01f * m_lookSensitivity;
+    if (m_fly) {
+        if (m_dragging || m_lookCaptured) {
+            camera->rotateAroundAxis({0.0f, 1.0f, 0.0f}, -lookStep * m_xAcc);
+            camera->rotateAroundAxis(camera->getTransform().rotation.row(0),
+                                     lookStep * m_yAcc);
+            m_xAcc = 0;
+            m_yAcc = 0;
+        }
+
+        const Vec3 forward = camera->camInfo.frame.axisZ;
+        const Vec3 right = camera->camInfo.frame.axisX;
+        const Vec3 down = {0.0f, 1.0f, 0.0f};
+        Vec3 mov = {0.0f, 0.0f, 0.0f};
+        if (m_wasd[0]) mov += forward;
+        if (m_wasd[1]) mov -= right;
+        if (m_wasd[2]) mov -= forward;
+        if (m_wasd[3]) mov += right;
+        if (m_spaceHeld) mov -= down;
+        if (m_shiftHeld) mov += down;
+        if (mov.len() > 1e-5f) {
+            camera->moveToLocalPos(camera->camInfo.pos
+                                   + mov.normalized() * (kFlySpeed * scale));
+        }
+        m_jumpQueued = false;
+        return;
+    }
+
+    if (m_dragging || m_lookCaptured) {
+        camera->rotateAroundAxis({0.0f, 1.0f, 0.0f}, -lookStep * m_xAcc);
+        // 俯仰小步旋转、逐步检查：整段一次转的话，大甩动可能转过 90°，
+        // 又在 270° 之后回到“看起来正常”的朝向，末态检查就漏过去了。
+        float pitchLeft = lookStep * m_yAcc;
+        constexpr float kPitchStep = 0.02f;   // 每步约 1.1°
+        while (std::fabs(pitchLeft) > 1e-6f) {
+            const float step = std::clamp(pitchLeft, -kPitchStep, kPitchStep);
+            const Transform prev = camera->getTransform();
+            camera->rotateAroundAxis(camera->getTransform().rotation.row(0),
+                                     step);
+            if (camera->getGlobalTransform().rotation.row(1).y <= 0.0f) {
+                camera->setTransform(prev);
+                break;
+            }
+            pitchLeft -= step;
+        }
         m_xAcc = 0;
         m_yAcc = 0;
     }
@@ -168,7 +246,7 @@ void PlayerController::stepMovement(Stage3D *stage, Camera *camera)
     if (m_wasd[3]) mov -= left;
 
     if (mov.len() > 1e-5f) {
-        mov = mov.normalized() * kMoveSpeed;
+        mov = mov.normalized() * (kMoveSpeed * scale);
         mov = slideMove(stage, pos, mov);
         const std::set<BoxtestResult> res = stage->boxtest(
             charaBox(pos + mov + Vec3{0.0f, -kLiftThreshold, 0.0f}));
@@ -203,13 +281,13 @@ void PlayerController::stepMovement(Stage3D *stage, Camera *camera)
         }
     }
 
-    const StaticRayHit upHit = stage->raytestStatic({pos, {0.0f, -1.0f, 0.0f}});
-    if (m_ySpeed < 0.0f && upHit.hit && upHit.dis < kHeadClearance) {
+    const SceneRayHit upHit = stage->raytest({pos, {0.0f, -1.0f, 0.0f}});
+    if (m_ySpeed < 0.0f && !upHit.miss() && upHit.dis < kHeadClearance) {
         m_ySpeed = 0.0f;
     } else if (m_ySpeed >= 0.0f && groundHit) {
         const float targetEyeY = groundYMin - EyeHeight;
         const float rise = pos.y - targetEyeY;
-        const bool overheadBlocked = rise > 1.0f && upHit.hit
+        const bool overheadBlocked = rise > 1.0f && !upHit.miss()
             && upHit.dis - rise < kHeadClearance;
         m_ySpeed = 0.0f;
         m_falling = false;
@@ -219,9 +297,9 @@ void PlayerController::stepMovement(Stage3D *stage, Camera *camera)
             camera->moveToLocalPos({pos.x, targetEyeY, pos.z});
     } else {
         m_falling = true;
-        m_ySpeed += 2.0f;
+        m_ySpeed += 2.0f * scale;
         camera->translate(mov);
-        camera->translate({0.0f, m_ySpeed, 0.0f});
+        camera->translate({0.0f, m_ySpeed * scale, 0.0f});
     }
 }
 

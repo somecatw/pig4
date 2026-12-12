@@ -9,8 +9,8 @@ Two sources:
 plots.json parses only "show one line" steps: [speakerId, text] becomes a
 `line`, plain strings become `narration`. Doors, mechanisms, portraits, choices
 and other commands stay under `raw` as migration reference; the runtime ignores
-raw and executes hand-authored commands from assets/story/plots_custom.json.
-This tool never writes plots_custom.json. A human-readable dump is also written
+raw and executes hand-authored commands from assets/story/custom/<plotId>.json.
+This tool never writes the custom directory. A human-readable dump is also written
 to plot_text.txt.
 Run from the pig4 repository root:
 

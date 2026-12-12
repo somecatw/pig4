@@ -1,0 +1,284 @@
+{
+  "steps": [
+    {
+      "type": "command",
+      "name": "setBackground",
+      "args": [
+        "黑屏"
+      ]
+    },
+    {
+      "type": "command",
+      "name": "showCg",
+      "args": [
+        "旅馆外景"
+      ]
+    },
+    {
+      "type": "narration",
+      "text": "【“The Cube Hotel”，一栋坐落于G市半山腰的小旅馆……】"
+    },
+    {
+      "type": "narration",
+      "text": "【最近一直有怪事发生。】"
+    },
+    {
+      "type": "command",
+      "name": "showCg",
+      "args": [
+        "青裙女孩"
+      ]
+    },
+    {
+      "type": "narration",
+      "text": "【一天，一名身着青色连衣裙的小女孩来到了这里。】"
+    },
+    {
+      "type": "command",
+      "name": "showCg",
+      "args": [
+        "推门"
+      ]
+    },
+    {
+      "type": "narration",
+      "text": "【她推开大门，走进屋内。】"
+    },
+    {
+      "type": "narration",
+      "text": "【改变了这里的轨迹。】"
+    },
+    {
+      "type": "command",
+      "name": "clearCg",
+      "args": []
+    },
+    
+    {
+      "type": "line",
+      "speaker": "???",
+      "text": "……"
+    },
+    {
+      "type": "line",
+      "speaker": "???",
+      "text": "不要再逃避了……"
+    },
+    {
+      "type": "line",
+      "speaker": "???",
+      "text": "执念只会让你重复犯错……"
+    },
+    {
+      "type": "line",
+      "speaker": "???",
+      "text": "而且是不断地重复……"
+    },
+        {
+      "type": "command",
+      "name": "showCg",
+      "args": [
+        "绿门"
+      ]
+    },
+    {
+      "type": "line",
+      "speaker": "???",
+      "text": "不！这不是真的！我不要！"
+    },
+    {
+      "type": "command",
+      "name": "clearCg",
+      "args": []
+    },
+    {
+      "type": "line",
+      "speaker": "???",
+      "text": "等一下！你要去哪里？"
+    },
+    {
+      "type": "line",
+      "speaker": "???",
+      "text": "回来！外面只有无尽的痛苦！"
+    },
+    {
+      "type": "line",
+      "speaker": "???",
+      "text": "我不想看到你再有一次那样的经历！"
+    },
+    {
+      "type": "narration",
+      "text": "……"
+    },
+    {
+      "type": "narration",
+      "text": "……\n……"
+    },
+    {
+      "type": "narration",
+      "text": "……\n……\n……"
+    },
+    {
+      "type": "line",
+      "speaker": "???",
+      "text": "黑……黑影！"
+    },
+    {
+      "type": "line",
+      "speaker": "???",
+      "text": "你是怎么进来的……"
+    },
+    {
+      "type": "narration",
+      "text": "【“三”】"
+    },
+    {
+      "type": "narration",
+      "text": "【“二”】"
+    },
+    {
+      "type": "narration",
+      "text": "【“一”】"
+    },
+    {
+      "type": "narration",
+      "text": "【“零”】"
+    },
+    {
+      "type": "line",
+      "speaker": "???",
+      "text": "啊——！"
+    },
+    {
+      "type": "command",
+      "name": "showCg",
+      "args": [
+        "白屏",
+        "立即"
+      ]
+    },
+    {
+      "type": "command",
+      "name": "showCg",
+      "args": [
+        "着火"
+      ]
+    },
+    {
+      "type": "line",
+      "speaker": "???",
+      "text": "救……救命……"
+    },
+    {
+      "type": "command",
+      "name": "clearCg",
+      "args": []
+    },
+    {
+      "type": "line",
+      "speaker": "丹",
+      "text": "！"
+    },
+    {
+      "type": "command",
+      "name": "showCg",
+      "args": [
+        "倪丹"
+      ]
+    },
+    {
+      "type": "narration",
+      "text": "【倪丹，女，G市当红歌星。】"
+    },
+    {
+      "type": "narration",
+      "text": "【深夜，借宿于魔方旅馆的她，被一场噩梦惊醒。】"
+    },
+    {
+      "type": "command",
+      "name": "showCg",
+      "args": [
+        "墙角"
+      ]
+    },
+    {
+      "type": "line",
+      "speaker": "丹",
+      "text": "（好可怕的梦……虽然内容记不太清了，但是心有余悸的感觉还在。）"
+    },
+    {
+      "type": "line",
+      "speaker": "丹",
+      "text": "（对了，梦里好像有一扇绿门，可是……不知道为什么，我会对绿门感到害怕……）"
+    },
+    {
+      "type": "command",
+      "name": "clearBackground",
+      "args": []
+    },
+    {
+      "type": "line",
+      "speaker": "丹",
+      "text": "……"
+    },
+    {
+      "type": "command",
+      "name": "clearCg",
+      "args": []
+    },
+    {
+      "type": "line",
+      "speaker": "丹",
+      "text": "这是怎么回事……而且……我怎么会穿成这样睡觉……"
+    },
+    {
+      "type": "line",
+      "speaker": "丹",
+      "text": "……"
+    },
+    {
+      "type": "line",
+      "speaker": "丹",
+      "text": "咦？小七？小七呢？小七去哪儿了？"
+    },
+    {
+      "type": "narration",
+      "text": "【与丹同宿一屋的小七在半夜里失踪了。】"
+    },
+    {
+      "type": "line",
+      "speaker": "丹",
+      "text": "！"
+    },
+    {
+      "type": "line",
+      "speaker": "丹",
+      "text": "怎……怎么会……"
+    },
+    {
+      "type": "line",
+      "speaker": "丹",
+      "text": "小七一直都很乖巧，大半夜地不会到处乱跑的……"
+    },
+    {
+      "type": "line",
+      "speaker": "丹",
+      "text": "我有不好的预感……"
+    },
+    {
+      "type": "line",
+      "speaker": "丹",
+      "text": "不行！我得赶紧把小七找回来！"
+    },
+    {
+      "type": "command",
+      "name": "clearCg",
+      "args": []
+    },
+    {
+      "type": "command",
+      "name": "clearBackground",
+      "args": []
+    }
+  ]
+}

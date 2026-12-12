@@ -4,9 +4,12 @@
 #include "door.h"
 #include "doorsystem.h"
 #include "overlayui.h"
+#include "predicate.h"
+#include "room.h"
 #include "roommanager.h"
 #include "storycatalog.h"
 #include "storyui.h"
+#include "worldstate.h"
 
 #include <QDebug>
 #include <QHash>
@@ -20,6 +23,11 @@ QString storyPhaseEvent(const QString &key, const QString &phase)
     return QStringLiteral("story.") + key + QLatin1Char('.') + phase;
 }
 
+// 更衣室带电水面：eye 高于地板到这个距离时先播一次犹豫，
+// 再降到站立高度附近判定触电（站立 eye 高 = EyeHeight 500，世界 Y 向下）。
+constexpr float kLockerWarnEyeAboveFloor = 800.0f;
+constexpr float kLockerDeathEyeAboveFloor = 540.0f;
+
 } // namespace
 
 StoryDirector::StoryDirector(Context ctx, QObject *parent)
@@ -31,6 +39,14 @@ StoryDirector::StoryDirector(Context ctx, QObject *parent)
                 this, &StoryDirector::handleCommand);
         connect(m_ctx.storyView, &StoryView::storyFinished,
                 this, &StoryDirector::closeActiveStory);
+        connect(m_ctx.storyView, &StoryView::choiceSelected, this,
+                [this](int index, const QString &option, const QString &storyKey) {
+            qDebug() << "story choice:" << storyKey << index << option;
+            if (m_ctx.world != nullptr) {
+                m_ctx.world->setFact(
+                    QStringLiteral("story.choice.%1.%2").arg(storyKey).arg(index));
+            }
+        });
     }
 }
 
@@ -137,7 +153,9 @@ bool StoryDirector::triggersSuppressed() const
 void StoryDirector::startIntro()
 {
     const QString room = m_ctx.currentRoom ? m_ctx.currentRoom() : QString();
-    if (m_introStarted || room != QStringLiteral("room_301")
+    const bool introStarted = m_ctx.world != nullptr
+        && m_ctx.world->hasFact(QStringLiteral("flag.intro_started"));
+    if (introStarted || room != QStringLiteral("room_301")
         || qEnvironmentVariableIsSet("PIG4_SKIP_INTRO")
         || triggersSuppressed()) {
         return;
@@ -154,18 +172,20 @@ void StoryDirector::startIntro()
     if (!script.hasLines())
         return;
 
-    m_introStarted = true;
+    if (m_ctx.world != nullptr)
+        m_ctx.world->setFact(QStringLiteral("flag.intro_started"));
     script.id = QStringLiteral("301_intro");
     script.key = QStringLiteral("301_intro");
     script.title = QStringLiteral("301 / 出生");
     startScript(script);
 }
 
-QString StoryDirector::triggerKey(const StoryTriggerDef &trigger) const
+QString StoryDirector::triggerFact(const StoryTriggerDef &trigger) const
 {
-    if (!trigger.id.isEmpty())
-        return trigger.id;
-    return trigger.event + QLatin1Char('\n') + trigger.story;
+    const QString key = !trigger.id.isEmpty()
+        ? trigger.id
+        : trigger.event + QLatin1Char('@') + trigger.story;
+    return QStringLiteral("trigger.") + key;
 }
 
 bool StoryDirector::tryFireTrigger(const StoryTriggerDef &trigger)
@@ -174,27 +194,98 @@ bool StoryDirector::tryFireTrigger(const StoryTriggerDef &trigger)
         return false;
     if (m_ctx.stageOverlay == nullptr || m_ctx.stageOverlay->hasContent())
         return false;
-    if (trigger.once && m_firedTriggers.contains(triggerKey(trigger)))
+
+    const QString fact = triggerFact(trigger);
+    if (trigger.once && m_ctx.world != nullptr && m_ctx.world->hasFact(fact))
         return false;
 
     const QString room = m_ctx.currentRoom ? m_ctx.currentRoom() : QString();
     if (!trigger.room.isEmpty() && room != trigger.room)
         return false;
 
-    if (!trigger.requiresItems.isEmpty() && m_ctx.inventoryIds) {
-        const QStringList items = m_ctx.inventoryIds();
-        for (const QString &required : trigger.requiresItems) {
-            if (!items.contains(required))
-                return false;
+    if (!trigger.when.isUndefined() && !trigger.when.isNull()) {
+        if (m_ctx.world == nullptr) {
+            qWarning() << "story trigger has when but no WorldState:"
+                       << trigger.id;
+            return false;
+        }
+        const Predicate::Result when = Predicate::evaluate(trigger.when, *m_ctx.world);
+        if (!when.ok) {
+            qWarning() << "story trigger predicate error:" << trigger.id
+                       << when.detail;
+            return false;
+        }
+        if (!when.value) {
+            qDebug() << "story trigger condition unmet:" << trigger.id
+                     << when.detail;
+            return false;
         }
     }
 
-    if (trigger.once)
-        m_firedTriggers.insert(triggerKey(trigger));
+    if (trigger.once && m_ctx.world != nullptr)
+        m_ctx.world->setFact(fact);
     qDebug() << "story trigger:" << trigger.id << trigger.event
              << "->" << trigger.story;
     playRequest(trigger.story);
     return true;
+}
+
+void StoryDirector::checkHazards()
+{
+    if (triggersSuppressed())
+        return;
+    if (m_ctx.stageOverlay == nullptr || m_ctx.stageOverlay->hasContent())
+        return;
+    if (m_ctx.gameActive && !m_ctx.gameActive())
+        return;
+    checkLockerElectricHazard();
+    checkFallHazard();
+    checkGasHazard();
+}
+
+void StoryDirector::checkLockerElectricHazard()
+{
+    if (m_ctx.roomManager == nullptr || m_ctx.world == nullptr
+        || !m_ctx.playerEye) {
+        return;
+    }
+    const QString room = m_ctx.currentRoom ? m_ctx.currentRoom() : QString();
+    if (room != QStringLiteral("room_locker"))
+        return;
+    // 405 的放电机关解开之前，更衣室地面带电。
+    if (m_ctx.world->hasFact(QStringLiteral("event.puzzle_electro.solved")))
+        return;
+    Room *locker = m_ctx.roomManager->room(QStringLiteral("room_locker"));
+    if (locker == nullptr)
+        return;
+
+    const Vec3 floorWorld = m_ctx.roomManager->roomSourceToWorld(
+        locker, Vec3{locker->localCenter.x, locker->localMin.y,
+                     locker->localCenter.z});
+    const float eyeAboveFloor = floorWorld.y - m_ctx.playerEye().y;
+
+    if (!m_ctx.world->hasFact(QStringLiteral("hazard.locker.warned"))
+        && eyeAboveFloor < kLockerWarnEyeAboveFloor) {
+        m_ctx.world->setFact(QStringLiteral("hazard.locker.warned"));
+        playRequest(QStringLiteral("_0_Dian:module_1"));
+        return;
+    }
+    if (!m_ctx.world->hasFact(QStringLiteral("hazard.locker.dead"))
+        && eyeAboveFloor < kLockerDeathEyeAboveFloor) {
+        m_ctx.world->setFact(QStringLiteral("hazard.locker.dead"));
+        m_ctx.world->setFact(QStringLiteral("ending.electrocution"));
+        playRequest(QStringLiteral("_0_Dian:module_2"));
+    }
+}
+
+// 坠落：将来 4F 北走廊等按房间/条件触发。
+void StoryDirector::checkFallHazard()
+{
+}
+
+// 毒气：将来 402 等按房间/条件触发。
+void StoryDirector::checkGasHazard()
+{
 }
 
 void StoryDirector::checkRoomTriggers()
@@ -231,8 +322,6 @@ void StoryDirector::closeActiveStory()
         m_ctx.hideStoryOverlay(m_ctx.storyView);
     m_ctx.storyView->clearScript();
     m_activeKey.clear();
-    if (!finishedKey.isEmpty())
-        m_completedKeys.insert(finishedKey);
 
     if (!m_pendingNotices.isEmpty()) {
         if (m_ctx.showNotice)
@@ -247,47 +336,6 @@ void StoryDirector::closeActiveStory()
     qDebug() << "story closed:" << finishedKey;
 
     checkRoomTriggers();
-}
-
-QJsonObject StoryDirector::saveState() const
-{
-    QJsonObject state;
-    QStringList fired = m_firedTriggers.values();
-    fired.sort();
-    QJsonArray firedArray;
-    for (const QString &key : fired)
-        firedArray.append(key);
-    state.insert(QStringLiteral("firedTriggers"), firedArray);
-
-    QStringList completed = m_completedKeys.values();
-    completed.sort();
-    QJsonArray completedArray;
-    for (const QString &key : completed)
-        completedArray.append(key);
-    state.insert(QStringLiteral("completed"), completedArray);
-    state.insert(QStringLiteral("introStarted"), m_introStarted);
-    return state;
-}
-
-bool StoryDirector::restoreState(const QJsonObject &state,
-                                 QString *errorMessage)
-{
-    if (errorMessage != nullptr)
-        errorMessage->clear();
-    m_firedTriggers.clear();
-    for (const QJsonValue &value :
-         state.value(QStringLiteral("firedTriggers")).toArray()) {
-        if (value.isString())
-            m_firedTriggers.insert(value.toString());
-    }
-    m_completedKeys.clear();
-    for (const QJsonValue &value :
-         state.value(QStringLiteral("completed")).toArray()) {
-        if (value.isString())
-            m_completedKeys.insert(value.toString());
-    }
-    m_introStarted = state.value(QStringLiteral("introStarted")).toBool(false);
-    return true;
 }
 
 void StoryDirector::handleCommand(const StoryCommand &command,
@@ -305,9 +353,13 @@ void StoryDirector::handleCommand(const StoryCommand &command,
         {QStringLiteral("showCg"), &StoryDirector::cmdShowCg},
         {QStringLiteral("pic"), &StoryDirector::cmdShowCg},
         {QStringLiteral("clearCg"), &StoryDirector::cmdClearCg},
+        {QStringLiteral("setBackground"), &StoryDirector::cmdSetBackground},
+        {QStringLiteral("clearBackground"), &StoryDirector::cmdClearBackground},
         {QStringLiteral("setCamera"), &StoryDirector::cmdSetCamera},
         {QStringLiteral("resetCamera"), &StoryDirector::cmdResetCamera},
         {QStringLiteral("showCast"), &StoryDirector::cmdShowCast},
+        {QStringLiteral("returnToTitle"), &StoryDirector::cmdReturnToTitle},
+        {QStringLiteral("clearItems"), &StoryDirector::cmdClearItems},
     };
 
     const auto it = commands.constFind(command.name);
@@ -522,6 +574,24 @@ void StoryDirector::cmdClearCg(const StoryCommand &command, const QString &)
     m_ctx.storyView->clearCg(immediate);
 }
 
+void StoryDirector::cmdSetBackground(const StoryCommand &command,
+                                     const QString &storyKey)
+{
+    if (m_ctx.storyView == nullptr)
+        return;
+    if (command.args.isEmpty() || !command.args.first().isString()) {
+        qWarning() << "story setBackground needs a cg name, story" << storyKey;
+        return;
+    }
+    m_ctx.storyView->setBackground(command.args.first().toString().trimmed());
+}
+
+void StoryDirector::cmdClearBackground(const StoryCommand &, const QString &)
+{
+    if (m_ctx.storyView != nullptr)
+        m_ctx.storyView->clearBackground();
+}
+
 void StoryDirector::cmdSetCamera(const StoryCommand &command,
                                  const QString &storyKey)
 {
@@ -556,6 +626,18 @@ void StoryDirector::cmdResetCamera(const StoryCommand &, const QString &)
     m_cameraOverridden = false;
     if (m_ctx.resetStoryCamera)
         m_ctx.resetStoryCamera();
+}
+
+void StoryDirector::cmdClearItems(const StoryCommand &, const QString &)
+{
+    if (m_ctx.clearInventory)
+        m_ctx.clearInventory();
+}
+
+void StoryDirector::cmdReturnToTitle(const StoryCommand &, const QString &)
+{
+    if (m_ctx.returnToTitle)
+        m_ctx.returnToTitle();
 }
 
 void StoryDirector::cmdShowCast(const StoryCommand &, const QString &)

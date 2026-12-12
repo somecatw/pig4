@@ -14,6 +14,11 @@ public:
                             QObject *parent = nullptr);
 
     QString promptText(const QString &) const override { return QStringLiteral("查看"); }
+    bool holdsItem(const QString &itemId) const override
+    {
+        return !itemId.isEmpty()
+            && (m_topShard == itemId || m_bottomShard == itemId);
+    }
     QString debugStateText() const override;
 
     PuzzleView *createView(QWidget *parent) override;

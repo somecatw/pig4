@@ -2,6 +2,7 @@
 
 #include <QKeyEvent>
 #include <QLayout>
+#include <QMouseEvent>
 #include <QPainter>
 
 PuzzleView::PuzzleView(QWidget *parent)
@@ -16,6 +17,23 @@ bool PuzzleView::handleContentKey(QKeyEvent *evt)
         return true;
     }
     return OverlayContent::handleContentKey(evt);
+}
+
+void PuzzleView::mousePressEvent(QMouseEvent *evt)
+{
+    if (evt->button() == Qt::LeftButton) {
+        QWidget *picture = appearanceWidget();
+        if (picture != nullptr && picture != this) {
+            const QRect pictureRect(picture->mapTo(this, QPoint(0, 0)),
+                                    picture->size());
+            if (!pictureRect.contains(evt->position().toPoint())) {
+                emit closeRequested();
+                evt->accept();
+                return;
+            }
+        }
+    }
+    QWidget::mousePressEvent(evt);
 }
 
 QWidget *PuzzleView::appearanceWidget() const

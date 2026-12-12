@@ -3,55 +3,37 @@
 
 #include "overlayui.h"
 
-#include <QString>
-#include <functional>
-
 class QCheckBox;
+class QComboBox;
 class QLabel;
-class QPushButton;
-class QStackedWidget;
-class QVBoxLayout;
+class QSlider;
 
-// 原作风格的“选项”与 SL（保存/读取游戏）叠层界面：
-// 黑底白框 + 绿色标题，支持在选项页与保存/读取槽位页之间切换。
+// 原作风格的“选项”叠层界面：黑底白框 + 绿色标题。
+// 存档/读档统一走时间线，这里只保留入口和 3D 设置。
 class OptionsOverlay : public OverlayContent
 {
     Q_OBJECT
 public:
-    using RoomNameResolver = std::function<QString(const QString &roomId)>;
-
-    explicit OptionsOverlay(RoomNameResolver roomNameResolver,
-                            QWidget *parent = nullptr);
-
-    void showMainPage();
-    void showSavePage();
-    void showLoadPage();
+    OptionsOverlay(double mouseSensitivity, int fpsLimit,
+                   QWidget *parent = nullptr);
 
 signals:
-    void saveSlotRequested(const QString &path);
-    void loadSlotRequested(const QString &path);
+    void timelineRequested();
     void quitRequested();
+    void sensitivityChanged(double sensitivity);
+    void fpsLimitChanged(int fpsLimit);
 
 protected:
-    bool handleContentKey(QKeyEvent *evt) override;
     bool blocksSidebar() const override { return true; }
     int backdropOpacity() const override { return 90; }
 
 private:
-    enum class SlotMode { Save, Load };
-
-    void rebuildSlotList(SlotMode mode);
-    QString formatSlotLabel(const QString &title, const QString &path,
-                            bool *existsOut = nullptr) const;
-
-    RoomNameResolver m_roomNameResolver;
-    QStackedWidget *m_stack = nullptr;
-    QLabel *m_slotTitle = nullptr;
-    QVBoxLayout *m_slotListLayout = nullptr;
     QCheckBox *m_sfxCheck = nullptr;
     QCheckBox *m_bgmCheck = nullptr;
     QCheckBox *m_tipsCheck = nullptr;
-    SlotMode m_slotMode = SlotMode::Save;
+    QSlider *m_sensitivitySlider = nullptr;
+    QLabel *m_sensitivityValue = nullptr;
+    QComboBox *m_fpsCombo = nullptr;
 };
 
 #endif // OPTIONSUI_H

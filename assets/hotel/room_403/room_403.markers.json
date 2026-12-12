@@ -1,0 +1,75 @@
+{
+  "room": "room_403",
+  "markers": [
+    {
+      "name": "PH_SPR_hexagram403",
+      "type": "SPR",
+      "id": "hexagram403",
+      "position": [
+        658.9292,
+        18.8071,
+        -452.5813
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "hexagram403",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_chara_403",
+      "type": "SPR",
+      "id": "chara_403",
+      "position": [
+        658.9292,
+        18.8071,
+        -469.1686
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "chara_403",
+      "texture": "",
+      "billboard": false
+    }
+  ]
+}

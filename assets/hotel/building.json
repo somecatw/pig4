@@ -61,11 +61,35 @@
       "yaw": 0.0
     },
     {
+      "id": "room_locker",
+      "label": "一楼·更衣室",
+      "scene": "room_locker/room_locker_engine.obj",
+      "markers": "room_locker/room_locker.markers.json",
+      "cell": [0, 0, -2],
+      "yaw": 0.0
+    },
+    {
       "id": "room_2ecorridor",
       "label": "二楼·东走廊",
       "scene": "room_2ecorridor/room_2ecorridor_engine.obj",
       "markers": "room_2ecorridor/room_2ecorridor.markers.json",
       "cell": [2, -2, -1],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_2wcorridor",
+      "label": "二楼·西走廊",
+      "scene": "room_2wcorridor/room_2wcorridor_engine.obj",
+      "markers": "room_2wcorridor/room_2wcorridor.markers.json",
+      "cell": [2, 0, -1],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_dining2",
+      "label": "二楼·餐厅",
+      "scene": "room_dining2/room_dining2_engine.obj",
+      "markers": "room_dining2/room_dining2.markers.json",
+      "cell": [1, 0, -1],
       "yaw": 0.0
     },
     {
@@ -117,6 +141,14 @@
       "yaw": 0.0
     },
     {
+      "id": "room_office",
+      "label": "五楼·办公室",
+      "scene": "room_office/room_office_engine.obj",
+      "markers": "room_office/room_office.markers.json",
+      "cell": [0, -2, 2],
+      "yaw": 0.0
+    },
+    {
       "id": "room_6ncorridor",
       "label": "六楼·北走廊",
       "scene": "room_6ncorridor/room_6ncorridor_engine.obj",
@@ -139,12 +171,124 @@
       "markers": "room_doc/room_doc.markers.json",
       "cell": [2, -1, 3],
       "yaw": 0.0
+    },
+    {
+      "id": "room_study",
+      "label": "六楼·书房",
+      "scene": "room_study/room_study_engine.obj",
+      "markers": "room_study/room_study.markers.json",
+      "cell": [0, 0, 3],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_gym",
+      "label": "六楼·健身室",
+      "scene": "room_gym/room_gym_engine.obj",
+      "markers": "room_gym/room_gym.markers.json",
+      "cell": [1, 0, 3],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_6wcorridor",
+      "label": "六楼·西走廊",
+      "scene": "room_6wcorridor/room_6wcorridor_engine.obj",
+      "markers": "room_6wcorridor/room_6wcorridor.markers.json",
+      "cell": [2, 0, 3],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_4wcorridor",
+      "label": "四楼·西走廊",
+      "scene": "room_4wcorridor/room_4wcorridor_engine.obj",
+      "markers": "room_4wcorridor/room_4wcorridor.markers.json",
+      "cell": [2, 0, 1],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_405",
+      "scene": "room_405/room_405_engine.obj",
+      "markers": "room_405/room_405.markers.json",
+      "cell": [2, -1, 1],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_4ecorridor",
+      "label": "四楼·东走廊",
+      "scene": "room_4ecorridor/room_4ecorridor_engine.obj",
+      "markers": "room_4ecorridor/room_4ecorridor.markers.json",
+      "cell": [2, -2, 1],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_3ecorridor",
+      "label": "三楼·东走廊",
+      "scene": "room_3ecorridor/room_3ecorridor_engine.obj",
+      "markers": "room_3ecorridor/room_3ecorridor.markers.json",
+      "cell": [2, -2, 0],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_305",
+      "scene": "room_305/room_305_engine.obj",
+      "markers": "room_305/room_305.markers.json",
+      "cell": [2, -1, 0],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_power",
+      "label": "三楼·动力室",
+      "scene": "room_power/room_power_engine.obj",
+      "markers": "room_power/room_power.markers.json",
+      "cell": [1, -1, 0],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_304",
+      "scene": "room_304/room_304_engine.obj",
+      "markers": "room_304/room_304.markers.json",
+      "cell": [1, -2, 0],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_302",
+      "scene": "room_302/room_302_engine.obj",
+      "markers": "room_302/room_302.markers.json",
+      "cell": [0, -2, 0],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_403",
+      "scene": "room_403/room_403_engine.obj",
+      "markers": "room_403/room_403.markers.json",
+      "cell": [1, 0, 1],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_401",
+      "scene": "room_401/room_401_engine.obj",
+      "markers": "room_401/room_401.markers.json",
+      "cell": [0, 0, 1],
+      "yaw": 0.0
+    },
+    {
+      "id": "room_shower",
+      "label": "二楼·淋浴室",
+      "scene": "room_shower/room_shower_engine.obj",
+      "markers": "room_shower/room_shower.markers.json",
+      "cell": [0, 0, -1],
+      "yaw": 0.0
     }
   ],
   "blockers": [
     {
       "room": "room_2ecorridor",
       "marker": "2E_stairblock",
+      "color": "#8a5a32",
+      "depth": 8.0
+    },
+    {
+      "room": "room_4ecorridor",
+      "marker": "4E_stairblock",
       "color": "#8a5a32",
       "depth": 8.0
     },
@@ -156,6 +300,74 @@
     }
   ],
   "puzzles": [
+    {
+      "room": "room_301",
+      "marker": "hand301",
+      "kind": "handprint",
+      "display": true,
+      "codeId": "handprint_levels",
+      "spriteSize": [3.42, 4.0],
+      "slot": 0,
+      "seed": true,
+      "pinSlot": 0,
+      "pinLevel": 6
+    },
+    {
+      "room": "room_303",
+      "marker": "hand303",
+      "kind": "handprint",
+      "display": true,
+      "codeId": "handprint_levels",
+      "spriteSize": [3.42, 4.0],
+      "slot": 1
+    },
+    {
+      "room": "room_3wcorridor",
+      "marker": "hand3w",
+      "kind": "handprint",
+      "display": true,
+      "white": true,
+      "codeId": "handprint_levels",
+      "spriteSize": [3.42, 4.0],
+      "slot": 2
+    },
+    {
+      "room": "room_305",
+      "marker": "hand305",
+      "kind": "handprint",
+      "display": true,
+      "codeId": "handprint_levels",
+      "spriteSize": [3.42, 4.0],
+      "slot": 3
+    },
+    {
+      "room": "room_3ecorridor",
+      "marker": "hand3e",
+      "kind": "handprint",
+      "display": true,
+      "white": true,
+      "codeId": "handprint_levels",
+      "spriteSize": [3.42, 4.0],
+      "slot": 4
+    },
+    {
+      "room": "room_304",
+      "marker": "hand304",
+      "kind": "handprint",
+      "display": true,
+      "codeId": "handprint_levels",
+      "spriteSize": [3.42, 4.0],
+      "slot": 5
+    },
+    {
+      "room": "room_302",
+      "marker": "hand302",
+      "kind": "handprint",
+      "display": true,
+      "codeId": "handprint_levels",
+      "spriteSize": [3.42, 4.0],
+      "slot": 6
+    },
     {
       "room": "room_303",
       "marker": "puzzle_303",
@@ -183,6 +395,24 @@
       "floors": ["1F", "3F", "5F"]
     },
     {
+      "room": "room_6wcorridor",
+      "marker": "elevator_panel_6F",
+      "kind": "elevator_panel",
+      "floors": ["2F", "4F", "6F"]
+    },
+    {
+      "room": "room_4wcorridor",
+      "marker": "elevator_panel_4F",
+      "kind": "elevator_panel",
+      "floors": ["2F", "4F", "6F"]
+    },
+    {
+      "room": "room_2wcorridor",
+      "marker": "elevator_panel_2F",
+      "kind": "elevator_panel",
+      "floors": ["2F", "4F", "6F"]
+    },
+    {
       "room": "room_1wcorridor",
       "marker": "call_elevator_1F",
       "kind": "elevator_call"
@@ -195,6 +425,21 @@
     {
       "room": "room_5wcorridor",
       "marker": "call_elevator_5F",
+      "kind": "elevator_call"
+    },
+    {
+      "room": "room_6wcorridor",
+      "marker": "call_elevator_6F",
+      "kind": "elevator_call"
+    },
+    {
+      "room": "room_4wcorridor",
+      "marker": "call_elevator_4F",
+      "kind": "elevator_call"
+    },
+    {
+      "room": "room_2wcorridor",
+      "marker": "call_elevator_2F",
       "kind": "elevator_call"
     },
     {
@@ -238,16 +483,170 @@
       "kind": "tv",
       "spriteSize": [19.1, 13.3],
       "spriteOffset": [0.0, -0.7, -0.35]
+    },
+    {
+      "room": "room_billard",
+      "marker": "cyan_puzzle",
+      "kind": "billard"
+    },
+    {
+      "room": "room_6ncorridor",
+      "marker": "puzzle_6N_study",
+      "kind": "study",
+      "codeId": "study_zn",
+      "event": "puzzle_6N_study.solved"
+    },
+    {
+      "room": "room_study",
+      "marker": "study_cardscan",
+      "kind": "lab",
+      "readerOnly": true,
+      "event": "study_cardscan.solved"
+    },
+    {
+      "room": "room_gym",
+      "marker": "puzzle_gym",
+      "kind": "gym",
+      "event": "puzzle_gym.solved"
+    },
+    {
+      "room": "room_6wcorridor",
+      "marker": "puzzle_6wcolor",
+      "kind": "6wcolor",
+      "display": true,
+      "codeId": "6w_color_map",
+      "spriteSize": [16.0, 16.0]
+    },
+    {
+      "room": "room_4wcorridor",
+      "marker": "puzzle_4wcolor",
+      "kind": "4wcolor",
+      "codeId": "6w_color_map",
+      "event": "puzzle_4wcolor.solved"
+    },
+    {
+      "room": "room_2wcorridor",
+      "marker": "puzzle_2w_psw",
+      "kind": "letter_keypad",
+      "interactive": true,
+      "solution": "1860",
+      "keys": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "C"],
+      "columns": 3,
+      "clearKey": "C",
+      "requireEvent": "puzzle_doudizhu.solved",
+      "event": "puzzle_2w_psw.solved",
+      "solvedText": "门锁解除。"
+    },
+    {
+      "room": "room_2wcorridor",
+      "marker": "puzzle_2w_rlud",
+      "kind": "2w_rlud",
+      "event": "puzzle_2w_rlud.solved",
+      "spriteSize": [20.5, 20.5],
+      "spriteOffset": [0.0, 2.0, 0.0]
+    },
+    {
+      "room": "room_4wcorridor",
+      "marker": "puzzle_4wmoon",
+      "kind": "4wmoon",
+      "event": "puzzle_4wmoon.solved",
+      "spriteSize": [20.5, 14.0],
+      "spriteOffset": [0.0, 2.0, 0.0]
+    },
+    {
+      "room": "room_power",
+      "marker": "puzzle_cube",
+      "kind": "cube",
+      "codeId": "cube_order",
+      "levelsCodeId": "handprint_levels",
+      "turnedEvent": "cube.turned",
+      "resetEvent": "cube.reset",
+      "spriteSize": [12.22, 8.92],
+      "spriteOffset": [0.0, -0.1964, -0.077]
+    },
+    {
+      "room": "room_405",
+      "marker": "puzzle_405_electro",
+      "kind": "electro",
+      "interactive": true,
+      "codeId": "electro_pattern",
+      "spriteSize": [10.0, 7.0],
+      "prompt": "操作",
+      "event": "puzzle_electro.solved"
+    },
+    {
+      "room": "room_locker",
+      "marker": "puzzle_electro_clue",
+      "kind": "electro_clue",
+      "display": true,
+      "codeId": "electro_pattern",
+      "spriteSize": [9.0, 6.0]
+    },
+    {
+      "room": "room_locker",
+      "marker": "newspaper",
+      "kind": "clue",
+      "display": true,
+      "spriteSize": [15.0, 9.33]
+    },
+    {
+      "room": "room_5ncorridor",
+      "marker": "puzzle_5N",
+      "kind": "news",
+      "interactive": true,
+      "spriteSize": [10.0, 10.0],
+      "prompt": "操作",
+      "event": "puzzle_5N.solved"
+    },
+    {
+      "room": "room_office",
+      "marker": "puzzle_doudizhu",
+      "kind": "doudizhu",
+      "interactive": true,
+      "spriteSize": [11.0, 6.42],
+      "prompt": "操作",
+      "event": "puzzle_doudizhu.solved",
+      "gearEvent": "puzzle_5N.solved"
     }
   ],
+  "floorRotation": {
+    "turnEvent": "cube.turned",
+    "resetEvent": "cube.reset",
+    "floors": [0, 1]
+  },
+  "elevator": {
+    "disableEvents": ["cube.turned"],
+    "enableEvents": ["cube.reset"],
+    "disabledNotice": "电梯因楼层旋转无法使用。"
+  },
   "verticalLinks": [
+    {
+      "lower": "room_locker",
+      "upper": "room_shower"
+    },
     {
       "lower": "room_1ecorridor",
       "upper": "room_2ecorridor"
     },
     {
+      "lower": "room_3ecorridor",
+      "upper": "room_4ecorridor"
+    },
+    {
       "lower": "room_5ncorridor",
       "upper": "room_6ncorridor"
+    },
+    {
+      "lower": "room_4ecorridor",
+      "upper": "room_manager",
+      "enableEvent": "cube.turned",
+      "disableEvent": "cube.reset"
+    },
+    {
+      "lower": "room_shower",
+      "upper": "room_3ecorridor",
+      "enableEvent": "cube.turned",
+      "disableEvent": "cube.reset"
     }
   ],
   "portals": [
@@ -265,6 +664,57 @@
         "room_303": {
           "pos": [55.0, 17.7, -27.2],
           "lookAt": [85.0, 14.0, -27.2]
+        }
+      }
+    },
+    {
+      "id": "window_302_304",
+      "from": "room_302",
+      "marker": "window_1",
+      "to": "room_304",
+      "kind": "window",
+      "ends": {
+        "room_302": {
+          "pos": [32.6, 17.7, -223.1],
+          "lookAt": [17.6, 14.0, -223.1]
+        },
+        "room_304": {
+          "pos": [53.5, 17.7, -223.1],
+          "lookAt": [68.5, 14.0, -223.1]
+        }
+      }
+    },
+    {
+      "id": "window_401_403",
+      "from": "room_401",
+      "marker": "window_1",
+      "to": "room_403",
+      "kind": "window",
+      "ends": {
+        "room_401": {
+          "pos": [542.3, 17.7, -510.7],
+          "lookAt": [527.3, 14.0, -510.7]
+        },
+        "room_403": {
+          "pos": [566.4, 17.7, -510.7],
+          "lookAt": [581.4, 14.0, -510.7]
+        }
+      }
+    },
+    {
+      "id": "window_305_power",
+      "from": "room_305",
+      "marker": "window_1",
+      "to": "room_power",
+      "kind": "window",
+      "ends": {
+        "room_305": {
+          "pos": [160.8, 17.7, -147.6],
+          "lookAt": [175.8, 14.0, -147.6]
+        },
+        "room_power": {
+          "pos": [138.5, 17.83, -147.6],
+          "lookAt": [123.5, 14.13, -147.6]
         }
       }
     }
@@ -297,6 +747,12 @@
       "type": "key",
       "id": "key_6",
       "label": "6号钥匙"
+    },
+    {
+      "room": "room_305",
+      "marker": "window_1",
+      "type": "event",
+      "directRoom": "room_305"
     },
     {
       "room": "room_5wcorridor",
@@ -392,9 +848,7 @@
     {
       "room":"room_6ncorridor",
       "marker":"6N_study",
-      "type": "key",
-      "id": "key_2",
-      "label": "2号钥匙"
+      "type": "event"
     },
     {
       "room":"room_6ncorridor",
@@ -410,6 +864,64 @@
       "room":"room_doc",
       "marker":"doc_6E",
       "type": "event"
+    },
+    {
+      "room":"room_study",
+      "marker":"study_gym",
+      "type": "event",
+      "oneWayRoom": "room_study"
+    },
+    {
+      "room":"room_gym",
+      "marker":"gym_6w",
+      "type": "event"
+    },
+    {
+      "room":"room_4wcorridor",
+      "marker":"4w_403",
+      "type": "event",
+      "label": "机关"
+    },
+    {
+      "room":"room_4wcorridor",
+      "marker":"4w_405",
+      "type": "key",
+      "id": "key_5",
+      "label": "5号钥匙"
+    },
+    {
+      "room":"room_405",
+      "marker":"4e",
+      "type": "key",
+      "id": "bronze_key",
+      "label": "铜质小钥匙"
+    },
+    {
+      "room":"room_305",
+      "marker":"3e",
+      "type": "key",
+      "id": "bronze_key",
+      "label": "铜质小钥匙"
+    },
+    {
+      "room":"room_3ecorridor",
+      "marker":"3e_304",
+      "type": "key",
+      "id": "key_3",
+      "label": "3号钥匙"
+    },
+    {
+      "room":"room_302",
+      "marker":"3n",
+      "type": "key",
+      "id": "key_2",
+      "label": "2号钥匙"
+    },
+    {
+      "room": "room_2wcorridor",
+      "marker": "2w_dining2",
+      "type": "event",
+      "label": "密码锁"
     }
   ],
   "doorStates": [
@@ -472,6 +984,60 @@
       "room": "room_6ncorridor",
       "marker": "6N_lab",
       "action": "unlock"
+    },
+    {
+      "event": "puzzle_6N_study.solved",
+      "room": "room_6ncorridor",
+      "marker": "6N_study",
+      "action": "unlock"
+    },
+    {
+      "event": "study_cardscan.solved",
+      "room": "room_study",
+      "marker": "study_gym",
+      "action": "unlock"
+    },
+    {
+      "event": "puzzle_gym.solved",
+      "room": "room_gym",
+      "marker": "gym_6w",
+      "action": "unlock"
+    },
+    {
+      "event": "puzzle_4wcolor.solved",
+      "room": "room_4wcorridor",
+      "marker": "4w_403",
+      "action": "unlock"
+    },
+    {
+      "event": "cube.turned",
+      "room": "room_manager",
+      "marker": "manager_stairblock",
+      "action": "disable"
+    },
+    {
+      "event": "cube.reset",
+      "room": "room_manager",
+      "marker": "manager_stairblock",
+      "action": "enable"
+    },
+    {
+      "event": "cube.turned",
+      "room": "room_4ecorridor",
+      "marker": "4E_stairblock",
+      "action": "disable"
+    },
+    {
+      "event": "cube.reset",
+      "room": "room_4ecorridor",
+      "marker": "4E_stairblock",
+      "action": "enable"
+    },
+    {
+      "event": "puzzle_2w_psw.solved",
+      "room": "room_2wcorridor",
+      "marker": "2w_dining2",
+      "action": "unlock"
     }
   ],
   "storyTriggers": [
@@ -491,7 +1057,14 @@
       "id": "meet_shadow_ready",
       "event": "room.entered",
       "room": "room_5wcorridor",
-      "requiresItems": ["shard_pink", "shard_orange", "idcard"],
+      "when": {
+        "all": [
+          "item.idcard",
+          "got.shard_pink",
+          "got.shard_orange",
+          { "not": "placed.shard_pink.room_3wcorridor.puzzle_3W" }
+        ]
+      },
       "story": "_5_MeetShadow:module_2",
       "once": true
     },
@@ -500,6 +1073,32 @@
       "event": "room.entered",
       "room": "room_lab",
       "story": "_6_End1:module_1",
+      "once": true
+    },
+    {
+      "id": "study_green_door_story",
+      "event": "study_cardscan.solved",
+      "story": "_7_Ruby:module_4",
+      "once": true
+    },
+    {
+      "id": "gym_meet_ruby",
+      "event": "room.entered",
+      "room": "room_gym",
+      "story": "_7_Ruby:module_4_gym",
+      "once": true
+    },
+    {
+      "id": "end2_secret_door",
+      "event": "door.unlocked.room_5ncorridor.5N_secret",
+      "story": "_8_End2:module_1",
+      "once": true
+    },
+    {
+      "id": "locker_memory",
+      "event": "room.entered",
+      "room": "room_locker",
+      "story": "_9_Memory:module_1",
       "once": true
     }
   ],
@@ -516,6 +1115,16 @@
       "marker": "water",
       "prompt": "查看 水面",
       "notice": "池水很浅，水面轻轻晃动。"
+    },
+    {
+      "room": "room_302",
+      "marker": "pillow",
+      "prompt": "翻开枕头"
+    },
+    {
+      "room": "room_401",
+      "marker": "dress",
+      "prompt": "查看 衣服"
     }
   ],
   "clocks": [
@@ -583,6 +1192,41 @@
       "room": "room_manager",
       "marker": "item_cyan_shard",
       "item": "shard_cyan"
+    },
+    {
+      "room": "room_405",
+      "marker": "item_bronze_key",
+      "item": "bronze_key"
+    },
+    {
+      "room": "room_shower",
+      "marker": "item_gold_key",
+      "item": "gold_key"
+    },
+    {
+      "room": "room_302",
+      "marker": "pillow",
+      "item": "coin"
+    },
+    {
+      "room": "room_401",
+      "marker": "dress",
+      "item": "key_4"
+    },
+    {
+      "room": "room_1ecorridor",
+      "marker": "item_chest",
+      "item": "chest"
+    },
+    {
+      "room": "room_locker",
+      "marker": "item_key_7",
+      "item": "key_7"
+    },
+    {
+      "room": "room_dining2",
+      "marker": "item_chest2",
+      "item": "chest2"
     }
   ]
 }

@@ -1,0 +1,248 @@
+{
+  "room": "room_2wcorridor",
+  "markers": [
+    {
+      "name": "PH_DOOR_2F_elevator",
+      "type": "DOOR",
+      "id": "2F_elevator",
+      "position": [
+        724.4983,
+        15.0,
+        656.1632
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        27.0,
+        32.0
+      ],
+      "thickness": 4.0,
+      "side": "",
+      "openAngle": 1.57,
+      "style": "default",
+      "asset": "../shared/props/door_9_engine.obj"
+    },
+    {
+      "name": "PH_DOOR_2w_dining2",
+      "type": "DOOR",
+      "id": "2w_dining2",
+      "position": [
+        681.1208,
+        15.0,
+        613.11645
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14.5999,
+        30.0
+      ],
+      "thickness": 4.0,
+      "side": "",
+      "openAngle": 1.57,
+      "style": "default",
+      "asset": "../shared/props/door_9_engine.obj"
+    },
+    {
+      "name": "PH_SPR_call_elevator_2F",
+      "type": "SPR",
+      "id": "call_elevator_2F",
+      "position": [
+        727.6563,
+        18.4641,
+        638.0068
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "call_elevator_2F",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_elevator_panel_2F",
+      "type": "SPR",
+      "id": "elevator_panel_2F",
+      "position": [
+        721.1561,
+        18.4641,
+        673.5688
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "elevator_panel_2F",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_puzzle_2w_psw",
+      "type": "SPR",
+      "id": "puzzle_2w_psw",
+      "position": [
+        683.1798,
+        18.4641,
+        599.8151
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "puzzle_2w_psw",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_puzzle_2w_rlud",
+      "type": "SPR",
+      "id": "puzzle_2w_rlud",
+      "position": [
+        779.3813,
+        23.9603,
+        672.4254
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "puzzle_2w_rlud",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_2w_painting",
+      "type": "SPR",
+      "id": "2w_painting",
+      "position": [
+        779.3813,
+        23.9603,
+        611.3793
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "2w_painting",
+      "texture": "",
+      "billboard": false
+    }
+  ]
+}

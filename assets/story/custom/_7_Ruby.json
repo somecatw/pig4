@@ -1,0 +1,272 @@
+{
+  "plots": [
+    {
+      "id": "_7_Ruby",
+      "modules": [
+        {
+          "name": "module_1",
+          "steps": [
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "这是……"
+            },
+            {
+              "type": "command",
+              "name": "giveItem",
+              "args": [
+                "note_2044"
+              ]
+            },
+            {
+              "type": "narration",
+              "text": "【得到物品。】"
+            },
+            {
+              "type": "narration",
+              "text": "【一张神秘的纸条，上面用黑色水笔写着“2044年4月4日”。】"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "这是什么意思？"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "咦，这个日期，不就是当年的……"
+            },
+            {
+              "type": "narration",
+              "text": "【纸条上的信息让丹感到一阵寒意，这不禁让丹将小七的失踪与之联系起来。】"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "不……不好了，小七！小七！"
+            },
+            {
+              "type": "narration",
+              "text": "【丹连忙起身，她现在唯一想做的就是找回心爱的小七。】"
+            },
+            {
+              "type": "narration",
+              "text": "【虽然不知道是不是恶作剧，但小七半夜里突然失踪实在太过诡异。】"
+            },
+            {
+              "type": "narration",
+              "text": "【她必须确认小七的安危，同时找出事情的真相。】"
+            }
+          ]
+        },
+        {
+          "name": "module_4",
+          "steps": [
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "这个门……"
+            },
+            {
+              "type": "narration",
+              "text": "【绿色的门唤醒了隐藏在丹内心深处的恐惧，让她望而却步……】"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "不……我不能打开这个门……"
+            },
+            {
+              "type": "line",
+              "speaker": "???",
+              "text": "呜呜呜……呜呜呜呜……"
+            },
+            {
+              "type": "narration",
+              "text": "【正当丹准备转身离开，绿门后面突然传来了阵阵哭声。】"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "我知道了！这是小七，小七的声音！"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "没错，她就在绿门的后面，不会有错的！"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "可是这道门……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "……"
+            },
+            {
+              "type": "narration",
+              "text": "【犹豫片刻，丹拿定了主意。】"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "嗯！我决定了！为了小七，拿出勇气来！"
+            },
+            {
+              "type": "narration",
+              "text": "【门锁解除。】"
+            }
+          ]
+        },
+        {
+          "name": "module_4_gym",
+          "steps": [
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "为……为什么……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "哭声明明就在门后，为什么却看不到人影……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "而且……在我打开门之后……哭声也消失了……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "这……究竟是恶作剧……还是……"
+            },
+            {
+              "type": "command",
+              "name": "showPortraits",
+              "args": [
+                [
+                  "布莉萝",
+                  "小布"
+                ]
+              ]
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "！"
+            },
+            {
+              "type": "narration",
+              "text": "【只是一名穿着连衣裙，披着黑长发的小女孩，突然出现在丹的面前。】"
+            },
+            {
+              "type": "command",
+              "name": "showPortraits",
+              "args": [
+                [
+                  "布莉萝",
+                  "小布_差分惊讶"
+                ]
+              ]
+            },
+            {
+              "type": "line",
+              "speaker": "布莉萝",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "你……"
+            },
+            {
+              "type": "narration",
+              "text": "【眼前的这名小女孩让丹感觉似曾相识。】"
+            },
+            {
+              "type": "narration",
+              "text": "【而小女孩似乎也对丹的反应感到吃惊。】"
+            },
+            {
+              "type": "line",
+              "speaker": "布莉萝",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "我……我说，我们好像……"
+            },
+            {
+              "type": "command",
+              "name": "showPortraits",
+              "args": [
+                [
+                  "布莉萝",
+                  "小布"
+                ]
+              ]
+            },
+            {
+              "type": "line",
+              "speaker": "布莉萝",
+              "text": "……"
+            },
+            {
+              "type": "command",
+              "name": "showPortraits",
+              "args": []
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "咦？"
+            },
+            {
+              "type": "narration",
+              "text": "【丹揉了揉眼睛，小女孩突然消失了。】"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "怎么会这样……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "难……难道，这是我的幻觉吗……"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

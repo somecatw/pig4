@@ -1,0 +1,552 @@
+{
+  "plots": [
+    {
+      "id": "_6_End1",
+      "modules": [
+        {
+          "name": "module_1",
+          "steps": [
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "！"
+            },
+            {
+              "type": "command",
+              "name": "showPortraits",
+              "args": [
+                [
+                  "黑影",
+                  "黑影1"
+                ]
+              ]
+            },
+            {
+              "type": "line",
+              "speaker": "黑影",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "别……别过来……"
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "黑屏",
+                "迅速"
+              ]
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "怎……怎么回事？"
+            },
+            {
+              "type": "command",
+              "name": "clearCg",
+              "args": [
+                "迅速"
+              ]
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "赫！"
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "炸弹"
+              ]
+            },
+            {
+              "type": "narration",
+              "text": "【丹开门的过程，牵动了门边炸弹的引线，炸弹开始了倒计时。】"
+            },
+            {
+              "type": "narration",
+              "text": "【“五”】"
+            },
+            {
+              "type": "narration",
+              "text": "【“四”】"
+            },
+            {
+              "type": "narration",
+              "text": "【“三”】"
+            },
+            {
+              "type": "narration",
+              "text": "【“二”】"
+            },
+            {
+              "type": "narration",
+              "text": "【“一”】"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "不！不要！"
+            },
+            {
+              "type": "narration",
+              "text": "【“零”】"
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "白屏",
+                "迅速"
+              ]
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "着火",
+                "迅速"
+              ]
+            },
+            {
+              "type": "narration",
+              "text": "【黑影躲避不及，瞬间被大火吞噬了。】"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "啊！起火了！救命！"
+            },
+            {
+              "type": "narration",
+              "text": "【这时，门被打开了。】"
+            },
+            {
+              "type": "command",
+              "name": "showPortraits",
+              "args": [
+                [
+                  "胥洋",
+                  "胥洋着火"
+                ]
+              ]
+            },
+            {
+              "type": "line",
+              "speaker": "胥洋",
+              "text": "快！往这边逃！"
+            },
+            {
+              "type": "narration",
+              "text": "【只见一个男人舍命冲进火场，身体已被大火团团包围。】"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "！"
+            },
+            {
+              "type": "line",
+              "speaker": "胥洋",
+              "text": "还愣什么啊！快逃啊！"
+            },
+            {
+              "type": "command",
+              "name": "clearItems",
+              "args": []
+            },
+            {
+              "type": "command",
+              "name": "clearPortraits",
+              "args": []
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "黑屏",
+                "迅速"
+              ]
+            },
+            {
+              "type": "narration",
+              "text": "【体力不支的丹晕了过去。】"
+            },
+            {
+              "type": "narration",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "???",
+              "text": "请注意，研究室遭到破坏，需要修复，系统将在一分钟后重启。"
+            },
+            {
+              "type": "narration",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "???",
+              "text": "请注意，系统将在三十秒后重启……"
+            },
+            {
+              "type": "narration",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "???",
+              "text": "请注意，系统将在五秒后重启……"
+            },
+            {
+              "type": "narration",
+              "text": "……"
+            },
+            {
+              "type": "narration",
+              "text": "【不知过了多久……】"
+            },
+            {
+              "type": "command",
+              "name": "teleport",
+              "args": [
+                4911.52,
+                -4043.82,
+                3331.21,
+                5371.52,
+                -4040.82,
+                2443.21
+              ]
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "档案室"
+              ]
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "黑屏"
+              ]
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "唔……这是哪里……"
+            },
+            {
+              "type": "command",
+              "name": "clearCg",
+              "args": []
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "这里是……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "啊！我的东西……"
+            },
+            {
+              "type": "narration",
+              "text": "【丹发现身上的物品都不见了。】"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "难道是……之前爆炸……逃得太匆忙……东西……都弄丢了吗……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "唔……记不清楚了……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "咦？这是……"
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "纸条"
+              ]
+            },
+            {
+              "type": "narration",
+              "text": "【写有“2044年4月4日”字样的纸片掉在了地上。】"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "这个笔迹，怎么越看越眼熟……"
+            },
+            {
+              "type": "narration",
+              "text": "【丹找来了纸笔，将纸条上的文字手抄了一遍。】"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "！"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "怎……怎么会……"
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "纸条2"
+              ]
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "为什么……我的笔迹……会和纸条上的一模一样？"
+            },
+            {
+              "type": "narration",
+              "text": "【而且……】"
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "纸堆1"
+              ]
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "纸堆2"
+              ]
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "纸堆3"
+              ]
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "黑屏"
+              ]
+            },
+            {
+              "type": "narration",
+              "text": "【周遭的一切似乎印证了一个可怕的事实。】"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "难……难道说……这就是……"
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "死神"
+              ]
+            },
+            {
+              "type": "narration",
+              "text": "【回忆梦境。】"
+            },
+            {
+              "type": "line",
+              "speaker": "???",
+              "text": "不要再逃避了……"
+            },
+            {
+              "type": "line",
+              "speaker": "???",
+              "text": "执念只会让你重复犯错……"
+            },
+            {
+              "type": "line",
+              "speaker": "???",
+              "text": "而且是不断地重复……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "不———————————————————————！"
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "循环结局"
+              ]
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "不……不可能……那只是一场梦而已，不是真的，绝不是真的！"
+            },
+            {
+              "type": "narration",
+              "text": "【丹否定了自己之前的想法。】"
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "绑匪"
+              ]
+            },
+            {
+              "type": "narration",
+              "text": "【回忆。】"
+            },
+            {
+              "type": "line",
+              "speaker": "???",
+              "text": "哼哼哼哼哼……"
+            },
+            {
+              "type": "line",
+              "speaker": "???",
+              "text": "听着，你们一家人，永远都逃不出我的手掌心！"
+            },
+            {
+              "type": "line",
+              "speaker": "???",
+              "text": "呀哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈……"
+            },
+            {
+              "type": "command",
+              "name": "clearCg",
+              "args": []
+            },
+            {
+              "type": "narration",
+              "text": "【冷静下来的丹，似乎找到了答案。】"
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "愤怒1"
+              ]
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "2044年4月4日，十年前的绑架案……那个黑影……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "没错，一定是他，那个绑匪，他没死，至今仍不肯放过我们。"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "他纠结同伙，抓了小七，布局了这一切……"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "可恶……欺人太甚，实在欺人太甚！"
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "愤怒2"
+              ]
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "为了小七，也为了当年的血债，我不会束手就擒的！"
+            },
+            {
+              "type": "line",
+              "speaker": "丹",
+              "text": "黑影，现在是你血债血还的时候了！"
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "档案室门"
+              ]
+            },
+            {
+              "type": "narration",
+              "text": "【丹起身往门外走去。】"
+            },
+            {
+              "type": "narration",
+              "text": "【此刻，她充满杀气，仿佛变了一个人……】"
+            },
+            {
+              "type": "narration",
+              "text": "【她决定直面黑影，为了小七，为了复仇，她不惜拼上性命。】"
+            },
+            {
+              "type": "narration",
+              "text": "【解开了反锁的门。】"
+            },
+            {
+              "type": "command",
+              "name": "showCg",
+              "args": [
+                "黑屏"
+              ]
+            },
+            {
+              "type": "narration",
+              "text": "“迷失结局” 达成！"
+            },
+            {
+              "type": "command",
+              "name": "showCast",
+              "args": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

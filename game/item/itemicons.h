@@ -23,6 +23,12 @@ QImage keyIcon(const QColor &metal, int number = 0);
 QImage moonBlockIcon();
 // 金币：优先用 assets/images/coin.png，缺图时程序绘制占位。
 QImage coinIcon();
+
+// 日记本封面/开本中帧是灰色画框，统一染成和摊开书体一致的深绿色。
+QImage diaryCoverIcon();
+QImage diaryOpeningIcon();
+// 宝箱正面盖一个金币形状的圆形凹槽（用金币解锁的宝箱）。
+QImage chestCoinSlotIcon(bool open);
 QImage triangleShardIcon(const QColor &color, int variant);
 // 月亮碎片：同一套直角三角形（20°）、均一填充色，无渐变/高光。
 QImage pinkShardIcon();

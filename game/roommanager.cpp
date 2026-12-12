@@ -2,11 +2,13 @@
 #include "clockart.h"
 #include "item.h"
 #include "itemdb.h"
+#include "worldstate.h"
 #include "itemicons.h"
 #include "roommanifest.h"
 #include "textart.h"
 #include "door.h"
 #include "puzzle.h"
+#include "roomlighting.h"
 #include "stage3d.h"
 #include "texturestreamer.h"
 #include "assetmanager.h"
@@ -140,6 +142,11 @@ static const BlockerDef *findBlocker(const BuildingDef &building,
             return &blocker;
     }
     return nullptr;
+}
+
+static QString linkKey(const VerticalLinkDef &link)
+{
+    return link.lower + QLatin1Char('|') + link.upper;
 }
 
 // 沿 dir 向房间几何打一条短射线，返回最近交点距离（source 空间）。
@@ -468,11 +475,9 @@ static Door *createSlidingDoorFromMarker(Room *room, const RoomMarker &m,
                                 | ShaderConfig::DisableBackCulling;
 
     const Transform roomWorld = room->getGlobalTransform();
-    Transform colliderWorld;
-    colliderWorld.translation = (m.position * scale) * roomWorld.rotation
-                              + roomWorld.translation;
-    colliderWorld.rotation = basis * roomWorld.rotation;
-    door->setColliderVolume(colliderWorld, {
+    const Transform colliderLocal{m.position * scale, basis};
+    door->setColliderLocal(colliderLocal);
+    door->setColliderVolume(colliderLocal * roomWorld, {
         0.5f * width * scale,
         0.5f * height * scale,
         0.5f * std::max(thickness, 0.2f) * scale,
@@ -573,16 +578,14 @@ static Door *createDoorFromMarker(Room *room, const RoomMarker &m,
 
     // 碰撞体固定在墙上的开口位置：门打开时禁用，窗户始终启用。
     const Transform roomWorld = room->getGlobalTransform();
-    Transform colliderWorld;
-    colliderWorld.translation = (m.position * scale) * roomWorld.rotation
-                              + roomWorld.translation;
-    colliderWorld.rotation = basis * roomWorld.rotation;
+    const Transform colliderLocal{m.position * scale, basis};
     const Vec3 half = {
         0.5f * leafWidth * scale,
         0.5f * leafHeight * scale,
         0.5f * std::max(m.thickness, 0.2f) * scale,
     };
-    door->setColliderVolume(colliderWorld, half);
+    door->setColliderLocal(colliderLocal);
+    door->setColliderVolume(colliderLocal * roomWorld, half);
     return door;
 }
 
@@ -599,6 +602,8 @@ RoomManager::~RoomManager()
         m_stage->setActiveStaticCollisionTrees({});
     qDeleteAll(m_puzzles);
     m_puzzles.clear();
+    qDeleteAll(m_roomLighting);
+    m_roomLighting.clear();
     if (m_buildingRoot != nullptr) {
         delete m_buildingRoot;
         m_buildingRoot = nullptr;
@@ -672,6 +677,8 @@ void RoomManager::updateRenderRooms(const QString &currentRoomId)
     }
 
     for (const VerticalLinkDef &link : m_def.verticalLinks) {
+        if (!linkActive(link))
+            continue;
         if (link.lower == current->def.id)
             visible.insert(link.upper);
         else if (link.upper == current->def.id)
@@ -731,6 +738,8 @@ void RoomManager::syncTextureStreaming(bool syncCurrentRoom)
             }
         }
         for (const VerticalLinkDef &link : m_def.verticalLinks) {
+            if (!linkActive(link))
+                continue;
             if (link.lower == visId && !highRooms.contains(link.upper))
                 prefetchRooms.insert(link.upper);
             else if (link.upper == visId && !highRooms.contains(link.lower))
@@ -791,19 +800,23 @@ void RoomManager::syncTextureStreaming(bool syncCurrentRoom)
     textureStreamer.updateResidentSet(highMats, prefetchMats, keepMats);
 }
 
+void RoomManager::rebuildStaticBVH(Room *room)
+{
+    if (room == nullptr || room->sceneRoot == nullptr)
+        return;
+    const QList<Mesh> meshes = room->sceneRoot->forEach(
+        [](const MeshActor *actor) -> Mesh {
+            return actor->isStatic ? actor->mesh : Mesh{};
+        });
+    room->staticBVH = buildStaticBVHFromMeshes(meshes);
+    qDebug() << "room static BVH:" << room->def.id
+             << room->staticBVH.size() << "nodes";
+}
+
 void RoomManager::buildStaticCollisionBVHs()
 {
-    for (Room *room : m_roomOrder) {
-        if (room == nullptr || room->sceneRoot == nullptr)
-            continue;
-        const QList<Mesh> meshes = room->sceneRoot->forEach(
-            [](const MeshActor *actor) -> Mesh {
-                return actor->isStatic ? actor->mesh : Mesh{};
-            });
-        room->staticBVH = buildStaticBVHFromMeshes(meshes);
-        qDebug() << "room static BVH:" << room->def.id
-                 << room->staticBVH.size() << "nodes";
-    }
+    for (Room *room : m_roomOrder)
+        rebuildStaticBVH(room);
     // 重新建树后强制下一次 updateRoomUi 重新提交 active tree 指针。
     m_collisionRoomId.clear();
 }
@@ -829,6 +842,8 @@ void RoomManager::updateCollisionRooms(const QString &currentRoomId)
                 wanted.insert(room->def.id);
         }
         for (const VerticalLinkDef &link : m_def.verticalLinks) {
+            if (!linkActive(link))
+                continue;
             if (link.lower == current->def.id)
                 wanted.insert(link.upper);
             else if (link.upper == current->def.id)
@@ -856,6 +871,182 @@ void RoomManager::updateCollisionRooms(const QString &currentRoomId)
     qDebug() << "collision rooms for" << currentRoomId << ":" << m_collisionRoomIds;
 }
 
+bool RoomManager::levelRotates(int level) const
+{
+    return m_floorRoot != nullptr && m_def.floorRotation.floors.contains(level);
+}
+
+bool RoomManager::linkActive(const VerticalLinkDef &link) const
+{
+    return !m_inactiveLinks.contains(linkKey(link));
+}
+
+// 垂直连接的开关会改变渲染/碰撞房间集合，清掉缓存后按当前房间重算。
+void RoomManager::refreshRoomSets()
+{
+    const QString renderId = m_renderRoomId;
+    const QString collisionId = m_collisionRoomId;
+    m_renderRoomId.clear();
+    m_collisionRoomId.clear();
+    if (!renderId.isEmpty())
+        updateRenderRooms(renderId);
+    if (!collisionId.isEmpty())
+        updateCollisionRooms(collisionId);
+}
+
+void RoomManager::bindLinkEvents()
+{
+    for (const VerticalLinkDef &link : m_def.verticalLinks) {
+        if (link.enableEvent.isEmpty() && link.disableEvent.isEmpty())
+            continue;
+        const QString key = linkKey(link);
+        m_inactiveLinks.insert(key);
+        if (!link.enableEvent.isEmpty()) {
+            m_events.on(link.enableEvent, [this, key] {
+                if (m_inactiveLinks.remove(key))
+                    refreshRoomSets();
+            });
+        }
+        if (!link.disableEvent.isEmpty()) {
+            m_events.on(link.disableEvent, [this, key] {
+                if (!m_inactiveLinks.contains(key)) {
+                    m_inactiveLinks.insert(key);
+                    refreshRoomSets();
+                }
+            });
+        }
+    }
+}
+
+// connections 表按目标分发：挡板走 setBlockerEnabled，其余交给 DoorSystem。
+void RoomManager::bindConnections()
+{
+    QList<ConnectionDef> doorConnections;
+    for (const ConnectionDef &connection : m_def.connections) {
+        const bool isBlocker = std::any_of(
+            m_blockers.cbegin(), m_blockers.cend(),
+            [&connection](const BlockerRuntime &blocker) {
+                return blocker.room != nullptr
+                    && blocker.room->def.id == connection.room
+                    && blocker.marker == connection.marker;
+            });
+        if (!isBlocker) {
+            doorConnections.push_back(connection);
+            continue;
+        }
+
+        bool enable = false;
+        if (connection.action == QLatin1String("enable")) {
+            enable = true;
+        } else if (connection.action != QLatin1String("disable")) {
+            qWarning() << "blocker connection: bad action:" << connection.event
+                       << connection.room << connection.marker
+                       << connection.action;
+            continue;
+        }
+        const QString room = connection.room;
+        const QString marker = connection.marker;
+        m_events.on(connection.event, [this, room, marker, enable] {
+            setBlockerEnabled(room, marker, enable);
+        });
+    }
+    m_doorSystem.bindConnections(doorConnections, m_events);
+}
+
+// 旋转楼层挂在 m_floorRoot 下；节点本身是恒等变换，所以挂过去不会改变任何
+// 世界坐标。之后只需要改这个节点的 transform 就是整层旋转。
+void RoomManager::setupFloorRotation(const Vec3 &cellSize, const int *anchorCell,
+                                     const Vec3 &anchorMin)
+{
+    if (!m_def.floorRotation.isValid())
+        return;
+
+    m_floorRoot = new GameObject(m_buildingRoot);
+    int col0 = 1 << 30, col1 = -(1 << 30), row0 = 1 << 30, row1 = -(1 << 30);
+    for (Room *room : m_roomOrder) {
+        if (room == nullptr || !levelRotates(room->def.cell[2]))
+            continue;
+        room->setParent(m_floorRoot);
+        int c0 = 0, c1 = 0, r0 = 0, r1 = 0;
+        roomCellRange(room->def, c0, c1, r0, r1);
+        col0 = std::min(col0, c0);
+        col1 = std::max(col1, c1);
+        row0 = std::min(row0, r0);
+        row1 = std::max(row1, r1);
+    }
+    if (col0 > col1 || row0 > row1) {
+        qWarning() << "floor rotation: no room matches"
+                   << m_def.floorRotation.floors;
+        return;
+    }
+
+    // 旋转中心取旋转楼层 cell 块的中心（3×3 的九宫格就是动力室那一格）。
+    // 房间按 AABB min 对齐到 cell 的 min 角，anchor 房间保持原位，所以 cell
+    // 的世界原点是 (cellDiff * cellSize + anchorMin) * scale。
+    const Vec3 center = {
+        (((col0 + col1) * 0.5f - anchorCell[0]) * cellSize.x + anchorMin.x)
+            * m_def.scale,
+        0.0f,
+        (((row0 + row1) * 0.5f - anchorCell[1]) * cellSize.z + anchorMin.z)
+            * m_def.scale,
+    };
+    m_floorRotation = Transform::rotateAroundPoint(center, {0, 1, 0}, 3.1415926f);
+    const Transform rootGlobal = m_buildingRoot->getGlobalTransform();
+    m_floorWorldDelta = rootGlobal.inverseTransform() * m_floorRotation * rootGlobal;
+
+    m_events.on(m_def.floorRotation.turnEvent, [this] { setFloorsRotated(true); });
+    m_events.on(m_def.floorRotation.resetEvent, [this] { setFloorsRotated(false); });
+    qDebug() << "floor rotation: floors" << m_def.floorRotation.floors
+             << "center" << center.to_string().c_str();
+}
+
+void RoomManager::setFloorsRotated(bool rotated)
+{
+    if (m_floorRoot == nullptr || m_floorsRotated == rotated)
+        return;
+    m_floorsRotated = rotated;
+    m_floorRoot->setTransform(rotated ? m_floorRotation : Transform());
+    // 静态 BVH 和碰撞体都是世界空间的：先把顶点重新烘焙，再全部重建。
+    if (m_stage != nullptr)
+        m_stage->advanceSceneAnimations(0.0f);
+
+    const QString current = m_collisionRoomId;
+    for (Room *room : m_roomOrder) {
+        if (room != nullptr && levelRotates(room->def.cell[2]))
+            rebuildStaticBVH(room);
+    }
+    m_collisionRoomId.clear();
+    if (!current.isEmpty())
+        updateCollisionRooms(current);
+
+    for (Door *door : m_doorSystem.doors()) {
+        if (door == nullptr)
+            continue;
+        Room *room = this->room(door->roomId());
+        if (room == nullptr || !levelRotates(room->def.cell[2]))
+            continue;
+        door->updateColliderWorld(room->getGlobalTransform());
+        m_doorSystem.rebindCollider(door);
+    }
+
+    if (m_stage != nullptr) {
+        for (BlockerRuntime &blocker : m_blockers) {
+            if (blocker.room == nullptr || blocker.colliderId < 0
+                || blocker.root == nullptr
+                || !levelRotates(blocker.room->def.cell[2])) {
+                continue;
+            }
+            m_stage->removeDynamicCollider(blocker.colliderId);
+            blocker.colliderId = m_stage->addDynamicCollider(
+                blocker.root->getGlobalTransform(), blocker.halfSize,
+                blocker.enabled);
+        }
+    }
+
+    m_events.publish(QStringLiteral("floors.rotated"));
+    qDebug() << "floors rotated:" << rotated;
+}
+
 Room *RoomManager::loadRoomScene(const RoomDef &def)
 {
     const QString scenePath = QDir(m_dir).absoluteFilePath(def.scene);
@@ -870,14 +1061,59 @@ Room *RoomManager::loadRoomScene(const RoomDef &def)
     room->sceneRoot = scene;
 
     const float scale = m_def.scale;
-    const auto &materials = assetManager.getMaterials();
-    scene->forEach([scale, room, &materials](MeshActor *actor) {
-        actor->setScale(scale);
-        actor->shaderConfigOverride = ShaderConfig::DisableLightModel;
-        const int matId = int(actor->mesh.materialID);
-        if (matId >= 0 && matId < int(materials.size()) && materials[matId].streamable)
-            room->streamableMaterialIds.insert(matId);
-    });
+    {
+        const auto &materials = assetManager.getMaterials();
+        scene->forEach([scale, room, &materials](MeshActor *actor) {
+            actor->setScale(scale);
+            actor->shaderConfigOverride = ShaderConfig::DisableLightModel;
+            const int matId = int(actor->mesh.materialID);
+            if (matId >= 0 && matId < int(materials.size()) && materials[matId].streamable)
+                room->streamableMaterialIds.insert(matId);
+        });
+    }
+
+    // 双套烘焙：材质贴图旁边有 <同名>_lit.<后缀> 时，登记一组闪烁用的
+    // normal/lit 材质对。lit 材质只登记不立即解码，跟随房间一起流式加载。
+    struct PendingLightPair
+    {
+        MeshActor *actor = nullptr;
+        int normalMaterial = -1;
+        QString litPath;
+    };
+    QList<PendingLightPair> pendingLightPairs;
+    {
+        const auto &materials = assetManager.getMaterials();
+        scene->forEach([&](MeshActor *actor) {
+            const int matId = int(actor->mesh.materialID);
+            if (matId < 0 || matId >= int(materials.size()))
+                return;
+            const QString &source = materials[matId].sourcePath;
+            if (source.isEmpty())
+                return;
+            const QFileInfo fi(source);
+            const QString litPath = fi.absolutePath() + QLatin1Char('/')
+                + fi.completeBaseName() + QStringLiteral("_lit.") + fi.suffix();
+            if (QFileInfo::exists(litPath))
+                pendingLightPairs.push_back({actor, matId, litPath});
+        });
+    }
+    QHash<int, int> litMaterialFor;
+    for (const PendingLightPair &pending : pendingLightPairs) {
+        int litId = litMaterialFor.value(pending.normalMaterial, -1);
+        if (litId < 0) {
+            const bool keepAlpha = assetManager.getMaterials()[pending.normalMaterial].keepAlpha;
+            litId = assetManager.addStreamableMaterial(pending.litPath, keepAlpha);
+            if (litId < 0) {
+                qWarning() << "lit texture rejected:" << pending.litPath;
+                continue;
+            }
+            litMaterialFor.insert(pending.normalMaterial, litId);
+            room->streamableMaterialIds.insert(litId);
+        }
+        room->lightPairs.push_back({pending.actor, pending.normalMaterial, litId});
+    }
+    if (!room->lightPairs.isEmpty())
+        qInfo() << "room lighting pairs:" << def.id << room->lightPairs.size();
 
     if (!computeBounds(room)) {
         qWarning() << "room has no mesh bounds:" << def.id;
@@ -1030,18 +1266,13 @@ void RoomManager::createBlocker(Room *room, const RoomMarker &marker,
                                 | ShaderConfig::DisableBackCulling;
 
     const Transform roomWorld = room->getGlobalTransform();
-    Transform colliderWorld;
-    colliderWorld.translation = local.translation * roomWorld.rotation
-                              + roomWorld.translation;
-    colliderWorld.rotation = local.rotation * roomWorld.rotation;
+    const Vec3 halfSize = {0.5f * width * m_def.scale,
+                           0.5f * height * m_def.scale,
+                           0.5f * depth * m_def.scale};
     const int colliderID = m_stage->addDynamicCollider(
-        colliderWorld,
-        {0.5f * width * m_def.scale,
-         0.5f * height * m_def.scale,
-         0.5f * depth * m_def.scale},
-        true);
+        local * roomWorld, halfSize, true);
 
-    m_blockers.push_back({room, marker.id, root, actor, colliderID, true});
+    m_blockers.push_back({room, marker.id, root, actor, colliderID, halfSize, true});
     qDebug() << "blocker:" << room->def.id << marker.id
              << "size" << width << height << depth
              << "collider" << colliderID;
@@ -1079,34 +1310,39 @@ QList<RoomManager::BlockerState> RoomManager::blockerStates() const
     return states;
 }
 
-bool RoomManager::setPickupCollected(const QString &roomId,
-                                     const QString &marker, bool collected)
+void RoomManager::applyInteractionFacts(const WorldState &world)
 {
     for (InteractTarget &target : m_interactables) {
-        if (target.room == nullptr || target.room->def.id != roomId
-            || target.id != marker || target.pickupItem.isEmpty()) {
+        if (target.room == nullptr)
             continue;
+        const QString base = target.room->def.id
+                           + QLatin1Char('.') + target.id;
+        if (!target.pickupItem.isEmpty()) {
+            const bool taken = world.hasFact(QStringLiteral("taken.") + base);
+            target.collected = taken;
+            if (target.sprite != nullptr)
+                target.sprite->setRenderVisible(!taken);
         }
-        target.collected = collected;
-        if (target.sprite != nullptr)
-            target.sprite->setRenderVisible(!collected);
-        return true;
+        if (!target.story.isEmpty())
+            target.storyPlayed = world.hasFact(QStringLiteral("flag.story.") + base);
     }
-    return false;
+    setRoomPowered(QStringLiteral("room_locker"),
+                   !world.hasFact(QStringLiteral("event.puzzle_electro.solved")));
 }
 
-bool RoomManager::setInteractionStoryPlayed(const QString &roomId,
-                                            const QString &marker, bool played)
+bool RoomManager::setRoomPowered(const QString &roomId, bool powered)
 {
-    for (InteractTarget &target : m_interactables) {
-        if (target.room == nullptr || target.room->def.id != roomId
-            || target.id != marker) {
-            continue;
-        }
-        target.storyPlayed = played;
-        return true;
-    }
-    return false;
+    RoomLighting *lighting = m_roomLighting.value(roomId, nullptr);
+    if (lighting == nullptr)
+        return false;
+    lighting->setPowered(powered);
+    return true;
+}
+
+bool RoomManager::roomPowered(const QString &roomId) const
+{
+    const RoomLighting *lighting = m_roomLighting.value(roomId, nullptr);
+    return lighting != nullptr && lighting->powered();
 }
 
 void RoomManager::createRoomObjects(Room *room)
@@ -1277,6 +1513,8 @@ bool RoomManager::loadBuilding(const QString &path)
                          * Transform::translate(placement));
     }
 
+    setupFloorRotation(cellSize, anchorCell, anchorMin);
+
     for (Room *room : m_roomOrder) {
         const Vec3 wmin = roomSourceToWorld(room, room->localMin);
         const Vec3 wmax = roomSourceToWorld(room, room->localMax);
@@ -1286,6 +1524,13 @@ bool RoomManager::loadBuilding(const QString &path)
 
     for (Room *room : m_roomOrder)
         createRoomObjects(room);
+
+    // 只有登记了 *_lit 材质对的房间才需要电光控制器。
+    for (Room *room : m_roomOrder) {
+        if (room->lightPairs.isEmpty())
+            continue;
+        m_roomLighting.insert(room->def.id, new RoomLighting(room));
+    }
 
     // 通用 3D 交互物：把配置里的提示/文本挂到已有的 HOT/TRIG/SPR target。
     for (const InteractionDef &def : m_def.interactions) {
@@ -1332,6 +1577,48 @@ bool RoomManager::loadBuilding(const QString &path)
         qDebug() << "pickup:" << def.room << def.marker << "->" << def.item;
     }
 
+    createPuzzles(true);
+
+    // portal 挂到门/窗实体上，交互时由 DoorSystem 决定是否翻窗/进入。
+    for (const PortalDef &portal : m_def.portals) {
+        Door *door = m_doorSystem.findDoor(portal.fromRoom, portal.marker);
+        if (door == nullptr) {
+            qWarning() << "portal marker not found:" << portal.fromRoom << portal.marker;
+            continue;
+        }
+        door->setPortalId(portal.id);
+    }
+
+    for (const LockDef &lock : m_def.locks)
+        m_doorSystem.applyLock(lock);
+    m_doorSystem.bindStates(m_def.doorStates);
+    bindConnections();
+    bindLinkEvents();
+
+    // 电流机关（405 面板）解开后给更衣室断电；只做这一次，直接按房间 id 挂。
+    m_events.on(QStringLiteral("puzzle_electro.solved"), [this] {
+        setRoomPowered(QStringLiteral("room_locker"), false);
+    });
+    const bool electroSolved = m_worldState != nullptr
+        && m_worldState->hasFact(QStringLiteral("event.puzzle_electro.solved"));
+    setRoomPowered(QStringLiteral("room_locker"), !electroSolved);
+
+    qDebug() << "room grid cell size:" << cellSize.x << cellSize.y << cellSize.z
+             << "rooms:" << m_roomOrder.size();
+    return true;
+}
+
+void RoomManager::resetPuzzles()
+{
+    for (InteractTarget &target : m_interactables)
+        target.puzzle = nullptr;
+    qDeleteAll(m_puzzles);
+    m_puzzles.clear();
+    createPuzzles(false);
+}
+
+void RoomManager::createPuzzles(bool adjustSprites)
+{
     m_dynamicCodes.clear();
 
     // Puzzle 只是给现有 SPR target 附加配置和状态，不额外生成场景对象。
@@ -1354,9 +1641,10 @@ bool RoomManager::loadBuilding(const QString &path)
         Puzzle *puzzle = createPuzzle(def, target->sprite);
         if (puzzle == nullptr)
             continue;
+        puzzle->setWorldState(m_worldState);
 
         // marker 只是占位；需要时按配置把世界 sprite 对到实际模型尺寸/表面。
-        if (target->sprite != nullptr) {
+        if (adjustSprites && target->sprite != nullptr) {
             if (def.spriteSize[0] > 0.0f || def.spriteSize[1] > 0.0f)
                 resizeSpriteQuad(m_stage, target->sprite, def.spriteSize[0],
                                  def.spriteSize[1]);
@@ -1384,25 +1672,7 @@ bool RoomManager::loadBuilding(const QString &path)
             QObject::connect(&m_dynamicCodes, &DynamicCodeRegistry::codesChanged,
                              puzzle, sync);
         }
+        puzzle->bindDynamicCodes(&m_dynamicCodes);
         qDebug() << "puzzle:" << def.room << def.marker << "kind" << def.kind;
     }
-
-    // portal 挂到门/窗实体上，交互时由 DoorSystem 决定是否翻窗/进入。
-    for (const PortalDef &portal : m_def.portals) {
-        Door *door = m_doorSystem.findDoor(portal.fromRoom, portal.marker);
-        if (door == nullptr) {
-            qWarning() << "portal marker not found:" << portal.fromRoom << portal.marker;
-            continue;
-        }
-        door->setPortalId(portal.id);
-    }
-
-    for (const LockDef &lock : m_def.locks)
-        m_doorSystem.applyLock(lock);
-    m_doorSystem.bindStates(m_def.doorStates);
-    m_doorSystem.bindConnections(m_def.connections, m_events);
-
-    qDebug() << "room grid cell size:" << cellSize.x << cellSize.y << cellSize.z
-             << "rooms:" << m_roomOrder.size();
-    return true;
 }

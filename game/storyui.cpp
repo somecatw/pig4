@@ -1,6 +1,7 @@
 #include "storyui.h"
 #include "dialoguepanel.h"
 
+#include <QDebug>
 #include <QDir>
 #include <QFileInfo>
 #include <QGridLayout>
@@ -44,6 +45,112 @@ bool speakerMatches(const QString &slotSpeaker, const QString &lineSpeaker)
 }
 
 } // namespace
+
+// 剧情场景背景：铺满整个视口，常驻在 CG/立绘层之下。
+class StoryBackgroundLayer : public QWidget
+{
+public:
+    explicit StoryBackgroundLayer(QWidget *parent = nullptr)
+        : QWidget(parent)
+    {
+        setAttribute(Qt::WA_TransparentForMouseEvents, true);
+        setAttribute(Qt::WA_NoSystemBackground, true);
+        setFocusPolicy(Qt::NoFocus);
+    }
+
+    void setCgDirectory(const QString &directory)
+    {
+        m_directory = directory;
+        m_cache.clear();
+    }
+
+    void setBackground(const QString &name)
+    {
+        m_pixmap = {};
+        m_active = true;
+        if (name == QStringLiteral("黑屏") || name == QStringLiteral("black")) {
+            m_mode = Mode::SolidColor;
+            m_solidColor = Qt::black;
+        } else if (name == QStringLiteral("白屏")
+                   || name == QStringLiteral("white")) {
+            m_mode = Mode::SolidColor;
+            m_solidColor = Qt::white;
+        } else {
+            m_mode = Mode::Image;
+            m_pixmap = loadPixmap(name);
+        }
+        update();
+    }
+
+    void clearBackground()
+    {
+        if (!m_active)
+            return;
+        m_active = false;
+        m_pixmap = {};
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        if (!m_active)
+            return;
+        QPainter painter(this);
+        if (m_mode == Mode::SolidColor) {
+            painter.fillRect(rect(), m_solidColor);
+            return;
+        }
+        if (m_pixmap.isNull())
+            return;
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        const QSize target = size();
+        const QPixmap scaled = m_pixmap.scaled(
+            target, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        painter.drawPixmap(QPoint((target.width() - scaled.width()) / 2,
+                                  (target.height() - scaled.height()) / 2),
+                           scaled);
+    }
+
+private:
+    QPixmap loadPixmap(const QString &name)
+    {
+        if (name.isEmpty() || m_directory.isEmpty())
+            return {};
+        const auto cached = m_cache.constFind(name);
+        if (cached != m_cache.constEnd())
+            return cached.value();
+
+        const QDir dir(m_directory);
+        QStringList candidates;
+        if (name.endsWith(QStringLiteral(".png"), Qt::CaseInsensitive)
+            || name.endsWith(QStringLiteral(".jpg"), Qt::CaseInsensitive)
+            || name.endsWith(QStringLiteral(".jpeg"), Qt::CaseInsensitive)) {
+            candidates << name;
+        } else {
+            candidates << (name + QStringLiteral(".png"))
+                       << (name + QStringLiteral(".jpg"));
+        }
+
+        QPixmap pixmap;
+        for (const QString &file : candidates) {
+            const QString path = dir.filePath(file);
+            if (QFileInfo::exists(path) && pixmap.load(path))
+                break;
+        }
+        m_cache.insert(name, pixmap);
+        return pixmap;
+    }
+
+    enum class Mode { Image, SolidColor };
+
+    QString m_directory;
+    QHash<QString, QPixmap> m_cache;
+    QPixmap m_pixmap;
+    Mode m_mode = Mode::Image;
+    QColor m_solidColor = Qt::black;
+    bool m_active = false;
+};
 
 class StoryCgLayer : public QWidget
 {
@@ -463,10 +570,25 @@ private:
         }
 
         QPixmap pixmap;
+        QString loadedName;
         for (const QString &name : candidates) {
             const QString path = dir.filePath(name);
-            if (QFileInfo::exists(path) && pixmap.load(path))
+            if (QFileInfo::exists(path) && pixmap.load(path)) {
+                loadedName = name;
                 break;
+            }
+        }
+        // `*_差分*.png` 只是表情/头部的透明差分图层，需要叠加在对应的角色底图上。
+        const int diffIdx = loadedName.indexOf(QStringLiteral("_差分"));
+        if (!pixmap.isNull() && diffIdx > 0) {
+            const QString basePath = dir.filePath(loadedName.left(diffIdx) + QStringLiteral(".png"));
+            QPixmap base;
+            if (QFileInfo::exists(basePath) && base.load(basePath)) {
+                QPainter painter(&base);
+                painter.drawPixmap(0, 0, pixmap);
+                painter.end();
+                pixmap = std::move(base);
+            }
         }
         m_cache.insert(imageKey, pixmap);
         return pixmap;
@@ -496,13 +618,29 @@ StoryView::StoryView(QWidget *parent)
         "  font-size: 13px;"
         "}"
         "QPushButton#storyFastForward:hover { background-color: rgba(46, 46, 54, 230); }"
-        "QPushButton#storyFastForward:pressed { background-color: rgba(70, 70, 80, 240); }");
+        "QPushButton#storyFastForward:pressed { background-color: rgba(70, 70, 80, 240); }"
+        "QPushButton#storyChoice {"
+        "  background-color: rgba(10, 12, 10, 230);"
+        "  color: #f2f2f2;"
+        "  border: 2px solid rgba(242, 242, 242, 220);"
+        "  padding: 10px 30px;"
+        "  font-size: 20px;"
+        "}"
+        "QPushButton#storyChoice:hover {"
+        "  color: #ffd15c;"
+        "  border-color: #ffd15c;"
+        "  background-color: rgba(46, 46, 54, 240);"
+        "}");
 
     auto *outer = new QGridLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
 
-    // CG 层在最底层，立绘层在中间，对话框和快进按钮在最上层。
+    // 场景背景在最底层，CG 层其次，立绘层在中间，对话框和快进按钮在最上层。
+    m_backgroundLayer = new StoryBackgroundLayer(this);
+    m_backgroundLayer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    outer->addWidget(m_backgroundLayer, 0, 0);
+
     m_cgLayer = new StoryCgLayer(this);
     m_cgLayer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     m_cgLayer->setOnFadeFinished([this] { continueAfterCgFade(); });
@@ -516,9 +654,9 @@ StoryView::StoryView(QWidget *parent)
     auto *foreground = new QWidget(this);
     foreground->setAttribute(Qt::WA_NoSystemBackground, true);
     auto *root = new QVBoxLayout(foreground);
-    // stageOverlay 与 DialogueBar 同在 hud 内（自带 16/10 边距），
-    // 这里统一用 20/4，保证两者距画面边缘像素级一致（左右 36px、底部 14px）。
-    root->setContentsMargins(20, 16, 20, 4);
+    // stageOverlay 现在铺满 Stage3D，而 DialogueBar 仍在 hud 内（16/10 边距）。
+    // 这里把 16/10 补回来，保持与世界对话条相同的像素位置（左右 36px、底部 14px）。
+    root->setContentsMargins(36, 26, 36, 14);
     root->setSpacing(0);
 
     auto *topRow = new QHBoxLayout();
@@ -535,6 +673,14 @@ StoryView::StoryView(QWidget *parent)
             this, &StoryView::toggleFastForward);
     topRow->addWidget(m_fastForwardButton, 0, Qt::AlignBottom | Qt::AlignRight);
     root->addLayout(topRow, 1);
+
+    // select 选项条：在对话框正上方居中，平时隐藏。
+    m_choiceLayer = new QWidget(foreground);
+    m_choiceLayout = new QHBoxLayout(m_choiceLayer);
+    m_choiceLayout->setContentsMargins(0, 0, 0, 12);
+    m_choiceLayout->setSpacing(18);
+    m_choiceLayer->hide();
+    root->addWidget(m_choiceLayer, 0, Qt::AlignHCenter);
 
     m_panel = new DialoguePanel(foreground);
     m_panel->setFixedHeight(166);
@@ -579,6 +725,20 @@ void StoryView::setCgDirectory(const QString &directory)
 {
     if (m_cgLayer != nullptr)
         m_cgLayer->setCgDirectory(directory);
+    if (m_backgroundLayer != nullptr)
+        m_backgroundLayer->setCgDirectory(directory);
+}
+
+void StoryView::setBackground(const QString &name)
+{
+    if (m_backgroundLayer != nullptr)
+        m_backgroundLayer->setBackground(name);
+}
+
+void StoryView::clearBackground()
+{
+    if (m_backgroundLayer != nullptr)
+        m_backgroundLayer->clearBackground();
 }
 
 void StoryView::showCg(const QString &name, const QString &transition)
@@ -603,6 +763,7 @@ void StoryView::setScript(const StoryScript &script)
     m_index = -1;
     m_finished = false;
     m_waitingForCg = false;
+    hideChoice();
     setFastForwarding(false);
     m_typeTimer->stop();
     m_autoAdvanceTimer->stop();
@@ -612,10 +773,11 @@ void StoryView::setScript(const StoryScript &script)
     m_panel->clearLine();
     clearPortraits(true);
     clearCg(true);
+    clearBackground();
 
     // 第一行之前的命令也要执行；如果没有文本且没在等 CG，直接结束。
     if (!advanceToNextLine()) {
-        if (!m_waitingForCg)
+        if (!m_waitingForCg && !m_waitingForChoice)
             m_finished = true;
         return;
     }
@@ -629,6 +791,7 @@ void StoryView::clearScript()
     m_index = -1;
     m_finished = false;
     m_waitingForCg = false;
+    hideChoice();
     setFastForwarding(false);
     m_typeTimer->stop();
     m_autoAdvanceTimer->stop();
@@ -638,6 +801,7 @@ void StoryView::clearScript()
     m_panel->clearLine();
     clearPortraits(true);
     clearCg(true);
+    clearBackground();
 }
 
 bool StoryView::advanceToNextLine()
@@ -648,6 +812,23 @@ bool StoryView::advanceToNextLine()
         if (step.kind == StoryStep::Line)
             return true;
         if (step.kind == StoryStep::Command && !step.command.name.isEmpty()) {
+            if (step.command.name == QLatin1String("select")) {
+                QStringList options;
+                for (const QJsonValue &value : step.command.args) {
+                    if (value.isString())
+                        options.append(value.toString());
+                }
+                if (m_fastForwarding) {
+                    // 快进时自动选第一项，不让界面卡住。
+                    emit choiceSelected(0, options.value(0), m_storyKey);
+                    continue;
+                }
+                if (!options.isEmpty()) {
+                    showChoice(options);
+                    return false;
+                }
+                continue;
+            }
             emit commandRequested(step.command, m_storyKey);
             if (m_cgLayer != nullptr && m_cgLayer->isAnimating()) {
                 m_waitingForCg = true;
@@ -656,6 +837,65 @@ bool StoryView::advanceToNextLine()
         }
     }
     return false;
+}
+
+void StoryView::showChoice(const QStringList &options)
+{
+    if (m_choiceLayer == nullptr || m_choiceLayout == nullptr)
+        return;
+    for (QPushButton *button : m_choiceButtons) {
+        m_choiceLayout->removeWidget(button);
+        button->deleteLater();
+    }
+    m_choiceButtons.clear();
+
+    qDebug() << "story choice shown:" << options << "story" << m_storyKey;
+    m_choiceOptions = options;
+    m_waitingForChoice = true;
+    m_typeTimer->stop();
+    m_autoAdvanceTimer->stop();
+    if (m_panel != nullptr) {
+        // 等待选择时收掉“点击继续”提示，避免误导。
+        m_panel->setLine(m_currentSpeaker, m_currentFullText, QString());
+    }
+
+    for (int i = 0; i < options.size(); ++i) {
+        auto *button = new QPushButton(options.at(i), m_choiceLayer);
+        button->setObjectName(QStringLiteral("storyChoice"));
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFocusPolicy(Qt::NoFocus);
+        connect(button, &QPushButton::clicked, this,
+                [this, i] { chooseOption(i); });
+        m_choiceLayout->addWidget(button);
+        m_choiceButtons.append(button);
+    }
+    m_choiceLayer->show();
+    m_choiceLayer->raise();
+}
+
+void StoryView::hideChoice()
+{
+    m_waitingForChoice = false;
+    m_choiceOptions.clear();
+    if (m_choiceLayer != nullptr)
+        m_choiceLayer->hide();
+}
+
+void StoryView::chooseOption(int index)
+{
+    if (!m_waitingForChoice || index < 0 || index >= m_choiceOptions.size())
+        return;
+    const QString option = m_choiceOptions.at(index);
+    hideChoice();
+    emit choiceSelected(index, option, m_storyKey);
+
+    m_autoAdvanceTimer->stop();
+    if (!advanceToNextLine()) {
+        if (!m_waitingForCg && !m_waitingForChoice)
+            finishStory();
+        return;
+    }
+    showCurrentLine();
 }
 
 void StoryView::continueAfterCgFade()
@@ -777,7 +1017,7 @@ void StoryView::toggleFastForward()
 
 void StoryView::advance()
 {
-    if (m_finished || m_index < 0 || m_waitingForCg)
+    if (m_finished || m_index < 0 || m_waitingForCg || m_waitingForChoice)
         return;
     if (m_typeTimer->isActive()) {
         finishTypingCurrentLine();
@@ -785,7 +1025,7 @@ void StoryView::advance()
     }
     m_autoAdvanceTimer->stop();
     if (!advanceToNextLine()) {
-        if (!m_waitingForCg)
+        if (!m_waitingForCg && !m_waitingForChoice)
             finishStory();
         return;
     }
@@ -804,8 +1044,18 @@ void StoryView::fastForward()
     // 同步快进接口（供无界面测试使用）：按原顺序执行剩余命令后结束。
     while (++m_index < m_steps.size()) {
         const StoryStep &step = m_steps.at(m_index);
-        if (step.kind == StoryStep::Command && !step.command.name.isEmpty())
-            emit commandRequested(step.command, m_storyKey);
+        if (step.kind != StoryStep::Command || step.command.name.isEmpty())
+            continue;
+        if (step.command.name == QLatin1String("select")) {
+            QStringList options;
+            for (const QJsonValue &value : step.command.args) {
+                if (value.isString())
+                    options.append(value.toString());
+            }
+            emit choiceSelected(0, options.value(0), m_storyKey);
+            continue;
+        }
+        emit commandRequested(step.command, m_storyKey);
     }
     finishStory();
 }
@@ -818,13 +1068,19 @@ void StoryView::finishStory()
     setFastForwarding(false);
     m_typeTimer->stop();
     m_autoAdvanceTimer->stop();
+    hideChoice();
     clearPortraits(true);
     clearCg(true);
+    clearBackground();
     emit storyFinished();
 }
 
 bool StoryView::handleContentKey(QKeyEvent *evt)
 {
+    if (m_waitingForChoice) {
+        evt->accept();
+        return true;
+    }
     switch (evt->key()) {
     case Qt::Key_Escape:
         if (!evt->isAutoRepeat())
@@ -849,6 +1105,10 @@ bool StoryView::handleContentKey(QKeyEvent *evt)
 
 void StoryView::mousePressEvent(QMouseEvent *evt)
 {
+    if (m_waitingForChoice) {
+        evt->accept();
+        return;
+    }
     if (evt->button() == Qt::LeftButton) {
         setFocus(Qt::MouseFocusReason);
         if (m_fastForwarding)

@@ -102,12 +102,13 @@ MSVC 的 `/showIncludes` 前缀会按当前控制台代码页输出 GBK 或 UTF-
   后日谈”入口；设置了 `PIG4_STORY`、`PIG4_OPEN_MAP`、`PIG4_LOAD`、
   `PIG4_SKIP_TITLE` 等调试环境变量时自动跳过主页面。
 - **顶部栏与外层比例容器**：左侧为 60px 独立黑色顶栏（房间名 + 居中自绘的
-  相册 / 拍照 / 选项三图标）+ 3D 视口（严格 3:2），右侧为小地图与道具栏；
+  相册 / 拍照 / 笔记 / 选项四图标）+ 3D 视口（严格 3:2），右侧为小地图与道具栏；
   窗口比例不匹配时黑边统一留在最外圈。
-- **选项与 SL 界面 (`game/optionsui.*`)**：点击顶栏第三个图标或按 `Esc` 打开
-  “选项”菜单，支持 1–3 号手动存档槽与 0–2 号自动存档槽的保存与读取。
+- **选项界面 (`game/optionsui.*`)**：点击顶栏第四个图标或按 `Esc` 打开“选项”
+  （存档/读档入口、鼠标灵敏度、帧率上限 60/120/不限、音效/音乐/提示框开关、
+  退出游戏）；存档与读档统一走时间线，3D 设置存在 `saves/settings.json`。
 - 状态序列化由 `game/savecontroller.*` 采集/恢复，`game/savegame.*` 负责
-  版本化 JSON 和原子写入；默认目录是 `QStandardPaths::AppDataLocation/saves/`。
+  版本化 JSON 和原子写入；绿色存档目录见 `docs/save-timeline.md`。
 
 已保存：
 
@@ -143,8 +144,8 @@ PIG4_LOAD=build/test_save.json   # 启动时读档
   AVG 比例（1.25×）显示，两人及以上同屏时在对话框顶上显示白色说话人指示三角
   并轻微压暗非说话人。
 - `plots.json` 里的原始 `raw` 步骤只是 export 迁移参考，运行时不会执行。
-  手写脚本放在 `assets/story/plots_custom.json`，按 `<plotId>` / `<module>`
-  覆盖同名内容，并可以包含我们自己的命令步骤。
+  手写脚本放在 `assets/story/custom/<plotId>.json`（一个 plot 一个文件），
+  按 `<plotId>` / `<module>` 覆盖同名内容，并可以包含我们自己的命令步骤。
 - 命令表在 `StoryDirector::handleCommand()`，目前支持：
   - `teleport x y z [lookX lookY lookZ]`：直接传送到世界坐标；可选的三个
     look 参数用来指定朝向，不写则保留当前朝向。
@@ -155,6 +156,9 @@ PIG4_LOAD=build/test_save.json   # 启动时读档
   - `showCg name [transition]`（别名 `pic`）/ `clearCg [transition]`：显示
     `assets/cg/<name>.png/.jpg` 或内置 `黑屏`/`白屏`；`transition` 支持
     `迅速`/`立即` 或默认淡入。
+  - `setBackground name` / `clearBackground`：常驻场景背景（同名 `assets/cg`
+    图片），铺满视口并位于 CG/立绘层之下；`showCg`、`clearCg` 和立绘都叠在
+    它上面，剧情结束或重新开始剧本时自动清掉。
   - `giveItem itemId`：把 `items.json` 里定义的道具发进背包，名字和图标
     也从道具定义解析。
   - `setDoorState roomId doorId state`：设置门的剧情交互状态。0/1 对应
@@ -177,7 +181,7 @@ PIG4_LOAD=build/test_save.json   # 启动时读档
   `python -I tools/extract_flash_story.py` 从 `flash_export/` 生成。
   修改 `movie_text.json` 后重启游戏即可生效，不需要重新编译。
 
-手写命令示例（`assets/story/plots_custom.json`）：
+手写命令示例（`assets/story/custom/<plotId>.json`）：
 
 ```json
 {
@@ -275,11 +279,23 @@ PIG4_LOAD=build/test_save.json   # 启动时读档
 `PuzzleView`、`ItemDetailView`、`StoryView` 都是内容 widget，不再是“半个外壳”。
 `MainWindow::showOverlay()` / `hideOverlay()` 统一冻结/恢复玩家、准星和侧栏。
 
-道具查看的中间区域再由 `ItemDetailView::setViewContent()` 挂一个
-`ItemViewContent`；默认是 `ItemImageContent`（静态图片）。以后月亮积木、纸团
-各自实现自己的内容 widget，触发器、状态机都放在内容里，外壳不用认识它们。
+`StageOverlay` 直接挂在 `Stage3D` 下、几何等于整个 3D 视图（不放进带 16/10 边距
+的 HUD 布局），所以背景压暗和 CG 都能铺满画面；小地图、对话条、调试叠层这些
+真正的 HUD 元素仍保留边距。
+
+道具查看的中间区域由 `Item::createView()` 提供：纯 icon 道具用默认的放大图标视图，
+月亮积木、纸团、门禁卡、日记本各自返回自己的内容 widget，状态机都放在内容里。
 
 ## Puzzles
+
+### 机关与门的约定
+
+1. **解锁文案固定，破解过程静默**：所有跟门绑定的机关解开时只显示
+   `门锁解除。`；`solvedText` 写这个字符串，或留空使用默认值，不要写
+   自定义文案。破解过程中不要显示任何文字提示（`errorText`、view 内的
+   feedback、错误/进度提示都算），只用画面反馈。
+2. **只解锁，不自动开门**：`connections` 里只写 `unlock`，不要写 `open`。
+   门锁解除后由玩家自己按 F 开门。
 
 Puzzle 是挂在 SPR 上的可交互实体。`building.json` 的 `puzzles` 按
 `room + marker` 找到目标：
@@ -310,7 +326,8 @@ Puzzle 是挂在 SPR 上的可交互实体。`building.json` 的 `puzzles` 按
   `LifesongPuzzle`（生命之歌双碎片槽 + 四位数字轮；同样全部在
   `lifesong/` 内）、
   `LabPuzzle`（六楼北走廊八数码 + 刷卡器；在 `lab/` 内）、
-  `PasswordKeypadPuzzle`（可配置字母密码器）和 `CluePuzzle`。
+  `PasswordKeypadPuzzle`（可配置字母密码器）、
+  `MoonPuzzle`（四楼西走廊月形凹槽 + 六位数码管；在 `4wmoon/` 内）和 `CluePuzzle`。
 - `letter_keypad` / `password_keypad` 是可复用字母密码器：木纹面板和按键都由
   `puzzleart.cpp` 程序绘制，2D 界面和 3D sprite 共用同一张图。
 - 2D 操作界面是外观的唯一来源：`PuzzleView::appearanceWidget()` 指向真正的
@@ -342,8 +359,7 @@ Puzzle 是挂在 SPR 上的可交互实体。`building.json` 的 `puzzles` 按
   "keys": ["a", "b", "c", "d", "e", "f", "r", "s", "t", "w", "z", "C"],
   "columns": 3,
   "clearKey": "C",
-  "event": "5W_puzzle1.solved",
-  "errorText": "没有反应……"
+  "event": "5W_puzzle1.solved"
 }
 ```
 
@@ -411,6 +427,36 @@ puzzle 自己维护规则。中途关闭界面不会丢失已解锁状态，再�
   "solvedText": "门锁解除。"
 }
 ```
+
+### 月形凹槽（4F 西走廊）
+
+`kind: "4wmoon"` 是四楼西走廊的月形凹槽，三块板依次向下滑开：
+
+- 先把 303 拾到的「月亮积木」拖进凹槽（插入即消耗，和原作 `_30_Moon` 一致），
+  盖板下滑露出六位数字板；
+- 六位密码是「`0` + 二楼西走廊 RLUD 的四位密码 + `0`」：RLUD 解出 `2727`
+  就在这里输 `027270`。每一位点一下 +1，9 之后回到 0，七段数码管显示当前值；
+- 输入正确后数字板也下滑，暗格里显示五位密码和 5 号钥匙（开 `4w_405` 的门）。
+  那五位在原版是控制室电脑的密码，这里由本机关先占位生成（`codeId: "pc_code"`），
+  以后实现电脑密码机关时用 `bindDynamicCodes()` 读同一个键，不要各自生成。
+
+```json
+{
+  "room": "room_4wcorridor",
+  "marker": "puzzle_4wmoon",
+  "kind": "4wmoon",
+  "event": "puzzle_4wmoon.solved",
+  "spriteSize": [20.5, 14.0],
+  "spriteOffset": [0.0, 2.0, 0.0]
+}
+```
+
+`marker` 只有 5×5，实际外观靠 `spriteSize` 覆盖（宽高比按 606×414 的画布给）。
+破解过程不显示任何文字，只用板子滑动作为反馈。
+
+调试：`PIG4_OPEN_PUZZLE=puzzle_4wmoon`、`PIG4_GIVE=moon_block`、
+`PIG4_PUZZLE_DROP_AT=moon_block,476,178`（凹槽中心，面板坐标）、
+`PIG4_PUZZLE_CLICK=303,131`（点暗格里的钥匙）。
 
 ### View events
 
@@ -555,6 +601,17 @@ elevator、chess、TV 和 psw_pool 已经迁入各自目录，keypad/shard_pink
 `PIG4_PUZZLE_KEY=8963254785632147856985`。`PIG4_POOL_CARD=1` 会在刷卡器
 露出后点击面板中心完成刷卡。
 
+## 状态与条件
+
+世界状态、事实/resolver、结构化 predicate 和"谁可以读谁"的边界，见
+[docs/state-and-conditions.md](docs/state-and-conditions.md)。要点：无 class 的东西进
+WorldState，有 class 的实体自己存状态；"发生过"查 `event.*` 事实，"当前值"查 resolver；
+JSON 里的条件用 `all/any/not`，代码里的条件直接写 C++。
+
+存档时间线的数据层（槽位目录、树节点、旁挂缩略图、绿色路径与跨平台处理）见
+[docs/save-timeline.md](docs/save-timeline.md)。拍照/相册与槽位级笔记见
+[docs/photo-notes.md](docs/photo-notes.md)。
+
 ## Assets
 
 - `assets/hotel/building.json`：房间 grid、portal、相机落点；
@@ -567,7 +624,4 @@ elevator、chess、TV 和 psw_pool 已经迁入各自目录，keypad/shard_pink
 
 ## Roadmap（待完成系统）
 
-- **成就一览页面**：结局与成就记录展示；
-- **拍照与相册**：游戏内截图拍照、共享媒体池去重（存档只存 `ref`）与相册查看；
-- **笔记功能**：游戏内玩家手记/线索备忘；
-- **树形存档系统**：类似 5D Chess 的 2D 时间线分支树存档界面（横向时间顺序、纵向衍生分支）。
+- **成就一览页面**：结局与成就记录展示。

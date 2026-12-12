@@ -82,14 +82,23 @@ QImage elevatorCallButtonImage()
     painter.setBrush(QColor(0x00, 0x69, 0x69));
     painter.drawEllipse(button);
 
-    // 上下箭头；原版召梯键的常见样式。
-    QFont font(QStringLiteral("Arial"));
-    font.setPixelSize(30);
-    font.setWeight(QFont::Bold);
-    painter.setFont(font);
-    painter.setPen(QColor(0xe8, 0xf4, 0xf4));
-    painter.drawText(button.adjusted(0, -12, 0, 0), Qt::AlignCenter, QStringLiteral("▲"));
-    painter.drawText(button.adjusted(0, 12, 0, 0), Qt::AlignCenter, QStringLiteral("▼"));
+    // 上下箭头：用矢量等腰三角形分居按钮上下半区，避免字形度量导致的重叠。
+    const qreal cx = button.center().x();
+    const qreal cy = button.center().y();
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(0xe8, 0xf4, 0xf4));
+    const QPolygonF upTri{
+        QPointF(cx, cy - 22.0),
+        QPointF(cx - 13.0, cy - 5.0),
+        QPointF(cx + 13.0, cy - 5.0),
+    };
+    const QPolygonF downTri{
+        QPointF(cx, cy + 22.0),
+        QPointF(cx - 13.0, cy + 5.0),
+        QPointF(cx + 13.0, cy + 5.0),
+    };
+    painter.drawPolygon(upTri);
+    painter.drawPolygon(downTri);
 
     // 顶部的小指示灯。
     painter.setPen(Qt::NoPen);

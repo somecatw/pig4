@@ -9,6 +9,7 @@
 #include "roommanager.h"
 #include "stage3d.h"
 #include "structures.h"
+#include "worldstate.h"
 
 #include <QSysInfo>
 #include <QTextDocument>
@@ -78,8 +79,7 @@ QPair<QString, QString> buildDebugOverlayColumns(const DebugOverlaySnapshot &sna
 
     const double frameMs = snap.stage->avgFrameTime / 1000.0;
     const double renderMs = snap.stage->avgRenderTime / 1000.0;
-    const double fps = snap.stage->avgFrameTime > 1e-6
-        ? 1e6 / snap.stage->avgFrameTime : 0.0;
+    const double fps = snap.actualFps;
 
     QString lookLine = QStringLiteral("Looking at: —");
     QStringList lookDetails;
@@ -278,6 +278,26 @@ QPair<QString, QString> buildDebugOverlayColumns(const DebugOverlaySnapshot &sna
     right << QStringLiteral("Inventory: %1 items · page %2/%3")
         .arg(invSize).arg(snap.inventoryPage + 1).arg(GameSidebar::PageCount);
     right << QStringLiteral("Selected: %1").arg(selected);
+    if (snap.world != nullptr) {
+        const QStringList facts = snap.world->sortedFacts();
+        const QStringList prefixes = snap.world->resolverPrefixes();
+        right << QStringLiteral("World: %1 facts · resolvers %2")
+            .arg(facts.size())
+            .arg(prefixes.isEmpty() ? QStringLiteral("—")
+                                    : prefixes.join(QStringLiteral(", ")));
+        QStringList preview;
+        for (int i = 0; i < facts.size() && i < 4; ++i) {
+            QString fact = facts.at(i);
+            if (fact.size() > 28)
+                fact = fact.left(27) + QChar(0x2026);
+            preview << fact;
+        }
+        if (facts.size() > 4)
+            preview << QStringLiteral("+%1").arg(facts.size() - 4);
+        right << QStringLiteral("  %1")
+            .arg(preview.isEmpty() ? QStringLiteral("—")
+                                   : preview.join(QStringLiteral(", ")));
+    }
     right << QString();
     right << QStringLiteral("Viewport: %1x%2 · buffer %3x%4")
         .arg(snap.stage->width()).arg(snap.stage->height())

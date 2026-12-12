@@ -1,0 +1,40 @@
+{
+  "room": "room_office",
+  "markers": [
+    {
+      "name": "PH_SPR_puzzle_doudizhu",
+      "type": "SPR",
+      "id": "puzzle_doudizhu",
+      "position": [
+        475.3809,
+        17.1787,
+        -206.0948
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "puzzle_doudizhu",
+      "texture": "",
+      "billboard": false
+    }
+  ]
+}

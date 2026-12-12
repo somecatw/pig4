@@ -1,0 +1,145 @@
+{
+  "room": "room_locker",
+  "markers": [
+    {
+      "name": "PH_SPR_coord_clue_locker",
+      "type": "SPR",
+      "id": "coord_clue_locker",
+      "position": [
+        -1.4885,
+        25.943,
+        555.3009
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "coord_clue_locker",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_item_key_7",
+      "type": "SPR",
+      "id": "item_key_7",
+      "position": [
+        -46.9773,
+        1.7677,
+        567.718025
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        -0.0,
+        0.087161,
+        -0.996194
+      ],
+      "basisZ": [
+        -0.0,
+        0.996194,
+        0.087161
+      ],
+      "size": [
+        5.0,
+        5.000028
+      ],
+      "thickness": 1.000009,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "item_key_7",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_puzzle_electro_clue",
+      "type": "SPR",
+      "id": "puzzle_electro_clue",
+      "position": [
+        -26.3957,
+        22.7631,
+        651.9767
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "puzzle_electro_clue",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_newspaper",
+      "type": "SPR",
+      "id": "newspaper",
+      "position": [
+        -86.3333,
+        14.6699,
+        573.6691
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "newspaper",
+      "texture": "../../images/newspaper.png",
+      "billboard": false
+    }
+  ]
+}

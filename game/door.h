@@ -33,6 +33,8 @@ public:
     const QString &lockId() const { return m_lockId; }
     const QString &lockLabel() const { return m_lockLabel; }
     const QString &lockDirectRoom() const { return m_lockDirectRoom; }
+    void setOneWayRoom(const QString &room) { m_oneWayRoom = room; }
+    const QString &oneWayRoom() const { return m_oneWayRoom; }
     QString lockDisplayName() const;
 
     DoorState state() const { return m_state; }
@@ -64,6 +66,9 @@ public:
 
     // 世界空间的静态 OBB 碰撞体：门在关着时启用，窗始终启用。
     void setColliderVolume(const Transform &worldTransform, const Vec3 &halfSize);
+    // 房间源坐标下的碰撞体定义；楼层旋转后用它重算世界变换。
+    void setColliderLocal(const Transform &localTransform);
+    void updateColliderWorld(const Transform &roomWorld);
     bool hasColliderVolume() const { return m_hasCollider; }
     const Transform &colliderTransform() const { return m_colliderTransform; }
     const Vec3 &colliderHalfSize() const { return m_colliderHalf; }
@@ -103,10 +108,12 @@ private:
     QString m_lockId;
     QString m_lockLabel;
     QString m_lockDirectRoom;
+    QString m_oneWayRoom;
     QString m_portalId;
 
     bool m_hasCollider = false;
     Transform m_colliderTransform;
+    Transform m_colliderLocal;
     Vec3 m_colliderHalf;
 };
 

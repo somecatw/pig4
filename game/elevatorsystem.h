@@ -21,11 +21,15 @@ public:
                             QObject *parent = nullptr);
 
     void bindPuzzles();
+    // 订阅 building.json 的 elevator.disableEvents / enableEvents。
+    void bindEvents();
 
-    // 返回 false 表示电梯正在运行中、拒绝打开选层面板。
+    // 返回 false 表示电梯正在运行中或已停用、拒绝打开选层面板。
     bool canOpenPuzzle(Puzzle *puzzle);
     void attachOpenPanel(Puzzle *puzzle, PuzzleView *view);
     void detachOpenPanel();
+    // 新游戏重置：结束运行、关闭面板、恢复可用。
+    void reset();
 
 signals:
     void closePanelRequested();
@@ -39,6 +43,7 @@ private:
     void onOpenDoorRequested();
     void onCallRequested(const QString &roomId, const QString &floorId);
     void finishTravel();
+    void setDisabled(bool disabled);
 
     RoomManager *m_roomManager = nullptr;
     Camera *m_camera = nullptr;
@@ -48,6 +53,8 @@ private:
     QMetaObject::Connection m_openConn;
 
     bool m_travelActive = false;
+    bool m_disabled = false;
+    QString m_disabledNotice;
     Transform m_sourceWorld;
     Transform m_destWorld;
     QString m_destRoomId;

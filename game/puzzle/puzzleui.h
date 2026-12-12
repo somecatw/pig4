@@ -39,6 +39,10 @@ public:
     // 2D 外观变化时调用；MainWindow 会把它同步到 3D sprite 的贴图。
     void syncAppearance();
 
+protected:
+    // 点击画面（appearanceWidget）以外的空白区域关闭界面。
+    void mousePressEvent(QMouseEvent *evt) override;
+
 public slots:
     // puzzle 通过这个入口把状态/提示推给 view；具体 view 自行解释。
     // view 不需要知道发送者，也不需要 include puzzle.h。

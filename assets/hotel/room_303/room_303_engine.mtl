@@ -27,6 +27,10 @@ newmtl Window_Small003
 Kd 1.0 1.0 1.0
 map_Kd Window_Small003_VRayCompleteMap.png
 
+newmtl celling_303
+Kd 1.0 1.0 1.0
+map_Kd celling_303_VRayCompleteMap.png
+
 newmtl Circle015
 Kd 1.0 1.0 1.0
 map_Kd Circle015_VRayCompleteMap.png
@@ -43,7 +47,23 @@ newmtl Circle014
 Kd 1.0 1.0 1.0
 map_Kd Circle014_VRayCompleteMap.png
 
-newmtl celling_303
+newmtl Drawer_5
 Kd 1.0 1.0 1.0
-map_Kd celling_303_VRayCompleteMap.png
+map_Kd Drawer_5_VRayCompleteMap.png
+
+newmtl Cylinder_004_Cylinder_006
+Kd 1.0 1.0 1.0
+map_Kd Cylinder_004_Cylinder_006_VRayCompleteMap.png
+
+newmtl Cylinder_015_Cylinder_018
+Kd 1.0 1.0 1.0
+map_Kd Cylinder_015_Cylinder_018_VRayCompleteMap.png
+
+newmtl Cylinder_005_Cylinder_007
+Kd 1.0 1.0 1.0
+map_Kd Cylinder_005_Cylinder_007_VRayCompleteMap.png
+
+newmtl Houseplant_019
+Kd 1.0 1.0 1.0
+map_Kd Houseplant_019_VRayCompleteMap.png
 

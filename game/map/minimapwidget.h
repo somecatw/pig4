@@ -37,6 +37,7 @@ private:
     Vec3 m_lastPos{0.0f, 0.0f, 0.0f};
     Vec3 m_lastDir{0.0f, 0.0f, 0.0f};
     int m_lastFloorIndex = -1;
+    bool m_lastRotated = false;
 };
 
 #endif // MINIMAPWIDGET_H

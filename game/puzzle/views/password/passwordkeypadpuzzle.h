@@ -30,6 +30,8 @@ private:
     QString m_backspaceKey;
     QString m_submitKey;
     QString m_solution;
+    // 可选前置：对应 event.<requireEvent> 事实存在前，密码一律判错。
+    QString m_requireEvent;
     QString m_event;
     QString m_solvedText;
     QString m_errorText;

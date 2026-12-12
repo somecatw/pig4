@@ -24,6 +24,8 @@ QColor keyLockColor(const QString &lockId)
         return QColor(0x00, 0x00, 0xff);
     if (lockId == QStringLiteral("key_4"))
         return QColor(0x00, 0xff, 0x00);
+    if (lockId == QStringLiteral("key_5"))
+        return QColor(0x00, 0xff, 0xff);
     if (lockId == QStringLiteral("key_6"))
         return QColor(0xff, 0x00, 0xff);
     if (lockId == QStringLiteral("key_7"))

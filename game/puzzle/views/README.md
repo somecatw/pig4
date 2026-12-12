@@ -32,6 +32,10 @@ include `puzzle.h` or call puzzle logic directly.
   access card (`idcard`).
 - `TV/` — 301 snow-screen TV clue; it plays directly on the 3D sprite
   (no full-screen view); the grid/sequence spec is in `TV/TV.md`.
+- `4wmoon/` — 4F west corridor moon recess: the moon block slides the cover
+  down to a six-digit LCD board, the code is `0` + the 2F RLUD password + `0`,
+  and entering it slides the digit board down to the five-digit clue and
+  `key_5`.
 
 Simple views that do not need their own art/model directory may stay in
 `game/puzzle/puzzleui.cpp`; `KeypadPuzzleView` and `ShardPinkPuzzleView` are

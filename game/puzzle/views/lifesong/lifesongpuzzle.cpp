@@ -148,7 +148,6 @@ PuzzleView *LifesongPuzzle::createView(QWidget *parent)
             if (id.isEmpty())
                 return;
             emit itemGranted(id);
-            emit noticeRequested(QStringLiteral("取回了“%1”。").arg(shardName(id)));
             sendState(view);
             return;
         }

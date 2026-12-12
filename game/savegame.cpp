@@ -7,7 +7,6 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QSaveFile>
-#include <QStandardPaths>
 
 namespace
 {
@@ -20,29 +19,6 @@ void setError(QString *errorMessage, const QString &text)
 
 namespace SaveGame
 {
-
-QString defaultDirectory()
-{
-    QString base = QStandardPaths::writableLocation(
-        QStandardPaths::AppDataLocation);
-    if (base.isEmpty())
-        base = QDir::currentPath() + QStringLiteral("/saves");
-    return base + QStringLiteral("/saves");
-}
-
-QString slotPath(int slot)
-{
-    const int clamped = qBound(1, slot, 3);
-    return QDir(defaultDirectory())
-        .filePath(QStringLiteral("save_%1.json").arg(clamped));
-}
-
-QString autoSavePath(int index)
-{
-    const int clamped = qBound(0, index, 2);
-    return QDir(defaultDirectory())
-        .filePath(QStringLiteral("autosave_%1.json").arg(clamped));
-}
 
 bool writeFile(const QString &path, const QJsonObject &root,
                QString *errorMessage)

@@ -68,11 +68,17 @@ set(PIG4_SOURCES
     game/textart.h game/textart.cpp
     game/overlayui.h game/overlayui.cpp
     game/optionsui.h game/optionsui.cpp
+    game/gamesettings.h game/gamesettings.cpp
     game/titleview.h game/titleview.cpp
     game/castview.h game/castview.cpp
     game/storycatalog.h game/storycatalog.cpp
     game/storyui.h game/storyui.cpp
     game/savegame.h game/savegame.cpp
+    game/saveslot.h game/saveslot.cpp
+    game/savetimeline.h game/savetimeline.cpp
+    game/mediapool.h game/mediapool.cpp
+    game/albumview.h game/albumview.cpp
+    game/notesview.h game/notesview.cpp
     game/savecontroller.h game/savecontroller.cpp
     game/map/mapstate.h game/map/mapstate.cpp
     game/map/mapdocument.h game/map/mapdocument.cpp
@@ -85,6 +91,7 @@ set(PIG4_SOURCES
     game/buildingmanifest.h game/buildingmanifest.cpp
     game/room.h game/room.cpp
     game/roommanager.h game/roommanager.cpp
+    game/roomlighting.h game/roomlighting.cpp
     game/item/item.h game/item/item.cpp
     game/item/itemdb.h game/item/itemdb.cpp
     game/item/itemicons.h game/item/itemicons.cpp
@@ -123,7 +130,43 @@ set(PIG4_SOURCES
     game/puzzle/views/shard_pink/shardpinkpuzzle.h game/puzzle/views/shard_pink/shardpinkpuzzle.cpp
     game/puzzle/views/TV/tvart.h game/puzzle/views/TV/tvart.cpp
     game/puzzle/views/TV/tvpuzzle.h game/puzzle/views/TV/tvpuzzle.cpp
+    game/puzzle/views/billard/billardart.h game/puzzle/views/billard/billardart.cpp
+    game/puzzle/views/billard/billardview.h game/puzzle/views/billard/billardview.cpp
+    game/puzzle/views/billard/billardpuzzle.h game/puzzle/views/billard/billardpuzzle.cpp
+    game/puzzle/views/study/studyart.h game/puzzle/views/study/studyart.cpp
+    game/puzzle/views/study/studyview.h game/puzzle/views/study/studyview.cpp
+    game/puzzle/views/study/studypuzzle.h game/puzzle/views/study/studypuzzle.cpp
+    game/puzzle/views/gym/gymart.h game/puzzle/views/gym/gymart.cpp
+    game/puzzle/views/gym/gymview.h game/puzzle/views/gym/gymview.cpp
+    game/puzzle/views/gym/gympuzzle.h game/puzzle/views/gym/gympuzzle.cpp
+    game/puzzle/views/handprint/handprintart.h game/puzzle/views/handprint/handprintart.cpp
+    game/puzzle/views/handprint/handprintpuzzle.h game/puzzle/views/handprint/handprintpuzzle.cpp
+    game/puzzle/views/electro/electroart.h game/puzzle/views/electro/electroart.cpp
+    game/puzzle/views/electro/electropanelview.h game/puzzle/views/electro/electropanelview.cpp
+    game/puzzle/views/electro/electropuzzle.h game/puzzle/views/electro/electropuzzle.cpp
+    game/puzzle/views/doudizhu/doudizhuart.h game/puzzle/views/doudizhu/doudizhuart.cpp
+    game/puzzle/views/doudizhu/doudizhuview.h game/puzzle/views/doudizhu/doudizhuview.cpp
+    game/puzzle/views/doudizhu/doudizhupuzzle.h game/puzzle/views/doudizhu/doudizhupuzzle.cpp
+    game/puzzle/views/news/newsart.h game/puzzle/views/news/newsart.cpp
+    game/puzzle/views/news/newsview.h game/puzzle/views/news/newsview.cpp
+    game/puzzle/views/news/newspuzzle.h game/puzzle/views/news/newspuzzle.cpp
+    game/puzzle/views/6wcolor/colorboardart.h game/puzzle/views/6wcolor/colorboardart.cpp
+    game/puzzle/views/6wcolor/colorboardpuzzle.h game/puzzle/views/6wcolor/colorboardpuzzle.cpp
+    game/puzzle/views/4wcolor/fourcolorart.h game/puzzle/views/4wcolor/fourcolorart.cpp
+    game/puzzle/views/4wcolor/fourcolorview.h game/puzzle/views/4wcolor/fourcolorview.cpp
+    game/puzzle/views/4wcolor/fourcolorpuzzle.h game/puzzle/views/4wcolor/fourcolorpuzzle.cpp
+    game/puzzle/views/2w_rlud/rludart.h game/puzzle/views/2w_rlud/rludart.cpp
+    game/puzzle/views/2w_rlud/rludview.h game/puzzle/views/2w_rlud/rludview.cpp
+    game/puzzle/views/2w_rlud/rludpuzzle.h game/puzzle/views/2w_rlud/rludpuzzle.cpp
+    game/puzzle/views/4wmoon/moonart.h game/puzzle/views/4wmoon/moonart.cpp
+    game/puzzle/views/4wmoon/moonview.h game/puzzle/views/4wmoon/moonview.cpp
+    game/puzzle/views/4wmoon/moonpuzzle.h game/puzzle/views/4wmoon/moonpuzzle.cpp
+    game/puzzle/views/cube/cubeart.h game/puzzle/views/cube/cubeart.cpp
+    game/puzzle/views/cube/cubeview.h game/puzzle/views/cube/cubeview.cpp
+    game/puzzle/views/cube/cubepuzzle.h game/puzzle/views/cube/cubepuzzle.cpp
     game/dev/devhooks.h game/dev/devhooks.cpp
+    game/worldstate.h game/worldstate.cpp
+    game/predicate.h game/predicate.cpp
     game/main.cpp
 )
 

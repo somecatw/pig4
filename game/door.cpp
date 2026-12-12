@@ -201,3 +201,13 @@ void Door::setColliderVolume(const Transform &worldTransform, const Vec3 &halfSi
     m_colliderTransform = worldTransform;
     m_colliderHalf = halfSize;
 }
+
+void Door::setColliderLocal(const Transform &localTransform)
+{
+    m_colliderLocal = localTransform;
+}
+
+void Door::updateColliderWorld(const Transform &roomWorld)
+{
+    m_colliderTransform = m_colliderLocal * roomWorld;
+}

@@ -74,6 +74,9 @@ public:
 
     // 运行时资源注册（用于 manifest 生成的 sprite 等）
     int addMaterial(const QImage &img, bool keepAlpha = false);
+    // 只登记流式材质（占位 mipmap + sourcePath），等 TextureStreamer 按需解码。
+    // 用于 *_lit 这类双套烘焙，避免启动时把整套备选贴图读进内存。
+    int addStreamableMaterial(const QString &sourcePath, bool keepAlpha = false);
     int addMesh(const Mesh &mesh);
 
 private:

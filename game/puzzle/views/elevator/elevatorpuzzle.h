@@ -17,6 +17,9 @@ public:
         return QStringLiteral("选择楼层");
     }
     const QString &currentFloor() const { return m_currentFloor; }
+    const QStringList &floors() const { return m_floors; }
+    // 只保留和本层奇偶相同、且楼里确实有电梯的楼层。
+    void setReachableFloors(const QStringList &floors);
 
     PuzzleView *createView(QWidget *parent) override;
     void applyWorldAppearance(MeshActor *sprite) override;

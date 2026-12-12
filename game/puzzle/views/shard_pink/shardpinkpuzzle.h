@@ -13,6 +13,10 @@ public:
                              QObject *parent = nullptr);
 
     QString promptText(const QString &) const override { return QStringLiteral("查看"); }
+    bool holdsItem(const QString &itemId) const override
+    {
+        return m_filled && m_itemId == itemId;
+    }
 
     PuzzleView *createView(QWidget *parent) override;
     void applyWorldAppearance(MeshActor *sprite) override;

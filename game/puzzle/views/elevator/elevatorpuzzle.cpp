@@ -27,16 +27,49 @@ QString parsePrefixedFloor(const QString &marker, const QString &prefix)
     return marker.startsWith(prefix) ? marker.mid(prefix.size()) : QString();
 }
 
+int floorNumber(const QString &floor)
+{
+    if (!floor.endsWith(QLatin1Char('F')))
+        return -1;
+    bool ok = false;
+    const int n = floor.left(floor.size() - 1).toInt(&ok);
+    return ok ? n : -1;
+}
+
+// 奇数层只能到奇数层，偶数层只能到偶数层。
+QStringList sameParityFloors(const QString &current, const QStringList &floors)
+{
+    const int n = floorNumber(current);
+    if (n <= 0)
+        return floors;
+    const bool odd = (n % 2) == 1;
+    QStringList out;
+    for (const QString &floor : floors) {
+        const int fn = floorNumber(floor);
+        if (fn > 0 && ((fn % 2) == 1) == odd)
+            out.push_back(floor);
+    }
+    return out;
+}
+
 } // namespace
 
 ElevatorPanelPuzzle::ElevatorPanelPuzzle(const PuzzleDef &def,
                                          MeshActor *sprite,
                                          QObject *parent)
     : Puzzle(def, sprite, parent)
-    , m_floors(parseFloors(def.config))
+    , m_floors(sameParityFloors(
+          parsePrefixedFloor(def.marker, QStringLiteral("elevator_panel_")),
+          parseFloors(def.config)))
     , m_currentFloor(parsePrefixedFloor(
           def.marker, QStringLiteral("elevator_panel_")))
 {
+}
+
+void ElevatorPanelPuzzle::setReachableFloors(const QStringList &floors)
+{
+    m_floors = sameParityFloors(m_currentFloor, floors);
+    applyWorldAppearance(m_sprite);
 }
 
 void ElevatorPanelPuzzle::applyWorldAppearance(MeshActor *sprite)
@@ -87,7 +120,9 @@ void ElevatorCallPuzzle::applyWorldAppearance(MeshActor *sprite)
 QImage initialElevatorPanelImage(const PuzzleDef &def)
 {
     return elevatorPanelImage(
-        parseFloors(def.config),
+        sameParityFloors(
+            parsePrefixedFloor(def.marker, QStringLiteral("elevator_panel_")),
+            parseFloors(def.config)),
         parsePrefixedFloor(def.marker, QStringLiteral("elevator_panel_")));
 }
 

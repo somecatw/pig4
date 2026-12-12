@@ -12,6 +12,7 @@
 
 class RoomManager;
 class StageOverlay;
+class WorldState;
 class StoryCatalog;
 class StoryView;
 struct StoryCommand;
@@ -28,8 +29,8 @@ public:
         RoomManager *roomManager = nullptr;
         StoryView *storyView = nullptr;
         StageOverlay *stageOverlay = nullptr;
+        WorldState *world = nullptr;
         std::function<QString()> currentRoom;
-        std::function<QStringList()> inventoryIds;
         std::function<void(StoryView *)> showStoryOverlay;
         std::function<void(StoryView *)> hideStoryOverlay;
         std::function<void(const QString &text, int durationMs)> showNotice;
@@ -39,6 +40,12 @@ public:
         std::function<void(const Vec3 &pos, const Vec3 &lookAt)> setStoryCamera;
         std::function<void()> resetStoryCamera;
         std::function<void()> showCast;
+        std::function<void()> returnToTitle;
+        // 剧情清空背包（例如迷失结局逃出火场后东西都丢了）。
+        std::function<void()> clearInventory;
+        // 危险区域检查用：玩家相机世界坐标、当前是否在游戏页。
+        std::function<Vec3()> playerEye;
+        std::function<bool()> gameActive;
     };
 
     explicit StoryDirector(Context ctx, QObject *parent = nullptr);
@@ -50,17 +57,14 @@ public:
     void playRequest(const QString &request);
     void startIntro();
     void checkRoomTriggers();
+    // 每帧检查三种犹豫/死亡剧情（由 MainWindow 在游戏页调用）。
+    void checkHazards();
     void closeActiveStory();
-
-    // 剧情进度：一次性 trigger、开场标记和已完成模块。
-    QJsonObject saveState() const;
-    bool restoreState(const QJsonObject &state,
-                      QString *errorMessage = nullptr);
 
 private:
     void startScript(const StoryScript &script);
     bool triggersSuppressed() const;
-    QString triggerKey(const StoryTriggerDef &trigger) const;
+    QString triggerFact(const StoryTriggerDef &trigger) const;
     bool tryFireTrigger(const StoryTriggerDef &trigger);
 
     void handleCommand(const StoryCommand &command, const QString &storyKey);
@@ -73,18 +77,23 @@ private:
     void cmdClearPortraits(const StoryCommand &command, const QString &storyKey);
     void cmdShowCg(const StoryCommand &command, const QString &storyKey);
     void cmdClearCg(const StoryCommand &command, const QString &storyKey);
+    void cmdSetBackground(const StoryCommand &command, const QString &storyKey);
+    void cmdClearBackground(const StoryCommand &command, const QString &storyKey);
     void cmdSetCamera(const StoryCommand &command, const QString &storyKey);
     void cmdResetCamera(const StoryCommand &command, const QString &storyKey);
     void cmdShowCast(const StoryCommand &command, const QString &storyKey);
+    void cmdReturnToTitle(const StoryCommand &command, const QString &storyKey);
+    void cmdClearItems(const StoryCommand &command, const QString &storyKey);
     void applyDoorAction(const StoryCommand &command, const QString &storyKey,
                          const QString &action);
 
+    void checkLockerElectricHazard();
+    void checkFallHazard();
+    void checkGasHazard();
+
     Context m_ctx;
     StoryCatalog *m_catalog = nullptr;
-    bool m_introStarted = false;
     QStringList m_pendingNotices;
-    QSet<QString> m_firedTriggers;
-    QSet<QString> m_completedKeys;
     QString m_activeKey;
     bool m_cameraOverridden = false;
 };
