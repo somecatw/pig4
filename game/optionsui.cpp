@@ -48,15 +48,6 @@ OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit,
         "  color: #f2f2f2;"
         "  font-size: 20px;"
         "}"
-        "QCheckBox[optCheck=\"true\"]::indicator {"
-        "  width: 18px;"
-        "  height: 18px;"
-        "  border: 1px solid #888888;"
-        "  background-color: #c8c8c8;"
-        "}"
-        "QCheckBox[optCheck=\"true\"]::indicator:checked {"
-        "  background-color: #d8d8d8;"
-        "}"
         "QCheckBox#debugCheck { color: #f2f2f2; font-size: 20px; spacing: 16px; }"
         "QCheckBox#debugCheck::indicator { width: 20px; height: 20px; }"
         "QLabel[optValue=\"true\"] {"
@@ -87,8 +78,6 @@ OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit,
     auto *card = new QFrame(this);
     card->setObjectName(QStringLiteral("optionsCard"));
     card->setFixedWidth(300);
-    card->setMinimumHeight(400);
-
     auto *cardLayout = new QVBoxLayout(card);
     cardLayout->setContentsMargins(18, 12, 12, 18);
     cardLayout->setSpacing(8);
@@ -186,7 +175,6 @@ OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit,
         emit fpsLimitChanged(m_fpsCombo->itemData(index).toInt());
     });
 
-
     m_debugCheck = new QCheckBox(QStringLiteral("调试信息（F3）"), card);
     m_debugCheck->setObjectName(QStringLiteral("debugCheck"));
     m_debugCheck->setLayoutDirection(Qt::RightToLeft);
@@ -195,28 +183,6 @@ OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit,
     m_debugCheck->setCursor(Qt::PointingHandCursor);
     mainLayout->addWidget(m_debugCheck, 0, Qt::AlignHCenter);
     connect(m_debugCheck, &QCheckBox::toggled, this, &OptionsOverlay::debugInfoChanged);
-
-    auto addCheckRow = [&](const QString &labelText, bool checked) {
-        auto *row = new QHBoxLayout();
-        row->setSpacing(16);
-        row->addStretch(1);
-        auto *lbl = new QLabel(labelText, card);
-        lbl->setProperty("optRowLabel", true);
-        auto *chk = new QCheckBox(card);
-        chk->setProperty("optCheck", true);
-        chk->setChecked(checked);
-        chk->setFocusPolicy(Qt::NoFocus);
-        chk->setCursor(Qt::PointingHandCursor);
-        row->addWidget(lbl);
-        row->addWidget(chk);
-        row->addStretch(1);
-        mainLayout->addLayout(row);
-        return chk;
-    };
-
-    m_sfxCheck = addCheckRow(QStringLiteral("音效"), true);
-    m_bgmCheck = addCheckRow(QStringLiteral("音乐"), true);
-    m_tipsCheck = addCheckRow(QStringLiteral("提示框"), false);
 
     addActionButton(QStringLiteral("退出游戏"), &OptionsOverlay::quitRequested);
     mainLayout->addStretch(1);

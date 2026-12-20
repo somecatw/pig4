@@ -32,9 +32,6 @@ protected:
 
 private:
     QCheckBox *m_debugCheck = nullptr;
-    QCheckBox *m_sfxCheck = nullptr;
-    QCheckBox *m_bgmCheck = nullptr;
-    QCheckBox *m_tipsCheck = nullptr;
     QSlider *m_sensitivitySlider = nullptr;
     QLabel *m_sensitivityValue = nullptr;
     QComboBox *m_fpsCombo = nullptr;
