@@ -5,7 +5,12 @@
 #include "structures.h"
 #include "utils.h"
 
-extern const int threadCount;
+int maxRenderThreads();
+int autoRenderThreads();
+int renderThreadOverride();
+// 0 表示自动。设置与绘制都在主线程，下一帧开始时才调整并发数。
+void requestRenderThreads(int count);
+void applyRenderThreads();
 const uint tileBufferH = 20, tileBufferW = 30;
 
 struct alignas(64) Tile{

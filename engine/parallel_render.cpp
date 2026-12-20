@@ -12,17 +12,38 @@
 
 using namespace std;
 
-static int detectThreadCount(){
-    if(const char *env = std::getenv("PIG4_THREADS"); env && *env){
-        int v = std::atoi(env);
-        if(v > 0) return v;
-    }
-    unsigned int n = std::thread::hardware_concurrency();
-    return n > 0 ? std::min(int(n), 8) : 4;
+int maxRenderThreads(){
+    static const unsigned int n = std::thread::hardware_concurrency();
+    return n > 0 ? int(n) : 4;
 }
 
-const int threadCount = detectThreadCount();
-RenderTaskDispatcher taskDispatcher(threadCount);
+int autoRenderThreads(){
+    return std::min(maxRenderThreads(), 8);
+}
+
+int renderThreadOverride(){
+    static const int count = std::max(0, qEnvironmentVariableIntValue("PIG4_THREADS"));
+    return count;
+}
+
+static int requestedThreads = renderThreadOverride() ? renderThreadOverride() : autoRenderThreads();
+RenderTaskDispatcher taskDispatcher(1);
+
+void requestRenderThreads(int count){
+    if (renderThreadOverride()) return;
+    requestedThreads = count > 0 && count <= maxRenderThreads() ? count : autoRenderThreads();
+}
+
+void applyRenderThreads(){
+    auto &pool = taskDispatcher.disp;
+    if (requestedThreads == pool.activeThreads()) return;
+    try {
+        pool.setThreadCount(requestedThreads);
+    } catch (const std::system_error &e) {
+        qWarning() << "Cannot start render worker:" << e.what();
+        requestedThreads = pool.activeThreads();
+    }
+}
 
 using namespace ShaderInternal;
 
@@ -311,7 +332,9 @@ void RenderTaskDispatcher::submitFragment(const Triangle2D &frag, int tileX, int
 
 
 void RenderTaskDispatcher::finish(){
-    static vector<vector<RenderTask>> threadTasks(threadCount);
+    const int threadCount = disp.activeThreads();
+    static vector<vector<RenderTask>> threadTasks;
+    threadTasks.resize(threadCount);
     for(int i=0;i<threadCount;i++)
         threadTasks[i].clear();
 

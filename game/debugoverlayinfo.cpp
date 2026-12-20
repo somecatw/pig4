@@ -177,7 +177,8 @@ QPair<QString, QString> buildDebugOverlayColumns(const DebugOverlaySnapshot &sna
         const uint64_t rasterUs = frameStat.rasterUs.load(std::memory_order_relaxed);
         const uint64_t shadeUs = frameStat.shadeUs.load(std::memory_order_relaxed);
         const uint64_t tileCpuUs = rasterUs + shadeUs;
-        const double invThreads = threadCount > 0 ? 1.0 / double(threadCount) : 1.0;
+        const int threadCount = taskDispatcher.disp.activeThreads();
+        const double invThreads = 1.0 / double(threadCount);
 
         left << QStringLiteral("Render (%1T): %2 V · %3 T · %4 tile-frags · %5 px")
             .arg(threadCount)

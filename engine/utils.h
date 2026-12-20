@@ -9,6 +9,7 @@
 #include <vector>
 #include <atomic>
 #include <latch>
+#include <memory>
 #include <thread>
 
 template <typename Container>
@@ -131,14 +132,21 @@ class TaskDispatcher{
     }
 
 public:
-    TaskDispatcher(int _threadCount):finishedCount(0), threadCount(_threadCount){
-        controls.resize(_threadCount);
-        for(int i=0;i<threadCount;i++){
-            controls[i] = new WorkerControl();
-            controls[i] -> rnd = i;
+    explicit TaskDispatcher(int count) { setThreadCount(count); }
 
-            workers.emplace_back([this, i] {
-                auto* ctrl = controls[i];
+    int activeThreads() const { return threadCount; }
+
+    // 仅调度线程在两批任务之间调用。缩容只让多出的 worker 休眠。
+    void setThreadCount(int count){
+        if (count < 1 || count == threadCount) return;
+        controls.reserve(count);
+        workers.reserve(count);
+        while (int(workers.size()) < count) {
+            const int i = int(workers.size());
+            auto control = std::make_unique<WorkerControl>();
+            control->rnd = i;
+            // 捕获稳定地址，延迟启动的线程不访问可能正在扩容的 vector。
+            workers.emplace_back([this, i, ctrl = control.get()] {
                 while (true) {
                     int st = ctrl->state.load(std::memory_order_acquire);
                     while (st == 0) {
@@ -171,8 +179,8 @@ public:
                         if(this->finishedCount.load() == this->threadCount) break;
                         std::this_thread::yield();
                         std::vector<int> ids;
-                        for(auto [id, cxk]: enumerate(controls))
-                            if(cxk->head <= cxk ->tail) ids.push_back(id);
+                        for(int id = 0; id < threadCount; ++id)
+                            if(controls[id]->head <= controls[id]->tail) ids.push_back(id);
 
                         if(!ids.size()) continue;
                         ctrl->rnd = 1664525u * ctrl->rnd + 1013904223u;
@@ -190,16 +198,16 @@ public:
                     workDone->count_down();
                 }
             });
-
+            controls.push_back(std::move(control));
         }
+        threadCount = count;
     }
     ~TaskDispatcher(){
-        for (auto* ctrl : controls) {
+        for (auto &ctrl : controls) {
             ctrl->state.store(2, std::memory_order_release);
             ctrl->state.notify_one();
         }
         for (auto& t : workers) t.join();
-        for (auto* ctrl : controls) delete ctrl;
     }
 
     // 复用现有 worker 线程执行 [0, count) 的并行循环，主线程同时参与执行。
@@ -249,12 +257,14 @@ public:
 
         workDone = std::make_unique<std::latch>(threadCount);
 
-        for(auto [i, ctrl]: enumerate(controls)){
+        for(int i = 0; i < threadCount; ++i){
+            auto &ctrl = controls[i];
             ctrl -> bucket = std::move(buckets[i]);
             ctrl -> head = 0;
             ctrl -> tail = int(ctrl->bucket.size()) - 1;
         }
-        for (auto ctrl: controls) {
+        for (int i = 0; i < threadCount; ++i) {
+            auto &ctrl = controls[i];
             ctrl->state.store(1, std::memory_order_release);
             ctrl->state.notify_one();
         }
@@ -268,9 +278,9 @@ public:
 
 private:
 
-    int threadCount;
+    int threadCount = 0;
     std::vector<std::thread> workers;
-    std::vector<WorkerControl*> controls;
+    std::vector<std::unique_ptr<WorkerControl>> controls;
     std::atomic<int> finishedCount;
 
     std::unique_ptr<std::latch> workDone;

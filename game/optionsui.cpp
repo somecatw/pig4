@@ -1,4 +1,5 @@
 #include "optionsui.h"
+#include "parallel_render.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -11,7 +12,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit,
+OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit, int renderThreads,
                                QWidget *parent)
     : OverlayContent(parent)
 {
@@ -174,6 +175,29 @@ OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit,
             [this](int index) {
         emit fpsLimitChanged(m_fpsCombo->itemData(index).toInt());
     });
+
+    auto *threadsRow = addSettingRow(QStringLiteral("渲染线程数"));
+    auto *threads = new QComboBox(card);
+    threads->setObjectName(QStringLiteral("renderThreads"));
+    threads->setFixedWidth(100);
+    threads->setFocusPolicy(Qt::NoFocus);
+    if (const int forced = renderThreadOverride()) {
+        threads->addItem(QString::number(forced), forced);
+        threads->setEnabled(false);
+        threads->setToolTip(QStringLiteral("由环境变量 PIG4_THREADS 指定"));
+    } else {
+        threads->addItem(QStringLiteral("自动 (%1)").arg(autoRenderThreads()), 0);
+        for (int n = 1; n <= maxRenderThreads(); ++n)
+            threads->addItem(QString::number(n), n);
+        threads->setCurrentIndex(renderThreads);
+        threads->setCursor(Qt::PointingHandCursor);
+        connect(threads, &QComboBox::currentIndexChanged, this, [this, threads] {
+            emit renderThreadsChanged(threads->currentData().toInt());
+        });
+    }
+    threadsRow->addWidget(threads);
+    threadsRow->addStretch(1);
+    mainLayout->addLayout(threadsRow);
 
     m_debugCheck = new QCheckBox(QStringLiteral("调试信息（F3）"), card);
     m_debugCheck->setObjectName(QStringLiteral("debugCheck"));

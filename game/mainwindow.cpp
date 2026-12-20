@@ -15,6 +15,7 @@
 #include "map/mapview.h"
 #include "notesview.h"
 #include "optionsui.h"
+#include "parallel_render.h"
 #include "overlayui.h"
 #include "puzzle/views/keypad/keypadpuzzle.h"
 #include "titleview.h"
@@ -537,6 +538,9 @@ MainWindow::MainWindow(QWidget *parent)
     resize(1200, 760);
 
     gameSettings = GameSettings::load();
+    if (gameSettings.renderThreads < 0 || gameSettings.renderThreads > maxRenderThreads())
+        gameSettings.renderThreads = 0;
+    requestRenderThreads(gameSettings.renderThreads);
     player.setLookSensitivity(float(gameSettings.mouseSensitivity));
     debugOverlay->setVisible(gameSettings.debugInfo);
     qDebug() << "settings: sensitivity" << gameSettings.mouseSensitivity
@@ -1871,7 +1875,7 @@ void MainWindow::openOptionsMenu()
         return;
 
     optionsOverlay = new OptionsOverlay(gameSettings.mouseSensitivity,
-                                        gameSettings.fpsLimit, this);
+                                        gameSettings.fpsLimit, gameSettings.renderThreads, this);
     optionsOverlay->setDebugInfoChecked(!debugOverlay->isHidden());
     connect(optionsOverlay, &OptionsOverlay::debugInfoChanged,
             this, &MainWindow::setDebugInfoEnabled);
@@ -1890,6 +1894,10 @@ void MainWindow::openOptionsMenu()
             [this](int limit) {
         gameSettings.fpsLimit = limit;
         timer->start(fpsIntervalMs(limit));
+    });
+    connect(optionsOverlay, &OptionsOverlay::renderThreadsChanged, this, [this](int count) {
+        gameSettings.renderThreads = count;
+        requestRenderThreads(count);
     });
     connect(optionsOverlay, &OptionsOverlay::quitRequested,
             this, &QWidget::close);

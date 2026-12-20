@@ -543,6 +543,7 @@ public:
             const uint64_t rasterUs = frameStat.rasterUs.load();
             const uint64_t normalizeUs = frameStat.normalizeUs.load();
             const uint64_t shadeUs = frameStat.shadeUs.load();
+            const int threadCount = taskDispatcher.disp.activeThreads();
             const uint64_t tileCpuUs = rasterUs + normalizeUs + shadeUs;
             qDebug()<<"tile CPU raster  sum/avg  |"<<rasterUs<<"/"<<double(rasterUs)/threadCount;
             qDebug()<<"tile CPU norm    sum/avg  |"<<normalizeUs<<"/"<<double(normalizeUs)/threadCount;
@@ -559,6 +560,7 @@ void setRenderStatsLogging(bool enabled){
 }
 
 void drawFrame(const CameraInfo &camera, uint *buffer){
+    applyRenderThreads();
     renderer.drawFrame(camera, buffer);
 }
 

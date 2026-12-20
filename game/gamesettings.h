@@ -8,6 +8,7 @@ struct GameSettings
 {
     double mouseSensitivity = 1.0;   // 0.2 – 3.0
     int fpsLimit = 60;               // 60 / 120 / 0 = 不限
+    int renderThreads = 0;          // 0 = 自动
     bool debugInfo = false;
 
     static GameSettings load();

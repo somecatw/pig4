@@ -15,7 +15,7 @@ class OptionsOverlay : public OverlayContent
 {
     Q_OBJECT
 public:
-    OptionsOverlay(double mouseSensitivity, int fpsLimit,
+    OptionsOverlay(double mouseSensitivity, int fpsLimit, int renderThreads,
                    QWidget *parent = nullptr);
     void setDebugInfoChecked(bool enabled);
 
@@ -24,6 +24,7 @@ signals:
     void quitRequested();
     void sensitivityChanged(double sensitivity);
     void fpsLimitChanged(int fpsLimit);
+    void renderThreadsChanged(int count);
     void debugInfoChanged(bool enabled);
 
 protected:
