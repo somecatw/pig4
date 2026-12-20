@@ -498,7 +498,8 @@ MainWindow::MainWindow(QWidget *parent)
 
     storyView = new StoryView(stage);
     connect(storyView, &StoryView::shakeOffsetChanged, stage, [this](qreal offset) {
-        stage->frameOffsetY = offset;
+        storyOffsetY = offset;
+        updateSceneShake();
         stage->update();
     });
     const QString charaDir = resolveAssetPath("assets/chara");
@@ -669,6 +670,9 @@ MainWindow::MainWindow(QWidget *parent)
 
             // 转动魔方：站在被旋转的楼层上时，玩家跟着楼层一起转过去。
             roomManager->events().on(QStringLiteral("floors.rotated"), [this] {
+                // 控制室即使不跟着楼层转，也能感到震动。读档只恢复布局。
+                if (!restoringSave)
+                    cubeShakeClock.start();
                 if (camera == nullptr || roomManager == nullptr)
                     return;
                 Room *room = roomManager->room(currentRoom);
@@ -2120,8 +2124,25 @@ void MainWindow::closeEvent(QCloseEvent *event)
     QMainWindow::closeEvent(event);
 }
 
+void MainWindow::updateSceneShake()
+{
+    stage->frameOffsetY = storyOffsetY;
+    if (!cubeShakeClock.isValid())
+        return;
+
+    // MoFang 的“地震”段 [40, 175)，30 fps。上下极值各停留两帧。
+    constexpr int offsets[] = {-5, -5, 0, 5, 5, 0};
+    const qint64 frame = cubeShakeClock.elapsed() * 30 / 1000;
+    if (frame >= 175 - 40) {
+        cubeShakeClock.invalidate();
+        return;
+    }
+    stage->frameOffsetY += offsets[frame % 6] / 400.0;
+}
+
 void MainWindow::updateFrame()
 {
+    updateSceneShake();
     // 帧率上限只影响渲染节奏；移动/重力按真实帧时长缩放，
     // 60/120/不限下速度一致（基准是原来 16ms 一帧的手感）。
     static QElapsedTimer frameClock;
@@ -2403,6 +2424,9 @@ void MainWindow::resetWorld(bool nextLoop)
         elevatorSystem->bindPuzzles();
     }
 
+    // 重建世界时 setFloorsRotated(false) 也可能发布 floors.rotated。
+    cubeShakeClock.invalidate();
+    updateSceneShake();
     player.stopMotion();
     setHoveredTarget(-1);
     refreshInventoryUi();

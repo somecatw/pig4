@@ -36,5 +36,8 @@
 （默认 `cube.turned` / `cube.reset`），`RoomManager` 按 `building.json` 的
 `floorRotation` 监听这两个事件并旋转 `levels` 里的楼层。
 
+楼层实际转动或复位时，场景按原作 MoFang 的地震段上下震动 4.5 秒。
+操作面板与 HUD 保持固定，读档和世界重置不会播放震动。
+
 控制室的另一台电脑触发 `puzzle_computer.solved` 后，魔方复位并锁死。
 两台终端都显示安全程式的错误代码。读档时根据同一事件恢复锁定状态。

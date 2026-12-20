@@ -193,6 +193,8 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
 
     QScopedValueRollback<bool> restoring(m_window.restoringSave, true);
     m_window.autoSavePending = false;
+    m_window.cubeShakeClock.invalidate();
+    m_window.updateSceneShake();
     // 事实先恢复：后续系统恢复期间如果触发 predicate，读到的就是存档状态。
     if (!m_window.worldState.restoreState(
             root.value(QStringLiteral("world")).toObject(), errorMessage)) {

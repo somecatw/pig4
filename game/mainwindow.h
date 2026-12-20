@@ -72,6 +72,9 @@ private:
     Ui::MainWindow *ui = nullptr;
     QTimer *timer = nullptr;
     QElapsedTimer alarmClock;
+    QElapsedTimer cubeShakeClock;
+    qreal storyOffsetY = 0;
+    void updateSceneShake();
 
     Stage3D *stage = nullptr;
     Camera *camera = nullptr;
