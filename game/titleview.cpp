@@ -3,6 +3,9 @@
 #include "savetimeline.h"
 
 #include <QDir>
+#include <QFile>
+#include <QTextEdit>
+#include <QTextBlockFormat>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -92,6 +95,8 @@ TitleView::TitleView(const QString &cgDirectory, QWidget *parent)
     });
     btnRow->addStretch(1);
     addMenuBtn(QStringLiteral("●后日谈●"), false, [] {});
+    btnRow->addStretch(1);
+    addMenuBtn(QStringLiteral("●关于改编●"), true, &TitleView::openAbout);
 
     root->addLayout(btnRow);
 
@@ -140,6 +145,65 @@ void TitleView::closeEndings()
     setFocus();
 }
 
+void TitleView::openAbout()
+{
+    if (m_about)
+        return;
+
+    // 每次打开都重读，方便直接修改发行目录里的正文。
+    QFile file(QDir(m_cgDirectory).filePath(QStringLiteral("../story/about.txt")));
+    if (m_cgDirectory.isEmpty() || !file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        showNotice(QStringLiteral("无法读取改编说明。"));
+        return;
+    }
+
+    m_about = new QWidget(this);
+    m_about->setObjectName(QStringLiteral("aboutPage"));
+    m_about->setStyleSheet(
+        "QWidget#aboutPage { background: #080808; }"
+        "QLabel { color: #38e038; font-size: 26px; font-weight: 600; }"
+        "QTextEdit { background: #080808; color: #f2f2f2; border: 1px solid #ddd;"
+        "  font-size: 18px; padding: 18px 24px; }");
+    auto *layout = new QVBoxLayout(m_about);
+    layout->setContentsMargins(64, 32, 64, 24);
+    layout->setSpacing(20);
+    layout->addWidget(new QLabel(QStringLiteral("关于改编"), m_about), 0, Qt::AlignHCenter);
+
+    auto *text = new QTextEdit(m_about);
+    text->setReadOnly(true);
+    text->setPlainText(QString::fromUtf8(file.readAll()));
+    QTextCursor cursor(text->document());
+    cursor.select(QTextCursor::Document);
+    QTextBlockFormat format;
+    format.setLineHeight(150, QTextBlockFormat::ProportionalHeight);
+    cursor.mergeBlockFormat(format);
+    layout->addWidget(text, 1);
+
+    auto *back = new QPushButton(QStringLiteral("●返回●"), m_about);
+    back->setProperty("titleBtn", true);
+    back->setCursor(Qt::PointingHandCursor);
+    connect(back, &QPushButton::clicked, this, &TitleView::closeAbout);
+    layout->addWidget(back, 0, Qt::AlignHCenter);
+
+    m_spinTimer->stop();
+    m_about->setGeometry(rect());
+    m_about->show();
+    m_about->raise();
+    text->setFocus();
+}
+
+void TitleView::closeAbout()
+{
+    if (!m_about)
+        return;
+    m_about->hide();
+    m_about->deleteLater();
+    m_about = nullptr;
+    if (isVisible())
+        m_spinTimer->start();
+    setFocus();
+}
+
 void TitleView::openTimeline()
 {
     if (m_timeline != nullptr)
@@ -180,8 +244,10 @@ void TitleView::closeTimeline()
 
 void TitleView::keyPressEvent(QKeyEvent *evt)
 {
-    if ((m_timeline || m_endings) && evt->key() == Qt::Key_Escape) {
-        if (m_timeline)
+    if ((m_timeline || m_endings || m_about) && evt->key() == Qt::Key_Escape) {
+        if (m_about)
+            closeAbout();
+        else if (m_timeline)
             closeTimeline();
         else
             closeEndings();
@@ -194,6 +260,8 @@ void TitleView::keyPressEvent(QKeyEvent *evt)
 void TitleView::resizeEvent(QResizeEvent *evt)
 {
     QWidget::resizeEvent(evt);
+    if (m_about)
+        m_about->setGeometry(rect());
     if (m_endings)
         m_endings->setGeometry(rect());
     if (m_timeline != nullptr)
@@ -203,6 +271,8 @@ void TitleView::resizeEvent(QResizeEvent *evt)
 void TitleView::showEvent(QShowEvent *evt)
 {
     QWidget::showEvent(evt);
+    if (m_about)
+        return;
     if (m_endings)
         m_endings->setFocus();
     else if (m_spinTimer != nullptr && !m_spinTimer->isActive())
