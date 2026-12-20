@@ -39,7 +39,6 @@ void PoolKeypadView::applyEvent(const PuzzleViewEvent &event)
         return;
     }
 
-    setFeedback(QStringLiteral("密码正确。"), 1600);
     auto *slide = new QPropertyAnimation(m_face, "pos", this);
     slide->setEndValue(QPoint(-m_face->width(), 0));
     slide->setDuration(650);

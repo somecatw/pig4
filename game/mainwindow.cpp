@@ -1225,7 +1225,7 @@ void MainWindow::showGameNotice(const QString &text, int durationMs)
         return;
     }
     if (dialogueBar != nullptr)
-        dialogueBar->showNotice(text, durationMs);
+        dialogueBar->showNotice(text, durationMs, activePuzzleView != nullptr);
 }
 
 void MainWindow::updateRoomUi(const QString &passageFrom)
@@ -1805,7 +1805,7 @@ void MainWindow::openPuzzle(Puzzle *puzzle, const QString &marker)
     activePuzzle = puzzle;
     activePuzzleView = view;
     if (elevatorSystem != nullptr)
-        elevatorSystem->attachOpenPanel(puzzle, view);
+        elevatorSystem->attachOpenPanel(puzzle);
 
     connect(view, &PuzzleView::closeRequested, this, &MainWindow::closePuzzle);
     connect(view, &PuzzleView::appearanceChanged, puzzle,

@@ -24,5 +24,4 @@ out:
 in:
   pressed  { value: QString }
   setState { unlocked: bool, hidden: bool, cardTaken: bool, animate: bool }
-  feedback { text: QString, durationMs: int }
 ```

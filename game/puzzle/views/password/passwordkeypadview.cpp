@@ -3,10 +3,8 @@
 
 #include <QHBoxLayout>
 #include <QKeyEvent>
-#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -99,11 +97,6 @@ PasswordKeypadView::PasswordKeypadView(const QStringList &keys, int columns,
 {
     setObjectName("passwordKeypadView");
     setStyleSheet(
-        "QLabel#passwordFeedback {"
-        "  color: #c9b5a5;"
-        "  font-size: 12px;"
-        "  background: transparent;"
-        "}"
         "QToolButton#passwordClose {"
         "  background: transparent;"
         "  border: none;"
@@ -131,14 +124,6 @@ PasswordKeypadView::PasswordKeypadView(const QStringList &keys, int columns,
     panelRow->addWidget(panel, 0, Qt::AlignCenter);
     panelRow->addStretch(1);
     root->addLayout(panelRow);
-    root->addSpacing(2);
-
-    m_feedback = new QLabel(this);
-    m_feedback->setObjectName("passwordFeedback");
-    m_feedback->setAlignment(Qt::AlignCenter);
-    m_feedback->setFixedHeight(22);
-    root->addWidget(m_feedback);
-    root->addSpacing(4);
 
     auto *closeButton = new QToolButton(this);
     closeButton->setObjectName("passwordClose");
@@ -152,12 +137,6 @@ PasswordKeypadView::PasswordKeypadView(const QStringList &keys, int columns,
             this, &OverlayContent::closeRequested);
     root->addWidget(closeButton, 0, Qt::AlignHCenter);
     root->addStretch(1);
-
-    m_feedbackTimer = new QTimer(this);
-    m_feedbackTimer->setSingleShot(true);
-    connect(m_feedbackTimer, &QTimer::timeout, this, [this] {
-        m_feedback->clear();
-    });
 }
 
 void PasswordKeypadView::setInput(const QString &input)
@@ -166,27 +145,11 @@ void PasswordKeypadView::setInput(const QString &input)
         panel->setInput(input);
 }
 
-void PasswordKeypadView::setFeedback(const QString &text, int durationMs)
-{
-    m_feedback->setText(text);
-    m_feedbackTimer->stop();
-    if (durationMs > 0)
-        m_feedbackTimer->start(durationMs);
-}
-
 void PasswordKeypadView::applyEvent(const PuzzleViewEvent &event)
 {
     if (event.type == QLatin1String(PasswordKeypadViewEvents::SetInput)) {
         setInput(event.payload.value(
             QString::fromLatin1(PasswordKeypadViewEvents::Text)).toString());
-        return;
-    }
-    if (event.type == QLatin1String(PasswordKeypadViewEvents::Feedback)) {
-        const QString text = event.payload.value(
-            QString::fromLatin1(PasswordKeypadViewEvents::Text)).toString();
-        const int duration = event.payload.value(
-            QString::fromLatin1(PasswordKeypadViewEvents::DurationMs), 900).toInt();
-        setFeedback(text, duration);
         return;
     }
 

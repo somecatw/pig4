@@ -64,7 +64,7 @@ bool LabPuzzle::moveTile(int index)
     return true;
 }
 
-void LabPuzzle::sendState(PuzzleView *view, bool solvedNow)
+void LabPuzzle::sendState(PuzzleView *view)
 {
     if (view == nullptr)
         return;
@@ -78,38 +78,21 @@ void LabPuzzle::sendState(PuzzleView *view, bool solvedNow)
         {{QString::fromLatin1(LabViewEvents::Board), board},
          {QString::fromLatin1(LabViewEvents::ReaderOpen), m_readerOpen}}
     });
-
-    if (solvedNow) {
-        view->applyEvent(PuzzleViewEvent{
-            QString::fromLatin1(LabViewEvents::Feedback),
-            {{QString::fromLatin1(LabViewEvents::Text),
-              QStringLiteral("需要刷卡。")},
-             {QString::fromLatin1(LabViewEvents::DurationMs), 1800}}
-        });
-    }
 }
 
 PuzzleView *LabPuzzle::createView(QWidget *parent)
 {
     auto *view = new LabView(parent);
 
-    auto sendFeedback = [view](const QString &text) {
-        view->applyEvent(PuzzleViewEvent{
-            QString::fromLatin1(LabViewEvents::Feedback),
-            {{QString::fromLatin1(LabViewEvents::Text), text},
-             {QString::fromLatin1(LabViewEvents::DurationMs), 1400}}
-        });
-    };
-
     connect(view, &PuzzleView::viewEvent, this,
-            [this, view, sendFeedback](const PuzzleViewEvent &event) {
+            [this, view](const PuzzleViewEvent &event) {
         if (event.type == QLatin1String(LabViewEvents::Slide)) {
             if (m_readerOpen)
                 return;
             const int index = event.payload.value(
                 QString::fromLatin1(LabViewEvents::Index)).toInt();
             if (!moveTile(index)) {
-                sendFeedback(QStringLiteral("只能移动空位旁边的滑块。"));
+                emit noticeRequested(QStringLiteral("只能移动空位旁边的滑块。"), 1400);
                 return;
             }
             const bool solvedNow = isSolved();
@@ -117,7 +100,9 @@ PuzzleView *LabPuzzle::createView(QWidget *parent)
                 m_readerOpen = true;
                 applyWorldAppearance(sprite());
             }
-            sendState(view, solvedNow);
+            sendState(view);
+            if (solvedNow)
+                emit noticeRequested(QStringLiteral("需要刷卡。"), 1800);
             return;
         }
 
@@ -125,8 +110,8 @@ PuzzleView *LabPuzzle::createView(QWidget *parent)
             if (m_readerOpen)
                 return;
             m_board = labInitialBoard();
-            sendState(view, false);
-            sendFeedback(QStringLiteral("已重置。"));
+            sendState(view);
+            emit noticeRequested(QStringLiteral("已重置。"), 1400);
             return;
         }
 
@@ -136,7 +121,7 @@ PuzzleView *LabPuzzle::createView(QWidget *parent)
             const QString itemId = event.payload.value(
                 QString::fromLatin1(LabViewEvents::ItemId)).toString();
             if (itemId != QStringLiteral("idcard")) {
-                sendFeedback(QStringLiteral("这里只认临时门禁卡。"));
+                emit noticeRequested(QStringLiteral("这里只认临时门禁卡。"), 1400);
                 return;
             }
             m_solved = true;
@@ -149,9 +134,7 @@ PuzzleView *LabPuzzle::createView(QWidget *parent)
         }
     });
 
-    sendState(view, false);
-    if (m_readerOpen)
-        sendFeedback(QStringLiteral("请刷卡。"));
+    sendState(view);
     return view;
 }
 

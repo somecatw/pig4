@@ -23,7 +23,6 @@ out:
 
 in:
   setState { board: [int x9], readerOpen: bool }
-  feedback { text: QString, durationMs: int }
 ```
 
 ## Debug

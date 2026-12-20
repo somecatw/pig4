@@ -85,17 +85,6 @@ PuzzleView *KeypadPuzzle::createKeypadView(QWidget *parent)
     return new KeypadPuzzleView(parent);
 }
 
-void KeypadPuzzle::showKeypadFeedback(PuzzleView *view, const QString &text) const
-{
-    if (view == nullptr || text.isEmpty())
-        return;
-    view->applyEvent(PuzzleViewEvent{
-        QString::fromLatin1(KeypadViewEvents::Feedback),
-        {{QString::fromLatin1(KeypadViewEvents::Text), text},
-         {QString::fromLatin1(KeypadViewEvents::DurationMs), 900}}
-    });
-}
-
 void KeypadPuzzle::markKeypadCompleted()
 {
     if (m_solved)
@@ -130,7 +119,9 @@ void KeypadPuzzle::acceptDigit(PuzzleView *view, QChar digit)
     if (m_input.size() == 9) {
         m_input.clear();
         view->applyEvent({KeypadViewEvents::Pressed, {{KeypadViewEvents::Value, m_input}}});
-        showKeypadFeedback(view, keypadErrorText());
+        const QString errorText = keypadErrorText();
+        if (!errorText.isEmpty())
+            emit noticeRequested(errorText, 900);
     }
 }
 

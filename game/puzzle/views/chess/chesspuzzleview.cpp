@@ -3,10 +3,8 @@
 
 #include <QHBoxLayout>
 #include <QKeyEvent>
-#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -65,11 +63,6 @@ ChessPuzzleView::ChessPuzzleView(QWidget *parent)
 {
     setObjectName("chessPuzzleView");
     setStyleSheet(
-        "QLabel#chessFeedback {"
-        "  color: #d8c7b6;"
-        "  font-size: 13px;"
-        "  background: transparent;"
-        "}"
         "QToolButton#chessClose {"
         "  background: transparent;"
         "  border: none;"
@@ -94,14 +87,6 @@ ChessPuzzleView::ChessPuzzleView(QWidget *parent)
     boardRow->addWidget(m_boardWidget, 0, Qt::AlignCenter);
     boardRow->addStretch(1);
     root->addLayout(boardRow);
-    root->addSpacing(2);
-
-    m_feedback = new QLabel(this);
-    m_feedback->setObjectName("chessFeedback");
-    m_feedback->setAlignment(Qt::AlignCenter);
-    m_feedback->setFixedHeight(24);
-    root->addWidget(m_feedback);
-    root->addSpacing(4);
 
     auto *closeButton = new QToolButton(this);
     closeButton->setObjectName("chessClose");
@@ -115,12 +100,6 @@ ChessPuzzleView::ChessPuzzleView(QWidget *parent)
             this, &OverlayContent::closeRequested);
     root->addWidget(closeButton, 0, Qt::AlignHCenter);
     root->addStretch(1);
-
-    m_feedbackTimer = new QTimer(this);
-    m_feedbackTimer->setSingleShot(true);
-    connect(m_feedbackTimer, &QTimer::timeout, this, [this] {
-        m_feedback->clear();
-    });
 }
 
 QWidget *ChessPuzzleView::appearanceWidget() const
@@ -134,14 +113,6 @@ void ChessPuzzleView::setBoard(const QVector<int> &board)
         m_boardWidget->setBoard(board);
 }
 
-void ChessPuzzleView::setFeedback(const QString &text, int durationMs)
-{
-    m_feedback->setText(text);
-    m_feedbackTimer->stop();
-    if (durationMs > 0)
-        m_feedbackTimer->start(durationMs);
-}
-
 void ChessPuzzleView::applyEvent(const PuzzleViewEvent &event)
 {
     if (event.type == QLatin1String(ChessViewEvents::SetBoard)) {
@@ -152,14 +123,6 @@ void ChessPuzzleView::applyEvent(const PuzzleViewEvent &event)
         for (const QVariant &value : values)
             board.push_back(value.toInt());
         setBoard(board);
-        return;
-    }
-    if (event.type == QLatin1String(ChessViewEvents::Feedback)) {
-        const QString text = event.payload.value(
-            QString::fromLatin1(ChessViewEvents::Text)).toString();
-        const int duration = event.payload.value(
-            QString::fromLatin1(ChessViewEvents::DurationMs), 1200).toInt();
-        setFeedback(text, duration);
         return;
     }
 

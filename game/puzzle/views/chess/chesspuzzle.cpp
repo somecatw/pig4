@@ -112,18 +112,6 @@ PuzzleView *ChessPuzzle::createView(QWidget *parent)
     });
 
     refreshBoard();
-    bool boardEmpty = true;
-    for (int mark : m_board) {
-        if (mark != Empty) {
-            boardEmpty = false;
-            break;
-        }
-    }
-    showFeedback(m_playerTurn
-                     ? (boardEmpty ? QStringLiteral("你执 O，先手")
-                                   : QStringLiteral("继续，轮到你落子"))
-                     : QStringLiteral("机关正在落子……"),
-                 1600);
     return view;
 }
 
@@ -203,7 +191,7 @@ void ChessPuzzle::handlePlayerMove(int index)
         return;
     }
     if (isFull()) {
-        showFeedback(QStringLiteral("平局，重新开始。"), 900);
+        emit noticeRequested(QStringLiteral("平局，重新开始。"), 900);
         QTimer::singleShot(900, this, [this] {
             if (!m_solved)
                 resetRound();
@@ -233,7 +221,7 @@ void ChessPuzzle::performAiMove()
     refreshBoard();
 
     if (hasWinner(Ai)) {
-        showFeedback(QStringLiteral("你输了……"), 900);
+        emit noticeRequested(QStringLiteral("你输了……"), 900);
         QTimer::singleShot(900, this, [this] {
             if (!m_solved)
                 resetRound();
@@ -241,7 +229,7 @@ void ChessPuzzle::performAiMove()
         return;
     }
     if (isFull()) {
-        showFeedback(QStringLiteral("平局，重新开始。"), 900);
+        emit noticeRequested(QStringLiteral("平局，重新开始。"), 900);
         QTimer::singleShot(900, this, [this] {
             if (!m_solved)
                 resetRound();
@@ -260,7 +248,6 @@ void ChessPuzzle::resetRound()
     m_playerTurn = true;
     m_aiPending = false;
     refreshBoard();
-    showFeedback(QStringLiteral("你执 O，先手"), 1400);
 }
 
 void ChessPuzzle::refreshBoard()
@@ -276,17 +263,6 @@ void ChessPuzzle::refreshBoard()
         });
     }
     setWorldTexture(chessBoardImage(m_board));
-}
-
-void ChessPuzzle::showFeedback(const QString &text, int durationMs)
-{
-    if (m_view == nullptr)
-        return;
-    m_view->applyEvent(PuzzleViewEvent{
-        QString::fromLatin1(ChessViewEvents::Feedback),
-        {{QString::fromLatin1(ChessViewEvents::Text), text},
-         {QString::fromLatin1(ChessViewEvents::DurationMs), durationMs}}
-    });
 }
 
 QImage initialChessImage()

@@ -4,9 +4,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
-#include <QLabel>
 #include <QPainter>
-#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -71,11 +69,6 @@ ElevatorPanelView::ElevatorPanelView(QWidget *parent)
         "  border: 2px solid #e6b862;"
         "}"
         "QToolButton#elevatorOpen:pressed { background: rgba(0, 0, 0, 80); }"
-        "QLabel#elevatorFeedback {"
-        "  color: #d8c7b6;"
-        "  font-size: 12px;"
-        "  background: transparent;"
-        "}"
         "QToolButton#elevatorClose {"
         "  background: transparent;"
         "  border: none;"
@@ -134,14 +127,6 @@ ElevatorPanelView::ElevatorPanelView(QWidget *parent)
     panelRow->addWidget(panel, 0, Qt::AlignCenter);
     panelRow->addStretch(1);
     root->addLayout(panelRow);
-    root->addSpacing(2);
-
-    m_feedback = new QLabel(this);
-    m_feedback->setObjectName("elevatorFeedback");
-    m_feedback->setAlignment(Qt::AlignCenter);
-    m_feedback->setFixedHeight(22);
-    root->addWidget(m_feedback);
-    root->addSpacing(4);
 
     auto *closeButton = new QToolButton(this);
     closeButton->setObjectName("elevatorClose");
@@ -155,12 +140,6 @@ ElevatorPanelView::ElevatorPanelView(QWidget *parent)
             this, &PuzzleView::closeRequested);
     root->addWidget(closeButton, 0, Qt::AlignHCenter);
     root->addStretch(1);
-
-    m_feedbackTimer = new QTimer(this);
-    m_feedbackTimer->setSingleShot(true);
-    connect(m_feedbackTimer, &QTimer::timeout, this, [this] {
-        m_feedback->clear();
-    });
 }
 
 void ElevatorPanelView::applyEvent(const PuzzleViewEvent &event)
@@ -176,14 +155,6 @@ void ElevatorPanelView::applyEvent(const PuzzleViewEvent &event)
             canvas->update();
         }
         setFloors(floors);
-        return;
-    }
-    if (event.type == QLatin1String(ElevatorViewEvents::Feedback)) {
-        const QString text = event.payload.value(
-            QString::fromLatin1(ElevatorViewEvents::Text)).toString();
-        const int duration = event.payload.value(
-            QString::fromLatin1(ElevatorViewEvents::DurationMs), 1200).toInt();
-        showFeedback(text, duration);
         return;
     }
 
@@ -218,14 +189,6 @@ void ElevatorPanelView::setFloors(const QStringList &floors)
         m_buttons[i]->setToolTip(reachable ? floorId
                                            : floorId + QStringLiteral("（不可达）"));
     }
-}
-
-void ElevatorPanelView::showFeedback(const QString &text, int durationMs)
-{
-    m_feedback->setText(text);
-    m_feedbackTimer->stop();
-    if (durationMs > 0)
-        m_feedbackTimer->start(durationMs);
 }
 
 void ElevatorPanelView::activateKey(int number)

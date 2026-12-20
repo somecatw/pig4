@@ -47,7 +47,7 @@ public:
     explicit DialogueBar(QWidget *parent = nullptr);
 
     void showLine(const QString &speaker, const QString &text, int durationMs = 0);
-    void showNotice(const QString &text, int durationMs = 2200);
+    void showNotice(const QString &text, int durationMs = 2200, bool compact = false);
     void clearLine();
 
     bool awaitingAdvance() const { return m_waiting; }

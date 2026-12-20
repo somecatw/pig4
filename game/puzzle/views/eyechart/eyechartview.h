@@ -16,7 +16,7 @@ class EyeChartView final : public PuzzleView
 public:
     explicit EyeChartView(QWidget *parent);
     QWidget *appearanceWidget() const override;
-    void showPanel(const QString &digits, bool solved, const QString &message = {});
+    void showPanel(const QString &digits, bool solved);
     void activateKey(int key) override;
     bool handleContentKey(QKeyEvent *event) override;
 
@@ -25,6 +25,5 @@ protected:
 
 private:
     QLabel *m_picture;
-    QLabel *m_message;
     bool m_editable = false;
 };

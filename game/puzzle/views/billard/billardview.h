@@ -6,7 +6,6 @@
 #include <QStringList>
 
 class BillardPanel;
-class QLabel;
 class QTimer;
 
 // m9 只把点击位置交给机关，字母及防蒙判定由机关处理。
@@ -16,7 +15,6 @@ inline constexpr auto Click = "click";
 inline constexpr auto Open = "open";
 inline constexpr auto Collect = "collect";
 inline constexpr auto SetState = "setState";
-inline constexpr auto Wrong = "wrong";
 inline constexpr auto Words = "words";
 inline constexpr auto Row = "row";
 inline constexpr auto Col = "col";
@@ -39,7 +37,6 @@ protected:
 
 private:
     BillardPanel *m_panel = nullptr;
-    QLabel *m_feedback = nullptr;
     QTimer *m_flashTimer = nullptr;
 };
 

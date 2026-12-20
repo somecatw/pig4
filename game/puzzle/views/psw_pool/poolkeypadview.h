@@ -7,7 +7,7 @@
 //   out: digit { value }（复用 KeypadViewEvents）
 //        click {}
 //   in:  setState { unlocked, hidden, cardTaken, animate }
-//        pressed / feedback（复用 KeypadViewEvents）
+//        pressed（复用 KeypadViewEvents）
 namespace PoolKeypadViewEvents
 {
 inline constexpr auto Click = "click";

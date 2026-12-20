@@ -23,26 +23,18 @@ PuzzleView *ShardPinkPuzzle::createView(QWidget *parent)
              {QString::fromLatin1(ShardPinkViewEvents::ItemId), m_itemId}}
         });
     };
-    auto sendFeedback = [view](const QString &text) {
-        view->applyEvent(PuzzleViewEvent{
-            QString::fromLatin1(ShardPinkViewEvents::Feedback),
-            {{QString::fromLatin1(ShardPinkViewEvents::Text), text},
-             {QString::fromLatin1(ShardPinkViewEvents::DurationMs), 1200}}
-        });
-    };
-
     connect(view, &PuzzleView::viewEvent, this,
-            [this, sendFeedback](const PuzzleViewEvent &event) {
+            [this](const PuzzleViewEvent &event) {
         if (event.type == QLatin1String(ShardPinkViewEvents::Take)) {
             if (!takeItem())
-                sendFeedback(QStringLiteral("凹槽是空的。"));
+                emit noticeRequested(QStringLiteral("凹槽是空的。"), 1200);
             return;
         }
         if (event.type == QLatin1String(ShardPinkViewEvents::Drop)) {
             const QString id = event.payload.value(
                 QString::fromLatin1(ShardPinkViewEvents::ItemId)).toString();
             if (!insertItem(id))
-                sendFeedback(QStringLiteral("放不进去。"));
+                emit noticeRequested(QStringLiteral("放不进去。"), 1200);
         }
     });
 

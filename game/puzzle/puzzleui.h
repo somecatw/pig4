@@ -48,7 +48,7 @@ protected:
     void mousePressEvent(QMouseEvent *evt) override;
 
 public slots:
-    // puzzle 通过这个入口把状态/提示推给 view；具体 view 自行解释。
+    // puzzle 通过这个入口把显示状态推给 view；具体 view 自行解释。
     // view 不需要知道发送者，也不需要 include puzzle.h。
     virtual void applyEvent(const PuzzleViewEvent &event) { Q_UNUSED(event); }
 

@@ -3,10 +3,8 @@
 
 #include <QHBoxLayout>
 #include <QKeyEvent>
-#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -76,11 +74,6 @@ CubeView::CubeView(QWidget *parent)
 {
     setObjectName("cubeView");
     setStyleSheet(
-        "QLabel#cubeFeedback {"
-        "  color: #d8c7b6;"
-        "  font-size: 13px;"
-        "  background: transparent;"
-        "}"
         "QToolButton#cubeClose {"
         "  background: transparent;"
         "  border: none;"
@@ -104,14 +97,6 @@ CubeView::CubeView(QWidget *parent)
     canvasRow->addWidget(m_canvas, 0, Qt::AlignCenter);
     canvasRow->addStretch(1);
     root->addLayout(canvasRow);
-    root->addSpacing(2);
-
-    m_feedback = new QLabel(this);
-    m_feedback->setObjectName("cubeFeedback");
-    m_feedback->setAlignment(Qt::AlignCenter);
-    m_feedback->setFixedHeight(24);
-    root->addWidget(m_feedback);
-    root->addSpacing(4);
 
     auto *closeButton = new QToolButton(this);
     closeButton->setObjectName("cubeClose");
@@ -125,12 +110,6 @@ CubeView::CubeView(QWidget *parent)
             this, &OverlayContent::closeRequested);
     root->addWidget(closeButton, 0, Qt::AlignHCenter);
     root->addStretch(1);
-
-    m_feedbackTimer = new QTimer(this);
-    m_feedbackTimer->setSingleShot(true);
-    connect(m_feedbackTimer, &QTimer::timeout, this, [this] {
-        m_feedback->clear();
-    });
 }
 
 QWidget *CubeView::appearanceWidget() const
@@ -142,14 +121,6 @@ void CubeView::setState(int stage, const QVector<bool> &pressed)
 {
     if (m_canvas != nullptr)
         m_canvas->setState(stage, pressed);
-}
-
-void CubeView::setFeedback(const QString &text, int durationMs)
-{
-    m_feedback->setText(text);
-    m_feedbackTimer->stop();
-    if (durationMs > 0)
-        m_feedbackTimer->start(durationMs);
 }
 
 void CubeView::applyEvent(const PuzzleViewEvent &event)
@@ -164,14 +135,6 @@ void CubeView::applyEvent(const PuzzleViewEvent &event)
         for (const QVariant &value : values)
             pressed.push_back(value.toBool());
         setState(stage, pressed);
-        return;
-    }
-    if (event.type == QLatin1String(CubeViewEvents::Feedback)) {
-        const QString text = event.payload.value(
-            QString::fromLatin1(CubeViewEvents::Text)).toString();
-        const int duration = event.payload.value(
-            QString::fromLatin1(CubeViewEvents::DurationMs), 1200).toInt();
-        setFeedback(text, duration);
         return;
     }
 

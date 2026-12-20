@@ -2,7 +2,6 @@
 #include "billardart.h"
 
 #include <QKeyEvent>
-#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QTimer>
@@ -158,11 +157,6 @@ BillardPuzzleView::BillardPuzzleView(QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addStretch(1);
 
-    m_feedback = new QLabel(this);
-    m_feedback->setStyleSheet("color: #ffe6ba; font-size: 18px;");
-    m_feedback->setFixedHeight(32);
-    layout->addWidget(m_feedback, 0, Qt::AlignCenter);
-
     m_panel = new BillardPanel(this);
     connect(m_panel, &BillardPanel::outsideClicked, this, &PuzzleView::closeRequested);
     layout->addWidget(m_panel, 0, Qt::AlignCenter);
@@ -175,7 +169,6 @@ BillardPuzzleView::BillardPuzzleView(QWidget *parent)
     });
 
     connect(m_panel, &BillardPanel::cellClicked, this, [this](int row, int col) {
-        m_feedback->clear();
         m_panel->setFlash(row, col);
         m_flashTimer->start(260);
         emit viewEvent(PuzzleViewEvent{
@@ -199,18 +192,10 @@ QWidget *BillardPuzzleView::appearanceWidget() const
 
 void BillardPuzzleView::applyEvent(const PuzzleViewEvent &event)
 {
-    if (event.type == BillardViewEvents::Wrong) {
-        m_feedback->setText("密码错误。");
-    } else if (event.type == BillardViewEvents::SetState) {
+    if (event.type == BillardViewEvents::SetState) {
         const bool unlocked = event.payload.value("unlocked").toBool();
         const bool open = event.payload.value("open").toBool();
         const bool taken = event.payload.value("taken").toBool();
-        if (unlocked && !open)
-            m_feedback->setText("密码正确。点击面板打开暗格。");
-        else if (open && !taken)
-            m_feedback->setText("打开了暗格。");
-        else
-            m_feedback->clear();
         m_panel->setState(event.payload.value(BillardViewEvents::Words).toStringList(),
                           unlocked, open, taken);
     }

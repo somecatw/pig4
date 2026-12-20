@@ -99,9 +99,6 @@ public:
         m_panel->setFixedSize(500, 400);
         m_panel->setAttribute(Qt::WA_TransparentForMouseEvents);
         layout->addWidget(m_panel, 0, Qt::AlignCenter);
-        m_message = new QLabel(this);
-        m_message->setStyleSheet("color: #f3e6cc; background: rgba(0,0,0,165); padding: 4px 10px;");
-        layout->addWidget(m_message, 0, Qt::AlignCenter);
         auto *close = new QToolButton(this);
         close->setText(QStringLiteral("×"));
         close->setFocusPolicy(Qt::NoFocus);
@@ -114,11 +111,9 @@ public:
 
     QWidget *appearanceWidget() const override { return m_panel; }
 
-    void showState(const QString &digits, const QString &message = {})
+    void showState(const QString &digits)
     {
         m_panel->setPixmap(QPixmap::fromImage(panel(digits)));
-        m_message->setText(message.isEmpty()
-            ? QStringLiteral("点击白色数字调整，或按 1–9　回车确定") : message);
         syncAppearance();
     }
 
@@ -158,7 +153,6 @@ protected:
 
 private:
     QLabel *m_panel;
-    QLabel *m_message;
 };
 
 class PortraitPuzzle final : public Puzzle
@@ -193,7 +187,6 @@ public:
         connect(view, &PuzzleView::viewEvent, this, [this, view](const PuzzleViewEvent &event) {
             if (m_solved)
                 return;
-            QString message;
             if (event.type == "increment") {
                 const int i = event.payload.value("index", -1).toInt();
                 if (i < 0 || i >= 9)
@@ -205,13 +198,14 @@ public:
                     && worldState()->hasFact("visited.room_2wcorridor")
                     && worldState()->hasFact("visited.room_5ecorridor")
                     && worldState()->hasFact("visited.room_6ecorridor");
-                message = m_solved ? QStringLiteral("门锁解除。") : QStringLiteral("密码错误。");
+                emit noticeRequested(m_solved ? QStringLiteral("门锁解除。")
+                                              : QStringLiteral("密码错误。"));
                 if (m_solved)
                     emit eventPublished("puzzle_6N.solved");
             } else {
                 return;
             }
-            view->showState(displayDigits(), message);
+            view->showState(displayDigits());
         });
         view->showState(displayDigits());
         return view;

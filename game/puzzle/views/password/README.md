@@ -17,7 +17,6 @@ Inbound (puzzle → view):
 
 ```text
 setInput  { text: QString }
-feedback  { text: QString, durationMs: int }
 ```
 
 `closeRequested` and `appearanceChanged` are inherited from `PuzzleView`.

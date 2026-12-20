@@ -5,7 +5,6 @@
 
 #include <QHBoxLayout>
 #include <QKeyEvent>
-#include <QLabel>
 #include <QPainter>
 #include <QTimer>
 #include <QToolButton>
@@ -78,11 +77,6 @@ StudyPuzzleView::StudyPuzzleView(QWidget *parent)
     setObjectName(QStringLiteral("studyView"));
     setFocusPolicy(Qt::StrongFocus);
     setStyleSheet(QStringLiteral(
-        "QLabel#studyFeedback {"
-        "  color: #f0d0cc;"
-        "  font-size: 13px;"
-        "  background: transparent;"
-        "}"
         "QToolButton#studyClose {"
         "  background: transparent;"
         "  border: none;"
@@ -98,7 +92,6 @@ StudyPuzzleView::StudyPuzzleView(QWidget *parent)
 
     auto *panelRow = new QHBoxLayout();
     panelRow->setContentsMargins(0, 0, 0, 0);
-    panelRow->addStretch(1);
 
     m_panel = new StudyPanel(this);
     m_panel->setAcceptedIds({
@@ -129,10 +122,6 @@ StudyPuzzleView::StudyPuzzleView(QWidget *parent)
         });
     });
 
-    connect(m_panel, &ItemDropZone::dropMissed, this, [this](const QString &) {
-        setFeedback(QStringLiteral("要放到上方的正方形凹槽里。"));
-    });
-
     connect(m_panel, &ItemDropZone::clickedAt, this, [this](const QPoint &pos) {
         const int slot = hitSlot(pos);
         if (slot >= 0) {
@@ -141,8 +130,6 @@ StudyPuzzleView::StudyPuzzleView(QWidget *parent)
                     QString::fromLatin1(StudyViewEvents::Take),
                     {{QString::fromLatin1(StudyViewEvents::Slot), slot}}
                 });
-            } else if (!m_solved) {
-                setFeedback(QStringLiteral("把四块彩色碎片拖进上方的三角槽里。"));
             }
             return;
         }
@@ -166,32 +153,28 @@ StudyPuzzleView::StudyPuzzleView(QWidget *parent)
         }
     });
 
-    panelRow->addWidget(m_panel, 0, Qt::AlignCenter);
-
     auto *closeBtn = new QToolButton(this);
     closeBtn->setObjectName(QStringLiteral("studyClose"));
     closeBtn->setText(QStringLiteral("×"));
     closeBtn->setCursor(Qt::PointingHandCursor);
     connect(closeBtn, &QToolButton::clicked, this, &PuzzleView::closeRequested);
 
-    auto *closeCol = new QVBoxLayout();
+    closeBtn->ensurePolished();
+    const int sideWidth = qMax(48, 10 + closeBtn->sizeHint().width());
+    auto *closeSide = new QWidget(this);
+    closeSide->setFixedWidth(sideWidth);
+    auto *closeCol = new QVBoxLayout(closeSide);
     closeCol->setContentsMargins(10, 0, 0, 0);
     closeCol->addWidget(closeBtn, 0, Qt::AlignTop);
     closeCol->addStretch(1);
-    panelRow->addLayout(closeCol);
+
+    panelRow->addStretch(1);
+    panelRow->addSpacing(sideWidth);
+    panelRow->addWidget(m_panel, 0, Qt::AlignCenter);
+    panelRow->addWidget(closeSide);
     panelRow->addStretch(1);
     root->addLayout(panelRow);
-
-    m_feedback = new QLabel(this);
-    m_feedback->setObjectName(QStringLiteral("studyFeedback"));
-    m_feedback->setAlignment(Qt::AlignCenter);
-    m_feedback->setFixedHeight(26);
-    root->addWidget(m_feedback);
     root->addStretch(1);
-
-    m_feedbackTimer = new QTimer(this);
-    m_feedbackTimer->setSingleShot(true);
-    connect(m_feedbackTimer, &QTimer::timeout, m_feedback, &QLabel::clear);
 }
 
 QWidget *StudyPuzzleView::appearanceWidget() const
@@ -219,14 +202,6 @@ void StudyPuzzleView::applyEvent(const PuzzleViewEvent &event)
         emit appearanceChanged(m_panel->image);
         return;
     }
-
-    if (event.type == QLatin1String(StudyViewEvents::Feedback)) {
-        const QString text = event.payload.value(
-            QString::fromLatin1(StudyViewEvents::Text)).toString();
-        const int durationMs = event.payload.value(
-            QString::fromLatin1(StudyViewEvents::DurationMs), 1200).toInt();
-        setFeedback(text, durationMs);
-    }
 }
 
 void StudyPuzzleView::keyPressEvent(QKeyEvent *evt)
@@ -237,10 +212,4 @@ void StudyPuzzleView::keyPressEvent(QKeyEvent *evt)
         return;
     }
     PuzzleView::keyPressEvent(evt);
-}
-
-void StudyPuzzleView::setFeedback(const QString &text, int durationMs)
-{
-    m_feedback->setText(text);
-    m_feedbackTimer->start(qMax(300, durationMs));
 }

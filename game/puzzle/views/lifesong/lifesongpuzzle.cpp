@@ -84,16 +84,8 @@ PuzzleView *LifesongPuzzle::createView(QWidget *parent)
 {
     auto *view = new LifesongView(parent);
 
-    auto sendFeedback = [view](const QString &text) {
-        view->applyEvent(PuzzleViewEvent{
-            QString::fromLatin1(LifesongViewEvents::Feedback),
-            {{QString::fromLatin1(LifesongViewEvents::Text), text},
-             {QString::fromLatin1(LifesongViewEvents::DurationMs), 1200}}
-        });
-    };
-
     connect(view, &PuzzleView::viewEvent, this,
-            [this, view, sendFeedback](const PuzzleViewEvent &event) {
+            [this, view](const PuzzleViewEvent &event) {
         if (event.type == QLatin1String(LifesongViewEvents::Place)) {
             if (m_solved)
                 return;
@@ -102,26 +94,26 @@ PuzzleView *LifesongPuzzle::createView(QWidget *parent)
             const QString id = event.payload.value(
                 QString::fromLatin1(LifesongViewEvents::ItemId)).toString();
             if (id != kPinkShard && id != kOrangeShard) {
-                sendFeedback(QStringLiteral("这块碎片放不进去。"));
+                emit noticeRequested(QStringLiteral("这块碎片放不进去。"), 1200);
                 return;
             }
             if (slot == 0) {
                 if (!m_topShard.isEmpty()) {
-                    sendFeedback(QStringLiteral("上面的槽已经有碎片了。"));
+                    emit noticeRequested(QStringLiteral("上面的槽已经有碎片了。"), 1200);
                     return;
                 }
                 if (m_bottomShard == id) {
-                    sendFeedback(QStringLiteral("同一块碎片不能用两次。"));
+                    emit noticeRequested(QStringLiteral("同一块碎片不能用两次。"), 1200);
                     return;
                 }
                 m_topShard = id;
             } else if (slot == 1) {
                 if (!m_bottomShard.isEmpty()) {
-                    sendFeedback(QStringLiteral("下面的槽已经有碎片了。"));
+                    emit noticeRequested(QStringLiteral("下面的槽已经有碎片了。"), 1200);
                     return;
                 }
                 if (m_topShard == id) {
-                    sendFeedback(QStringLiteral("同一块碎片不能用两次。"));
+                    emit noticeRequested(QStringLiteral("同一块碎片不能用两次。"), 1200);
                     return;
                 }
                 m_bottomShard = id;

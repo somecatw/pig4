@@ -61,7 +61,6 @@ private:
     void handleCell(int button);
     void handleOk();
     void sendState();
-    void showFeedback(const QString &text, int durationMs = 1200);
 };
 
 QImage initialCubeImage();

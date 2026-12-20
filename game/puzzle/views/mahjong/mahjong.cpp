@@ -75,9 +75,6 @@ public:
         m_panel = new QLabel(this);
         m_panel->setAttribute(Qt::WA_TransparentForMouseEvents);
         layout->addWidget(m_panel, 0, Qt::AlignCenter);
-        m_message = new QLabel(this);
-        m_message->setStyleSheet("color: #f3e6cc; background: rgba(0,0,0,165); padding: 4px 10px;");
-        layout->addWidget(m_message, 0, Qt::AlignCenter);
         auto *close = new QToolButton(this);
         close->setText(QStringLiteral("▼"));
         close->setToolTip(QStringLiteral("关闭 (Esc)"));
@@ -91,14 +88,13 @@ public:
 
     QWidget *appearanceWidget() const override { return m_panel; }
 
-    void showState(const QString &digits, int stage, const QString &message)
+    void showState(const QString &digits, int stage)
     {
         m_stage = stage;
         const QImage image = panel(digits, stage);
         m_panel->setFixedSize(490, image.height() * 7 / 10);
         m_panel->setPixmap(QPixmap::fromImage(image.scaled(m_panel->size(), Qt::IgnoreAspectRatio,
                                                            Qt::SmoothTransformation)));
-        m_message->setText(message.isEmpty() ? QStringLiteral("点击数字调整，或按 1–6") : message);
         syncAppearance();
     }
 
@@ -139,7 +135,6 @@ protected:
 
 private:
     QLabel *m_panel;
-    QLabel *m_message;
     int m_stage = Locked;
 };
 
@@ -156,6 +151,7 @@ public:
             if (m_stage == Released && event.type == QLatin1String("open")) {
                 m_stage = Open;
                 emit eventPublished(QStringLiteral("majiang.opened"));
+                emit noticeRequested(QStringLiteral("打开了暗格。"));
             } else if (m_stage < Released && event.type == QLatin1String("increment")) {
                 const int index = event.payload.value("index", -1).toInt();
                 if (index < 0 || index >= 6)
@@ -165,17 +161,19 @@ public:
                 if (m_stage == Locked && m_digits == QLatin1String("240402")) {
                     m_stage = Unlocked;
                     emit eventPublished(QStringLiteral("majiang.unlocked"));
+                    emit noticeRequested(QStringLiteral("密码正确，门锁解除。"));
                 } else if (m_stage == Unlocked && m_digits == QLatin1String("304256")
                            && visitedBedrooms()) {
                     m_stage = Released;
                     emit eventPublished(QStringLiteral("majiang.released"));
+                    emit noticeRequested(QStringLiteral("密码正确。"));
                 }
             } else {
                 return;
             }
-            view->showState(m_digits, m_stage, feedback());
+            view->showState(m_digits, m_stage);
         });
-        view->showState(m_digits, m_stage, feedback());
+        view->showState(m_digits, m_stage);
         return view;
     }
 
@@ -205,16 +203,6 @@ private:
                 return false;
         }
         return true;
-    }
-    QString feedback() const
-    {
-        if (m_stage == Open)
-            return QStringLiteral("打开了暗格。");
-        if (m_stage == Released)
-            return QStringLiteral("密码正确。点击面板或按回车打开暗格。");
-        if (m_stage == Unlocked && m_digits == QLatin1String("240402"))
-            return QStringLiteral("密码正确，门锁解除。");
-        return {};
     }
     int m_stage = Locked;
     QString m_digits = QStringLiteral("000000");

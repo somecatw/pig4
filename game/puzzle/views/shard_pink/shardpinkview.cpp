@@ -3,11 +3,9 @@
 #include "shardart.h"
 
 #include <QHBoxLayout>
-#include <QLabel>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPainterPath>
-#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -42,11 +40,6 @@ ShardPinkPuzzleView::ShardPinkPuzzleView(QWidget *parent)
 {
     setObjectName("shardPinkPuzzleView");
     setStyleSheet(
-        "QLabel#shardPinkFeedback {"
-        "  color: #e8c9ce;"
-        "  font-size: 12px;"
-        "  background: transparent;"
-        "}"
         "QToolButton#shardPinkClose {"
         "  background: transparent;"
         "  border: none;"
@@ -79,9 +72,6 @@ ShardPinkPuzzleView::ShardPinkPuzzleView(QWidget *parent)
             {{QString::fromLatin1(ShardPinkViewEvents::ItemId), id}}
         });
     });
-    connect(panel, &ItemDropZone::dropMissed, this, [this](const QString &) {
-        showFeedback(QStringLiteral("要放到三角凹槽里。"));
-    });
     connect(panel, &ItemDropZone::clicked, this, [this] {
         emit viewEvent(PuzzleViewEvent{
             QString::fromLatin1(ShardPinkViewEvents::Take), {}
@@ -91,14 +81,6 @@ ShardPinkPuzzleView::ShardPinkPuzzleView(QWidget *parent)
     panelRow->addWidget(panel, 0, Qt::AlignCenter);
     panelRow->addStretch(1);
     root->addLayout(panelRow);
-    root->addSpacing(2);
-
-    m_feedback = new QLabel(this);
-    m_feedback->setObjectName("shardPinkFeedback");
-    m_feedback->setAlignment(Qt::AlignCenter);
-    m_feedback->setFixedHeight(22);
-    root->addWidget(m_feedback);
-    root->addSpacing(4);
 
     auto *closeButton = new QToolButton(this);
     closeButton->setObjectName("shardPinkClose");
@@ -111,12 +93,6 @@ ShardPinkPuzzleView::ShardPinkPuzzleView(QWidget *parent)
     connect(closeButton, &QToolButton::clicked, this, &OverlayContent::closeRequested);
     root->addWidget(closeButton, 0, Qt::AlignHCenter);
     root->addStretch(1);
-
-    m_feedbackTimer = new QTimer(this);
-    m_feedbackTimer->setSingleShot(true);
-    connect(m_feedbackTimer, &QTimer::timeout, this, [this] {
-        m_feedback->clear();
-    });
 }
 
 void ShardPinkPuzzleView::applyEvent(const PuzzleViewEvent &event)
@@ -127,14 +103,6 @@ void ShardPinkPuzzleView::applyEvent(const PuzzleViewEvent &event)
         m_itemId = event.payload.value(
             QString::fromLatin1(ShardPinkViewEvents::ItemId)).toString();
         refresh();
-        return;
-    }
-    if (event.type == QLatin1String(ShardPinkViewEvents::Feedback)) {
-        const QString text = event.payload.value(
-            QString::fromLatin1(ShardPinkViewEvents::Text)).toString();
-        const int duration = event.payload.value(
-            QString::fromLatin1(ShardPinkViewEvents::DurationMs), 1200).toInt();
-        showFeedback(text, duration);
         return;
     }
 
@@ -150,17 +118,7 @@ void ShardPinkPuzzleView::refresh()
         panel->clearAcceptedIds();
     else
         panel->setAcceptedId(m_itemId);
-    panel->setToolTip(m_filled ? QStringLiteral("点击取走粉色碎片")
-                               : QStringLiteral("把粉色碎片拖回凹槽"));
     panel->update();
 
     syncAppearance();
-}
-
-void ShardPinkPuzzleView::showFeedback(const QString &text, int durationMs)
-{
-    m_feedback->setText(text);
-    m_feedbackTimer->stop();
-    if (durationMs > 0)
-        m_feedbackTimer->start(durationMs);
 }

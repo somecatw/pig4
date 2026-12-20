@@ -195,16 +195,8 @@ PuzzleView *StudyPuzzle::createView(QWidget *parent)
 {
     auto *view = new StudyPuzzleView(parent);
 
-    auto sendFeedback = [view](const QString &text) {
-        view->applyEvent(PuzzleViewEvent{
-            QString::fromLatin1(StudyViewEvents::Feedback),
-            {{QString::fromLatin1(StudyViewEvents::Text), text},
-             {QString::fromLatin1(StudyViewEvents::DurationMs), 1200}}
-        });
-    };
-
     connect(view, &PuzzleView::viewEvent, this,
-            [this, view, sendFeedback](const PuzzleViewEvent &event) {
+            [this, view](const PuzzleViewEvent &event) {
         if (event.type == QLatin1String(StudyViewEvents::Place)) {
             if (m_solved)
                 return;
@@ -215,15 +207,15 @@ PuzzleView *StudyPuzzle::createView(QWidget *parent)
             if (slot < 0 || slot >= StudyArt::SlotCount)
                 return;
             if (!isStudyShard(id)) {
-                sendFeedback(QStringLiteral("这块道具放不进去。"));
+                emit noticeRequested(QStringLiteral("这块道具放不进去。"), 1200);
                 return;
             }
             if (!m_slots.at(slot).isEmpty()) {
-                sendFeedback(QStringLiteral("这个凹槽已经有碎片了。"));
+                emit noticeRequested(QStringLiteral("这个凹槽已经有碎片了。"), 1200);
                 return;
             }
             if (m_slots.contains(id)) {
-                sendFeedback(QStringLiteral("同一块碎片不能放两次。"));
+                emit noticeRequested(QStringLiteral("同一块碎片不能放两次。"), 1200);
                 return;
             }
             m_slots[slot] = id;
@@ -262,7 +254,7 @@ PuzzleView *StudyPuzzle::createView(QWidget *parent)
 
         if (event.type == QLatin1String(StudyViewEvents::Submit)) {
             if (m_solved) {
-                sendFeedback(QStringLiteral("门锁已解除。"));
+                emit noticeRequested(QStringLiteral("门锁已解除。"), 1200);
                 return;
             }
             if (shardsCorrect() && digitsCorrect()) {
@@ -273,7 +265,7 @@ PuzzleView *StudyPuzzle::createView(QWidget *parent)
                 if (!m_solvedText.isEmpty())
                     emit noticeRequested(m_solvedText);
             } else if (!m_errorText.isEmpty()) {
-                sendFeedback(m_errorText);
+                emit noticeRequested(m_errorText, 1200);
             }
         }
     });

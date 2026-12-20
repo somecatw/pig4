@@ -191,6 +191,7 @@ public:
         for (const auto &id : Ids)
             emit itemConsumed(id);
         emit eventPublished("dartboard.solved");
+        emit noticeRequested(QStringLiteral("答案正确。"));
     }
 
     void advance()
@@ -506,7 +507,7 @@ void DartView::paintEvent(QPaintEvent *)
     QString hint;
     const QString action = QStringLiteral("[F] ");
     if (phase == Solved)
-        hint = QStringLiteral("答案正确。   ") + action + QStringLiteral("拉开飞镖盘");
+        hint = action + QStringLiteral("拉开飞镖盘");
     else if (phase == Open)
         hint = action + QStringLiteral("取走钥匙");
     else if (phase == Playing) {

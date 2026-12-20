@@ -95,7 +95,6 @@ public:
         connect(view, &PuzzleView::viewEvent, this, [this, view](const PuzzleViewEvent &event) {
             if (m_solved)
                 return;
-            QString message;
             if (event.type == "increment") {
                 const int i = event.payload.value("index", -1).toInt();
                 if (i < 0 || i >= 4)
@@ -103,13 +102,14 @@ public:
                 m_digits[i] = QChar('0' + (m_digits.at(i).digitValue() + 1) % 10);
             } else if (event.type == "submit") {
                 m_solved = m_digits == m_answer;
-                message = m_solved ? QStringLiteral("门锁解除。") : QStringLiteral("密码错误。");
+                emit noticeRequested(m_solved ? QStringLiteral("门锁解除。")
+                                              : QStringLiteral("密码错误。"));
                 if (m_solved)
                     emit eventPublished("puzzle_eyechart.solved");
             } else {
                 return;
             }
-            view->showPanel(m_digits, m_solved, message);
+            view->showPanel(m_digits, m_solved);
         });
         view->showPanel(m_digits, m_solved);
         return view;

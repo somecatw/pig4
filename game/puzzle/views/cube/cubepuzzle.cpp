@@ -152,7 +152,8 @@ void CubePuzzle::handleCell(int button)
     if (m_sequence.size() == ButtonCount) {
         resetSequence();
         sendState();
-        showFeedback(m_wrongText);
+        if (!m_wrongText.isEmpty())
+            emit noticeRequested(m_wrongText, 1200);
         return;
     }
     sendState();
@@ -188,17 +189,6 @@ void CubePuzzle::sendState()
         });
     }
     applyWorldAppearance(m_sprite);
-}
-
-void CubePuzzle::showFeedback(const QString &text, int durationMs)
-{
-    if (m_view == nullptr)
-        return;
-    m_view->applyEvent(PuzzleViewEvent{
-        QString::fromLatin1(CubeViewEvents::Feedback),
-        {{QString::fromLatin1(CubeViewEvents::Text), text},
-         {QString::fromLatin1(CubeViewEvents::DurationMs), durationMs}}
-    });
 }
 
 bool CubePuzzle::locked() const

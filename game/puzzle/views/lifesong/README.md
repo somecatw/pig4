@@ -20,7 +20,6 @@ out:
 
 in:
   setState { topShard: QString, bottomShard: QString, digits: [int x4] }
-  feedback { text: QString, durationMs: int }
 ```
 
 ## Debug

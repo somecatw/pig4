@@ -2,7 +2,6 @@
 
 #include "door.h"
 #include "doorsystem.h"
-#include "elevator/elevatorpanelview.h"
 #include "elevator/elevatorpuzzle.h"
 #include "gameobject.h"
 #include "room.h"
@@ -93,7 +92,7 @@ void ElevatorSystem::setDisabled(bool disabled)
     qDebug() << "elevator" << (disabled ? "disabled" : "enabled");
 }
 
-void ElevatorSystem::attachOpenPanel(Puzzle *puzzle, PuzzleView *view)
+void ElevatorSystem::attachOpenPanel(Puzzle *puzzle)
 {
     detachOpenPanel();
     auto *panel = qobject_cast<ElevatorPanelPuzzle *>(puzzle);
@@ -101,7 +100,6 @@ void ElevatorSystem::attachOpenPanel(Puzzle *puzzle, PuzzleView *view)
         return;
 
     m_activePanel = panel;
-    m_activeView = view;
     m_floorConn = connect(panel, &ElevatorPanelPuzzle::floorSelected,
                           this, &ElevatorSystem::onFloorSelected);
     m_openConn = connect(panel, &ElevatorPanelPuzzle::openDoorRequested,
@@ -119,7 +117,6 @@ void ElevatorSystem::detachOpenPanel()
         m_openConn = {};
     }
     m_activePanel = nullptr;
-    m_activeView = nullptr;
 }
 
 void ElevatorSystem::reset()
@@ -150,14 +147,8 @@ void ElevatorSystem::onFloorSelected(const QString &floorId)
     if (m_travelActive)
         return;
 
-    auto showError = [this](const QString &text) {
-        if (auto *view = qobject_cast<ElevatorPanelView *>(m_activeView)) {
-            view->applyEvent(PuzzleViewEvent{
-                QString::fromLatin1(ElevatorViewEvents::Feedback),
-                {{QString::fromLatin1(ElevatorViewEvents::Text), text},
-                 {QString::fromLatin1(ElevatorViewEvents::DurationMs), 1200}}
-            });
-        }
+    const auto showError = [this](const QString &text) {
+        emit noticeRequested(text, 1200);
     };
 
     MeshActor *source = panel->sprite();

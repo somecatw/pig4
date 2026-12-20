@@ -60,6 +60,7 @@ bool PoolKeypadPuzzle::tryUnlock(PuzzleView *view, const QString &input)
     applyWorldAppearance(sprite());
 
     sendState(view, true);
+    emit noticeRequested(QStringLiteral("密码正确。"), 1600);
     return true;
 }
 

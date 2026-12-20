@@ -5,21 +5,16 @@
 #include "keypadart.h"
 #include <QLabel>
 
-class QTimer;
 class QToolButton;
 
 // 数字键盘 view 的事件表：
 //   out: digit { value }
 //   in:  pressed { value } 已按下的数字串，空串让所有按键弹起
-//   in:  feedback { text, durationMs }
 namespace KeypadViewEvents
 {
 inline constexpr auto Digit = "digit";
 inline constexpr auto Pressed = "pressed";
-inline constexpr auto Feedback = "feedback";
 inline constexpr auto Value = "value";
-inline constexpr auto Text = "text";
-inline constexpr auto DurationMs = "durationMs";
 } // namespace KeypadViewEvents
 
 // 3×3 数字键盘视图。
@@ -29,7 +24,6 @@ class KeypadPuzzleView : public PuzzleView
 public:
     explicit KeypadPuzzleView(QWidget *parent = nullptr, KeypadTheme theme = KeypadTheme::Brown);
 
-    void setFeedback(const QString &text, int durationMs = 900);
     void activateKey(int number) override;
     QWidget *appearanceWidget() const override { return m_panel; }
 
@@ -45,9 +39,7 @@ protected:
 
 private:
     KeypadTheme m_theme;
-    QLabel *m_feedback = nullptr;
     QToolButton *m_keys[9] = {};
-    QTimer *m_feedbackTimer = nullptr;
 };
 
 #endif // KEYPADVIEW_H

@@ -110,17 +110,19 @@ PuzzleView *BillardPuzzle::createView(QWidget *parent)
             const bool ok = correct(m_input) && m_world && m_world->hasFact("got.blood_paper");
             m_input.clear();
             if (!ok) {
-                view->applyEvent({BillardViewEvents::Wrong, {}});
+                emit noticeRequested(QStringLiteral("密码错误。"));
                 return;
             }
             m_phase = Unlocked;
             sendState(view);
             emit eventPublished("cyan_puzzle.solved");
+            emit noticeRequested(QStringLiteral("密码正确。"));
         } else if (state == Unlocked && event.type == BillardViewEvents::Open) {
             m_phase = Open;
             sendState(view);
             applyWorldAppearance(sprite());
             emit eventPublished("cyan_puzzle.opened");
+            emit noticeRequested(QStringLiteral("打开了暗格。"));
         } else if (state == Open && event.type == BillardViewEvents::Collect) {
             m_phase = Empty;
             applyWorldAppearance(sprite());

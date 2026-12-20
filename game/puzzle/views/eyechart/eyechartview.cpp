@@ -99,15 +99,11 @@ QImage EyeChartArt::panel(const QString &digits, bool solved)
 EyeChartView::EyeChartView(QWidget *parent) : PuzzleView(parent)
 {
     auto *layout = new QVBoxLayout(this);
-    layout->setSpacing(5);
     layout->addStretch();
     m_picture = new QLabel(this);
     m_picture->setAttribute(Qt::WA_TransparentForMouseEvents);
     m_picture->setFixedSize(450, 450);
     layout->addWidget(m_picture, 0, Qt::AlignCenter);
-    m_message = new QLabel(this);
-    m_message->setStyleSheet("color: #f3e6cc; background: rgba(0,0,0,170); padding: 4px 10px;");
-    layout->addWidget(m_message, 0, Qt::AlignCenter);
     auto *close = new QToolButton(this);
     close->setText(QStringLiteral("×"));
     close->setFocusPolicy(Qt::NoFocus);
@@ -120,12 +116,10 @@ EyeChartView::EyeChartView(QWidget *parent) : PuzzleView(parent)
 
 QWidget *EyeChartView::appearanceWidget() const { return m_picture; }
 
-void EyeChartView::showPanel(const QString &digits, bool solved, const QString &message)
+void EyeChartView::showPanel(const QString &digits, bool solved)
 {
     m_editable = !solved;
     m_picture->setPixmap(QPixmap::fromImage(EyeChartArt::panel(digits, solved)));
-    m_message->setText(message.isEmpty()
-        ? QStringLiteral("点击数字或按 1–4 调整，点击红圈或按回车确认") : message);
     syncAppearance();
 }
 

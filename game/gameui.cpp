@@ -72,7 +72,7 @@ DialogueBar::DialogueBar(QWidget *parent)
     layout->setSpacing(0);
 
     m_panel = new DialoguePanel(this);
-    m_panel->setFixedHeight(166);
+    m_panel->setMaximumHeight(166);
     m_panel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     layout->addWidget(m_panel);
 
@@ -90,6 +90,7 @@ void DialogueBar::showLine(const QString &speaker, const QString &text, int dura
         return;
     }
 
+    m_panel->setMinimumHeight(m_panel->maximumHeight());
     m_waiting = durationMs <= 0;
     m_panel->setLine(speaker, text,
                      m_waiting ? QStringLiteral("▼") : QString());
@@ -103,9 +104,12 @@ void DialogueBar::showLine(const QString &speaker, const QString &text, int dura
     updateGeometry();
 }
 
-void DialogueBar::showNotice(const QString &text, int durationMs)
+void DialogueBar::showNotice(const QString &text, int durationMs, bool compact)
 {
     showLine(QString(), text, durationMs);
+    // 机关仍在操作时让布局按文字高度收起提示，避免挡住面板下方的按钮。
+    if (compact)
+        m_panel->setMinimumHeight(0);
 }
 
 void DialogueBar::clearLine()

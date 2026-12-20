@@ -11,7 +11,6 @@ out:
 
 in:
   setBoard { board: [0|1|2,...] } # 0 empty, 1 player O, 2 AI X
-  feedback { text: QString, durationMs: int }
 ```
 
 The view only renders the board and emits clicks/keys. Persistent board state,

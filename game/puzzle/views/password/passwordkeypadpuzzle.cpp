@@ -113,14 +113,6 @@ PuzzleView *PasswordKeypadPuzzle::createView(QWidget *parent)
             {{QString::fromLatin1(PasswordKeypadViewEvents::Text), text}}
         });
     };
-    auto showViewFeedback = [view](const QString &text) {
-        view->applyEvent(PuzzleViewEvent{
-            QString::fromLatin1(PasswordKeypadViewEvents::Feedback),
-            {{QString::fromLatin1(PasswordKeypadViewEvents::Text), text},
-             {QString::fromLatin1(PasswordKeypadViewEvents::DurationMs), 900}}
-        });
-    };
-
     // m36 退出特写时清空输入，场景侧也恢复空屏。
     if (!m_solvedDisplay.isEmpty()) {
         m_input.clear();
@@ -146,7 +138,7 @@ PuzzleView *PasswordKeypadPuzzle::createView(QWidget *parent)
             emit noticeRequested(m_solvedText);
     };
 
-    auto submitInput = [this, view, setViewInput, showViewFeedback, completeSolved] {
+    auto submitInput = [this, view, setViewInput, completeSolved] {
         if (m_solution.isEmpty()) {
             m_input.clear();
             setViewInput(m_input);
@@ -168,7 +160,7 @@ PuzzleView *PasswordKeypadPuzzle::createView(QWidget *parent)
         m_input.clear();
         setViewInput(m_input);
         if (!m_errorText.isEmpty())
-            showViewFeedback(m_errorText);
+            emit noticeRequested(m_errorText, 900);
         view->syncAppearance();
     };
 

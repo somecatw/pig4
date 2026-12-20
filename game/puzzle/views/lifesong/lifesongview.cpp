@@ -4,9 +4,7 @@
 #include "lifesongart.h"
 
 #include <QHBoxLayout>
-#include <QLabel>
 #include <QPainter>
-#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -50,11 +48,6 @@ LifesongView::LifesongView(QWidget *parent)
 {
     setObjectName("lifesongView");
     setStyleSheet(
-        "QLabel#lifesongFeedback {"
-        "  color: #f0d0cc;"
-        "  font-size: 12px;"
-        "  background: transparent;"
-        "}"
         "QToolButton#lifesongClose {"
         "  background: transparent;"
         "  border: none;"
@@ -95,9 +88,6 @@ LifesongView::LifesongView(QWidget *parent)
              {QString::fromLatin1(LifesongViewEvents::ItemId), id}}
         });
     });
-    connect(m_panel, &ItemDropZone::dropMissed, this, [this](const QString &) {
-        setFeedback(QStringLiteral("要放到上方的矩形凹槽里。"));
-    });
     connect(m_panel, &ItemDropZone::clickedAt, this, [this](const QPoint &pos) {
         if (LifesongArt::topSlotPath().contains(pos)) {
             if (!m_panel->topShard.isEmpty()) {
@@ -105,8 +95,6 @@ LifesongView::LifesongView(QWidget *parent)
                     QString::fromLatin1(LifesongViewEvents::Take),
                     {{QString::fromLatin1(LifesongViewEvents::Slot), 0}}
                 });
-            } else {
-                setFeedback(QStringLiteral("把碎片拖到上面的三角槽里。"));
             }
             return;
         }
@@ -116,8 +104,6 @@ LifesongView::LifesongView(QWidget *parent)
                     QString::fromLatin1(LifesongViewEvents::Take),
                     {{QString::fromLatin1(LifesongViewEvents::Slot), 1}}
                 });
-            } else {
-                setFeedback(QStringLiteral("把碎片拖到下面的三角槽里。"));
             }
             return;
         }
@@ -135,14 +121,6 @@ LifesongView::LifesongView(QWidget *parent)
     panelRow->addWidget(m_panel, 0, Qt::AlignCenter);
     panelRow->addStretch(1);
     root->addLayout(panelRow);
-    root->addSpacing(2);
-
-    m_feedback = new QLabel(this);
-    m_feedback->setObjectName("lifesongFeedback");
-    m_feedback->setAlignment(Qt::AlignCenter);
-    m_feedback->setFixedHeight(22);
-    root->addWidget(m_feedback);
-    root->addSpacing(4);
 
     auto *closeButton = new QToolButton(this);
     closeButton->setObjectName("lifesongClose");
@@ -155,12 +133,6 @@ LifesongView::LifesongView(QWidget *parent)
     connect(closeButton, &QToolButton::clicked, this, &PuzzleView::closeRequested);
     root->addWidget(closeButton, 0, Qt::AlignHCenter);
     root->addStretch(1);
-
-    m_feedbackTimer = new QTimer(this);
-    m_feedbackTimer->setSingleShot(true);
-    connect(m_feedbackTimer, &QTimer::timeout, this, [this] {
-        m_feedback->clear();
-    });
 }
 
 QWidget *LifesongView::appearanceWidget() const
@@ -195,15 +167,6 @@ void LifesongView::applyEvent(const PuzzleViewEvent &event)
         return;
     }
 
-    if (event.type == QLatin1String(LifesongViewEvents::Feedback)) {
-        const QString text = event.payload.value(
-            QString::fromLatin1(LifesongViewEvents::Text)).toString();
-        const int duration = event.payload.value(
-            QString::fromLatin1(LifesongViewEvents::DurationMs), 1200).toInt();
-        setFeedback(text, duration);
-        return;
-    }
-
     PuzzleView::applyEvent(event);
 }
 
@@ -212,12 +175,4 @@ void LifesongView::applyState(const QString &topShard, const QString &bottomShar
 {
     m_panel->setState(topShard, bottomShard, digits);
     syncAppearance();
-}
-
-void LifesongView::setFeedback(const QString &text, int durationMs)
-{
-    m_feedback->setText(text);
-    m_feedbackTimer->stop();
-    if (durationMs > 0)
-        m_feedbackTimer->start(durationMs);
 }

@@ -41,7 +41,6 @@ private:
     void performAiMove();
     void resetRound();
     void refreshBoard();
-    void showFeedback(const QString &text, int durationMs = 1200);
     int findWinningMove(int mark) const;
     int chooseAiMove() const;
     bool hasWinner(int mark) const;

@@ -17,7 +17,6 @@ Inbound (puzzle → view):
 
 ```text
 setPanel  { floors: QStringList, currentFloor: QString }
-feedback  { text: QString, durationMs: int }
 ```
 
 The view only knows the six physical floor buttons and which floors are

@@ -4,7 +4,7 @@
 #include "puzzle.h"
 
 // 单槽碎片 puzzle：槽里初始嵌着粉色碎片，可以点击取走、拖回放回。
-// 背包增减、底部提示和剧情事件全部走 Puzzle 基类的通用信号。
+// 背包增减、全局提示和剧情事件全部走 Puzzle 基类的通用信号。
 class ShardPinkPuzzle : public Puzzle
 {
     Q_OBJECT

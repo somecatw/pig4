@@ -5,7 +5,6 @@
 #include "puzzleui.h"
 #include "worldstate.h"
 
-#include <QLabel>
 #include <QJsonArray>
 #include <QPainter>
 #include <QToolButton>
@@ -95,9 +94,6 @@ public:
         layout->addStretch();
         m_panel = new StairPanel(this, ids);
         layout->addWidget(m_panel, 0, Qt::AlignCenter);
-        m_message = new QLabel(this);
-        m_message->setStyleSheet("color:#f3e6cc; background:rgba(0,0,0,165); padding:4px 10px;");
-        layout->addWidget(m_message, 0, Qt::AlignCenter);
         auto *close = new QToolButton(this);
         close->setText("▼");
         close->setToolTip("关闭 (Esc)");
@@ -120,24 +116,19 @@ public:
         connect(m_panel, &ItemDropZone::itemDroppedAt, this, [this, count](const QString &id, const QPoint &pos) {
             emit viewEvent({"place", {{"item", id}, {"index", slotAt(count, pos)}}});
         });
-        connect(m_panel, &ItemDropZone::dropMissed, this, [this] {
-            m_message->setText("请把电池拖到下方的凹槽里。");
-        });
     }
 
     QWidget *appearanceWidget() const override { return m_panel; }
 
-    void showState(const QStringList &cells, bool active, const QString &message)
+    void showState(const QStringList &cells, bool active)
     {
         m_panel->image = panelImage(cells, active);
         m_panel->update();
-        m_message->setText(message);
         syncAppearance();
     }
 
 private:
     StairPanel *m_panel;
-    QLabel *m_message;
 };
 
 class StairBatteryPuzzle final : public Puzzle
@@ -170,48 +161,47 @@ public:
         connect(view, &PuzzleView::viewEvent, this, [this, view](const PuzzleViewEvent &event) {
             if (activated())
                 return;
-            QString message;
             if (event.type == "activate") {
                 if (!m_cells.contains(QString())) {
                     emit eventPublished(m_event);
-                    view->showState(m_cells, true, "激活了机关。");
+                    view->showState(m_cells, true);
                     emit closeViewRequested();
                     emit noticeRequested("激活了机关。");
                     return;
                 }
-                message = "电力不足。";
-            } else if (event.type == "slot" || event.type == "place") {
-                const int index = event.payload.value("index", 0).toInt();
-                if (index < 0 || index >= m_cells.size())
-                    return;
-                QString id;
-                if (event.type == "place") {
-                    id = event.payload.value("item").toString();
-                    if (!m_ids.contains(id))
-                        return;
-                } else {
-                    for (const QString &candidate : m_ids) {
-                        if (matches("selected." + candidate))
-                            id = candidate;
-                    }
-                }
-                if (!id.isEmpty() && (holdsItem(id) || !matches("item." + id)))
-                    return;
-                const QString old = m_cells[index];
-                m_cells[index] = id;
-                if (!id.isEmpty())
-                    emit itemConsumed(id);
-                if (!old.isEmpty())
-                    emit itemGranted(old);
-                message = id.isEmpty() ? "一个电池凹槽。" : "放入干电池。";
-            } else {
+                view->showState(m_cells, false);
+                emit noticeRequested("电力不足。");
                 return;
             }
-            view->showState(m_cells, false, message);
+            if (event.type != "slot" && event.type != "place")
+                return;
+            const int index = event.payload.value("index", 0).toInt();
+            if (index < 0 || index >= m_cells.size())
+                return;
+            QString id;
+            if (event.type == "place") {
+                id = event.payload.value("item").toString();
+                if (!m_ids.contains(id))
+                    return;
+            } else {
+                for (const QString &candidate : m_ids) {
+                    if (matches("selected." + candidate))
+                        id = candidate;
+                }
+            }
+            if (!id.isEmpty() && (holdsItem(id) || !matches("item." + id)))
+                return;
+            const QString old = m_cells[index];
+            m_cells[index] = id;
+            if (!id.isEmpty())
+                emit itemConsumed(id);
+            if (!old.isEmpty())
+                emit itemGranted(old);
+            view->showState(m_cells, false);
+            if (!id.isEmpty())
+                emit noticeRequested("放入干电池。");
         });
-        view->showState(m_cells, activated(), activated() ? "机关已激活。" :
-                        !m_cells.contains(QString()) ? "已放入干电池。" :
-                        m_cells.size() == 2 ? "两个电池凹槽。" : "一个电池凹槽。");
+        view->showState(m_cells, activated());
         return view;
     }
 

@@ -34,7 +34,7 @@ private:
     QString m_event;
     QString m_solvedText;
 
-    void sendState(PuzzleView *view, bool solvedNow);
+    void sendState(PuzzleView *view);
     bool moveTile(int index);
     bool isSolved() const;
 };

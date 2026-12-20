@@ -26,7 +26,6 @@
 | out | `cell` | `index`：按键编号 0..7 |
 | out | `ok` | 无 |
 | in | `setState` | `stage`（0 九宫格 / 1 转动魔方 / 2 魔方复位）、`pressed`：8 个 bool |
-| in | `feedback` | `text`、`durationMs` |
 
 键盘：1..8 对应八个按键，9 或回车对应界面 2/3 的按钮。
 

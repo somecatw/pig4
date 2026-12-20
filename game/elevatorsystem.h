@@ -9,7 +9,6 @@
 class Camera;
 class Door;
 class Puzzle;
-class PuzzleView;
 class RoomManager;
 
 // 电梯运行控制器：绑定外呼按钮与选层面板，处理关门等待、跨层相对传送和到站开门。
@@ -26,7 +25,7 @@ public:
 
     // 返回 false 表示电梯正在运行中或已停用、拒绝打开选层面板。
     bool canOpenPuzzle(Puzzle *puzzle);
-    void attachOpenPanel(Puzzle *puzzle, PuzzleView *view);
+    void attachOpenPanel(Puzzle *puzzle);
     void detachOpenPanel();
     // 新游戏重置：结束运行、关闭面板、恢复可用。
     void reset();
@@ -48,7 +47,6 @@ private:
     RoomManager *m_roomManager = nullptr;
     Camera *m_camera = nullptr;
     Puzzle *m_activePanel = nullptr;
-    PuzzleView *m_activeView = nullptr;
     QMetaObject::Connection m_floorConn;
     QMetaObject::Connection m_openConn;
 

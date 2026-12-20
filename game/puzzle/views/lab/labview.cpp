@@ -4,10 +4,8 @@
 #include "labart.h"
 
 #include <QHBoxLayout>
-#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QVariantAnimation>
@@ -185,11 +183,6 @@ LabView::LabView(QWidget *parent)
 {
     setObjectName("labView");
     setStyleSheet(
-        "QLabel#labFeedback {"
-        "  color: #d7d7d7;"
-        "  font-size: 12px;"
-        "  background: transparent;"
-        "}"
         "QToolButton#labClose {"
         "  background: transparent;"
         "  border: none;"
@@ -226,22 +219,11 @@ LabView::LabView(QWidget *parent)
               QStringLiteral("idcard")}}
         });
     });
-    connect(m_panel, &ItemDropZone::dropMissed, this, [this](const QString &) {
-        setFeedback(QStringLiteral("把门禁卡拖到刷卡器上。"));
-    });
     m_panel->setOpenFinishedHandler([this] { syncAppearance(); });
 
     panelRow->addWidget(m_panel, 0, Qt::AlignCenter);
     panelRow->addStretch(1);
     root->addLayout(panelRow);
-    root->addSpacing(2);
-
-    m_feedback = new QLabel(this);
-    m_feedback->setObjectName("labFeedback");
-    m_feedback->setAlignment(Qt::AlignCenter);
-    m_feedback->setFixedHeight(22);
-    root->addWidget(m_feedback);
-    root->addSpacing(4);
 
     auto *closeButton = new QToolButton(this);
     closeButton->setObjectName("labClose");
@@ -254,12 +236,6 @@ LabView::LabView(QWidget *parent)
     connect(closeButton, &QToolButton::clicked, this, &PuzzleView::closeRequested);
     root->addWidget(closeButton, 0, Qt::AlignHCenter);
     root->addStretch(1);
-
-    m_feedbackTimer = new QTimer(this);
-    m_feedbackTimer->setSingleShot(true);
-    connect(m_feedbackTimer, &QTimer::timeout, this, [this] {
-        m_feedback->clear();
-    });
 }
 
 QWidget *LabView::appearanceWidget() const
@@ -291,15 +267,6 @@ void LabView::applyEvent(const PuzzleViewEvent &event)
         return;
     }
 
-    if (event.type == QLatin1String(LabViewEvents::Feedback)) {
-        const QString text = event.payload.value(
-            QString::fromLatin1(LabViewEvents::Text)).toString();
-        const int duration = event.payload.value(
-            QString::fromLatin1(LabViewEvents::DurationMs), 1400).toInt();
-        setFeedback(text, duration);
-        return;
-    }
-
     PuzzleView::applyEvent(event);
 }
 
@@ -310,12 +277,4 @@ void LabView::applyState(const QVector<int> &board, bool readerOpen)
     m_firstState = false;
     m_panel->setState(board, readerOpen, animateOpen);
     syncAppearance();
-}
-
-void LabView::setFeedback(const QString &text, int durationMs)
-{
-    m_feedback->setText(text);
-    m_feedbackTimer->stop();
-    if (durationMs > 0)
-        m_feedbackTimer->start(durationMs);
 }

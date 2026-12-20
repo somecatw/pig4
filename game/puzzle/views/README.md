@@ -8,11 +8,13 @@ include `puzzle.h` or call puzzle logic directly.
 
 - Outbound: `PuzzleView::viewEvent(PuzzleViewEvent)` describes what the user did
   (`key`, `take`, `drop`, ...).
-- Inbound: `PuzzleView::applyEvent(PuzzleViewEvent)` receives display state or
-  feedback from the puzzle (`setInput`, `setState`, `feedback`, ...).
+- Inbound: `PuzzleView::applyEvent(PuzzleViewEvent)` receives display state
+  from the puzzle (e.g. `setInput` or `setState`).
+- Send action results through `Puzzle::noticeRequested` when the action occurs.
+  Opening or repainting a view must not replay past notices.
 - `appearanceChanged(QImage)` and `closeRequested()` stay in the base class.
 - Persistent state belongs to `Puzzle`. A view may keep only transient UI state
-  (hover, animations, current feedback text) and must be rebuildable from an
+  (hover, animations) and must be rebuildable from an
   initial state event.
 - Event `type` names and payload keys are constants in the view header and are
   listed in the view's own `README.md`.
