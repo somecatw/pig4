@@ -786,12 +786,13 @@ void SaveTimelineView::updatePreview()
     }
 
     m_previewTitle->setText(node.label.isEmpty() ? node.room : node.label);
-    QString meta = fullDate(node.createdAt)
-                 + QStringLiteral("  ·  ") + kindText(node.kind)
-                 + QStringLiteral("  ·  ") + playtimeText(node.playtime);
+    QString kind = kindText(node.kind);
+    if (node.kind != QStringLiteral("root"))
+        kind += QStringLiteral("保存");
     if (m_inGame && node.id == m_data.info.head)
-        meta += QStringLiteral("  ·  当前节点");
-    m_previewMeta->setText(meta);
+        kind += QStringLiteral("（当前节点）");
+    m_previewMeta->setText(QStringLiteral("保存时间    %1\n%2\n游戏时长    %3")
+                               .arg(fullDate(node.createdAt), kind, playtimeText(node.playtime)));
 }
 
 void SaveTimelineView::updateEdgeHighlight()
