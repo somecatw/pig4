@@ -16,4 +16,11 @@ private:
     bool m_wet = false;
 };
 
+class BloodPaperItem final : public Item
+{
+public:
+    using Item::Item;
+    ItemViewContent *createView(ItemViewContext &, QWidget *parent) override;
+};
+
 #endif // PAPERITEM_H

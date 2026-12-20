@@ -1,0 +1,3 @@
+newmtl green
+Kd 1 1 1
+map_Kd door_green_engine.png

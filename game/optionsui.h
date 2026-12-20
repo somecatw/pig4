@@ -5,6 +5,7 @@
 
 class QCheckBox;
 class QComboBox;
+class QPushButton;
 class QLabel;
 class QSlider;
 
@@ -16,18 +17,21 @@ class OptionsOverlay : public OverlayContent
 public:
     OptionsOverlay(double mouseSensitivity, int fpsLimit,
                    QWidget *parent = nullptr);
+    void setDebugInfoChecked(bool enabled);
 
 signals:
     void timelineRequested();
     void quitRequested();
     void sensitivityChanged(double sensitivity);
     void fpsLimitChanged(int fpsLimit);
+    void debugInfoChanged(bool enabled);
 
 protected:
     bool blocksSidebar() const override { return true; }
     int backdropOpacity() const override { return 90; }
 
 private:
+    QCheckBox *m_debugCheck = nullptr;
     QCheckBox *m_sfxCheck = nullptr;
     QCheckBox *m_bgmCheck = nullptr;
     QCheckBox *m_tipsCheck = nullptr;

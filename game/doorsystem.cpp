@@ -12,7 +12,8 @@ namespace {
 QString lockedMessage(const Door *door, const QString &currentRoom)
 {
     QString firstLine;
-    if (door == nullptr || door->lockType() == QStringLiteral("event")) {
+    // 只有钥匙锁需要显示物品名。剧情反锁的门可能没有初始锁类型。
+    if (door == nullptr || door->lockType() != QStringLiteral("key")) {
         firstLine = QStringLiteral("锁住了。");
     } else {
         const QString name = door->lockDisplayName();
@@ -122,7 +123,7 @@ QString DoorSystem::stateKey(const QString &room, const QString &marker)
     return room + QLatin1Char('\n') + marker;
 }
 
-const DoorStateDef *DoorSystem::stateRule(const Door *door, int state) const
+const DoorStateDef *DoorSystem::stateRule(const Door *door, int state, const QString &fromRoom) const
 {
     if (door == nullptr)
         return nullptr;
@@ -131,7 +132,12 @@ const DoorStateDef *DoorSystem::stateRule(const Door *door, int state) const
     if (doorIt == m_stateRules.constEnd())
         return nullptr;
     const auto stateIt = doorIt.value().constFind(state);
-    return stateIt == doorIt.value().constEnd() ? nullptr : &stateIt.value();
+    if (stateIt == doorIt.value().constEnd())
+        return nullptr;
+    const auto &rule = stateIt.value();
+    if (!fromRoom.isEmpty() && !rule.fromRoom.isEmpty() && rule.fromRoom != fromRoom)
+        return nullptr;
+    return &rule;
 }
 
 void DoorSystem::bindStates(const QList<DoorStateDef> &states)
@@ -205,7 +211,7 @@ DoorSystem::Query DoorSystem::query(const Door *door, const QString &selectedIte
         return result;
 
     // 剧情状态优先于普通钥匙/开关门逻辑。
-    if (const DoorStateDef *rule = stateRule(door, door->interactionState())) {
+    if (const DoorStateDef *rule = stateRule(door, door->interactionState(), currentRoom)) {
         result.prompt = rule->prompt.isEmpty()
             ? QStringLiteral("[F] 交互") : rule->prompt;
         result.action = actionTypeFor(rule->action);
@@ -271,7 +277,7 @@ DoorSystem::Action DoorSystem::interact(Door *door, const QString &selectedItemI
         return Action::None;
 
     // 自定义状态的行为完全由配置表决定；普通钥匙/开关门逻辑不再参与。
-    if (const DoorStateDef *rule = stateRule(door, door->interactionState())) {
+    if (const DoorStateDef *rule = stateRule(door, door->interactionState(), currentRoom)) {
         const QString actionName = rule->action.isEmpty()
             ? QStringLiteral("none") : rule->action;
         if (actionName == QStringLiteral("none")) {

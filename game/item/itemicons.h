@@ -21,6 +21,7 @@ QColor gold();
 // number > 0 时用 key_template.png 并在钥匙头叠数字，用于 1~9 号钥匙。
 QImage keyIcon(const QColor &metal, int number = 0);
 QImage moonBlockIcon();
+QImage shoesIcon();
 // 金币：优先用 assets/images/coin.png，缺图时程序绘制占位。
 QImage coinIcon();
 
@@ -29,7 +30,6 @@ QImage diaryCoverIcon();
 QImage diaryOpeningIcon();
 // 宝箱正面盖一个金币形状的圆形凹槽（用金币解锁的宝箱）。
 QImage chestCoinSlotIcon(bool open);
-QImage triangleShardIcon(const QColor &color, int variant);
 // 月亮碎片：同一套直角三角形（20°）、均一填充色，无渐变/高光。
 QImage pinkShardIcon();
 QImage blueShardIcon();       // #0000ff

@@ -1,5 +1,6 @@
 #include "devhooks.h"
 #include "albumview.h"
+#include "castview.h"
 #include "door.h"
 #include "doorsystem.h"
 #include "gameobject.h"
@@ -36,6 +37,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QStackedWidget>
 #include <QTimer>
 
 #include <cmath>
@@ -423,7 +425,7 @@ void DevHooks::startup(MainWindow &window)
     if (!openPuzzleTest.isEmpty() && window.roomManager != nullptr) {
         for (InteractTarget &target : window.roomManager->interactables()) {
             if (target.id == openPuzzleTest && target.puzzle != nullptr) {
-                target.puzzle->debugActivate();
+                target.puzzle->debugActivateAt(target.id);
                 break;
             }
         }
@@ -563,6 +565,17 @@ void DevHooks::startup(MainWindow &window)
                 qDebug() << "move probe:" << std::sqrt(dx * dx + dz * dz);
                 QCoreApplication::quit();
             });
+        });
+    }
+
+    // 在标题页直接预览片尾，不开新档或登记结局。
+    if (qEnvironmentVariableIsSet("PIG4_OPEN_CAST")) {
+        QTimer::singleShot(0, &window, [&window] {
+            if (window.rootStack->currentWidget() != window.titleView)
+                return;
+            window.rootStack->setCurrentWidget(window.castView);
+            window.updateMouseCapture();
+            window.castView->start();
         });
     }
 
@@ -803,6 +816,7 @@ void DevHooks::updateGameplay(MainWindow &window)
     }
 }
 
+#ifndef PIG4_DISABLE_CHEATS
 void DevHooks::unlockDoorCheat(MainWindow &window)
 {
     if (window.roomManager == nullptr)
@@ -823,17 +837,20 @@ void DevHooks::unlockDoorCheat(MainWindow &window)
     qDebug() << "cheat unlock:" << targetDoor->roomId()
              << targetDoor->markerId();
 }
+#endif
 
 bool DevHooks::handleKey(MainWindow &window, QKeyEvent *event)
 {
     if (window.stageOverlay != nullptr && window.stageOverlay->hasContent())
         return false;
 
+#ifndef PIG4_DISABLE_CHEATS
     if (event->key() == Qt::Key_X) {
         if (!event->isAutoRepeat())
             unlockDoorCheat(window);
         return true;
     }
+#endif
 
     // 开发者测试：T 播开场白；PIG4_STORY=<plot>:<module> 可指定其他段落。
     if (event->key() == Qt::Key_T) {

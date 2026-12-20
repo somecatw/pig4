@@ -10,6 +10,7 @@
 class DynamicCodeRegistry;
 class ItemViewContent;
 class QWidget;
+class WorldState;
 
 // 组合配方：和 with 组合（两边都消耗）得到 result。
 struct ItemCombine
@@ -37,6 +38,15 @@ struct ItemViewContext
     std::function<void()> closeView;
 };
 
+// 准星没有交互目标时使用。提示只取决于道具，动作完成时才检查房间和线索。
+struct ItemRoomAction
+{
+    QString prompt;
+    QString progress;
+    int durationMs = 0;
+    std::function<void(const QString &, const WorldState &, const ItemViewContext &)> finish;
+};
+
 // 道具对象：id 是游戏里唯一的交换凭证；名称/图标/说明由道具自己持有。
 // 大多数道具直接用 startup 生成的图标；自带程序的道具覆写 createView()。
 class Item
@@ -47,8 +57,10 @@ public:
 
     const QString &id() const { return m_id; }
     const QString &name() const { return m_name; }
-    const QString &description() const { return m_description; }
+    QString description() const { return m_descriptionProvider ? m_descriptionProvider() : m_description; }
+    void setDescriptionProvider(std::function<QString()> provider) { m_descriptionProvider = std::move(provider); }
     virtual QImage icon() const { return m_icon; }
+    virtual ItemRoomAction roomAction() const { return {}; }
 
     const QList<ItemCombine> &combines() const { return m_combines; }
     void setCombines(const QList<ItemCombine> &combines) { m_combines = combines; }
@@ -62,6 +74,7 @@ protected:
     QString m_id;
     QString m_name;
     QString m_description;
+    std::function<QString()> m_descriptionProvider;
     QImage m_icon;
     QList<ItemCombine> m_combines;
     ItemViewContent *m_view = nullptr;

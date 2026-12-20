@@ -158,7 +158,7 @@ void Door::restoreState(DoorState state, int interactionState)
 
 void Door::tick(float dt)
 {
-    // 电梯门的临时开门状态：到点自动关上。
+    // 临时开启的门窗到点自动关上。
     if (m_autoCloseRemaining > 0.0f && m_state == DoorState::Open) {
         m_autoCloseRemaining -= dt;
         if (m_autoCloseRemaining <= 0.0f) {

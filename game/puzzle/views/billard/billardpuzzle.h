@@ -5,8 +5,7 @@
 
 #include <QStringList>
 
-// 五楼娱乐室（台球室）密码器：四个单词 cyan/fire/pink/blue 纵向排列，
-// 每局随机打乱四列顺序；点击任意字母短暂变红，目前仅作线索提示。
+// m9 与书房共享四列单词的顺序。暗格的进度独立于这组随机线索。
 class BillardPuzzle : public Puzzle
 {
     Q_OBJECT
@@ -21,12 +20,18 @@ public:
 
     PuzzleView *createView(QWidget *parent) override;
     void applyWorldAppearance(MeshActor *sprite) override;
+    void onRoomEntered(const QString &room) override;
 
     QJsonObject saveState() const override;
     bool restoreState(const QJsonObject &state,
                       QString *errorMessage = nullptr) override;
 
 private:
+    enum Phase { Locked, Unlocked, Open, Empty };
+    Phase phase() const;
+    void sendState(PuzzleView *view) const;
+    Phase m_phase = Locked;
+    QString m_input;
     QStringList m_words;
     QString m_codeId;
     QString m_prompt;

@@ -178,6 +178,14 @@ void paintNiche(QPainter &painter, const State &state)
     painter.drawText(QRectF(r.left(), r.top() + 2, r.width(), 44),
                      Qt::AlignCenter, state.code5);
 
+    if (state.secondOpen && !state.batteryTaken) {
+        static const QImage battery = ItemIcons::imageIcon("battery1.png");
+        painter.drawImage(batteryRect(), battery);
+        if (state.hoverBattery) {
+            painter.setPen(QPen(QColor(0xff, 0xd1, 0x5c), 2));
+            painter.drawRoundedRect(batteryRect().adjusted(-4, -4, 4, 4), 4, 4);
+        }
+    }
     if (state.keyTaken)
         return;
 
@@ -227,7 +235,7 @@ void paintDigitBoard(QPainter &painter, const State &state)
 
     for (int i = 0; i < DigitCount; ++i) {
         const QRectF cell = digitRect(i, 0.0);
-        if (!state.solved && state.hoverDigit == i) {
+        if (!state.secondOpen && state.hoverDigit == i) {
             painter.setPen(Qt::NoPen);
             painter.setBrush(QColor(0x2c, 0xff, 0x5a, 26));
             painter.drawRoundedRect(cell.adjusted(-4, -4, 4, 4), 3, 3);
@@ -292,7 +300,7 @@ QRectF innerRect()
 
 QRectF nicheRect()
 {
-    return QRectF(34, 34, 538, 150);
+    return QRectF(34, 34, 538, 318);
 }
 
 QRectF slotRect()
@@ -314,6 +322,11 @@ QRectF digitRect(int index, qreal boardSlide)
 QRectF keyRect()
 {
     return QRectF(233, 106, 140, 50);
+}
+
+QRectF batteryRect()
+{
+    return QRectF(285, 208, 36, 124);
 }
 
 void paint(QPainter &painter, const QRectF &canvas, const State &state)

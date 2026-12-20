@@ -20,7 +20,6 @@ const QStringList kCharacters = {
     QStringLiteral("4"), QStringLiteral("年"), QStringLiteral("4"),
     QStringLiteral("月"), QStringLiteral("4"), QStringLiteral("日")
 };
-const QVector<int> kPositions = {5, 9, 1, 2, 7, 4, 6, 3, 8};
 
 // 简单的 xorshift，雪花帧只需要快，不需要密码学随机。
 quint32 nextNoise(quint32 &state)
@@ -211,11 +210,6 @@ QImage tvOffImage()
 QStringList tvSequenceCharacters()
 {
     return kCharacters;
-}
-
-QVector<int> tvSequencePositions()
-{
-    return kPositions;
 }
 
 } // namespace TVArt

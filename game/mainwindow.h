@@ -7,6 +7,7 @@
 #include <QLabel>
 #include <QMainWindow>
 #include <QTimer>
+#include <QElapsedTimer>
 #include "gameui.h"
 #include "gamesettings.h"
 #include "item.h"
@@ -70,6 +71,7 @@ private:
 
     Ui::MainWindow *ui = nullptr;
     QTimer *timer = nullptr;
+    QElapsedTimer alarmClock;
 
     Stage3D *stage = nullptr;
     Camera *camera = nullptr;
@@ -113,6 +115,13 @@ private:
     QJsonObject newGameRootState;
     QString newGameRootRoom;
     QDateTime newGameStartedAt;
+    bool autoSavePending = false;
+    bool restoringSave = false;
+    AutoSaveBanner *autoSaveBanner = nullptr;
+    QElapsedTimer runClock;
+    qint64 savedRunMs = 0;
+    bool runLoaded = false;
+    qint64 runTimeMs() const;
     RoomManager *roomManager = nullptr;
     ElevatorSystem *elevatorSystem = nullptr;
     StoryDirector *storyDirector = nullptr;
@@ -135,9 +144,10 @@ private:
     bool mouseCaptureDesired() const;
     void updateMouseCapture();
 
+    void setDebugInfoEnabled(bool enabled);
     void maybeRefreshDebugOverlay();
     void updateDebugOverlay();
-    void updateRoomUi();
+    void updateRoomUi(const QString &passageFrom = {});
     void showGameNotice(const QString &text, int durationMs = 2200);
 
     // 全屏内容统一入口：冻结/恢复玩家、准星、侧栏，再交给 StageOverlay。
@@ -168,6 +178,8 @@ private:
     // 交互物的前置条件（代码规则，不满足时静默跳过：无高亮/无提示/F 无效）。
     bool targetAvailable(const InteractTarget &target) const;
     void interactHovered();
+    ItemRoomAction selectedRoomAction() const;
+    void useItemInRoom();
 
     // 背包与道具查看/组合。背包只保存 item id。
     QString selectedItemId() const;
@@ -182,7 +194,7 @@ private:
 
     // Puzzle 全屏操作界面与剧情转发。
     void bindPuzzles();
-    void openPuzzle(Puzzle *puzzle);
+    void openPuzzle(Puzzle *puzzle, const QString &marker = {});
     void closePuzzle();
     void openMap();
     void closeMap();
@@ -192,13 +204,16 @@ private:
     enum class GameEntry { NewGame, Load };
     bool enterGame(GameEntry entry, const QString &slotId = QString(),
                    int nodeId = 1, QString *errorMessage = nullptr);
-    void resetWorld();
+    void resetWorld(bool nextLoop = false);
 
     // 存档时间线：槽位/节点由 SaveSlotStore 管理；保存/读取在关闭界面后执行。
     void beginNewGame();
     void openSaveTimeline();
     void closeSaveTimeline();
-    bool saveToTimeline(QString *errorMessage = nullptr);
+    enum class SaveKind { Manual, Auto };
+    bool saveToTimeline(QString *errorMessage = nullptr, SaveKind kind = SaveKind::Manual);
+    void requestAutoSave();
+    void flushAutoSave();
     bool loadTimelineNode(const QString &slotId, int nodeId,
                           QString *errorMessage = nullptr);
     void playStoryRequest(const QString &request);

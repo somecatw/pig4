@@ -39,6 +39,8 @@ public:
     explicit Stage3D(QWidget *parent = nullptr);
 
     QImage frameBuffer;
+    QColor sceneTint = Qt::transparent;
+    qreal frameOffsetY = 0.0; // 震屏时仅平移场景，单位为画面高度。
     GameObject *root;
     Camera *activeCam;
 

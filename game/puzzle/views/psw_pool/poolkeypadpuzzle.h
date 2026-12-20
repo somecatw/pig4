@@ -12,18 +12,23 @@ public:
                               QObject *parent = nullptr);
 
     void applyWorldAppearance(MeshActor *sprite) override;
+    bool targetable() const override { return !m_solved; }
+    void bindDynamicCodes(const DynamicCodeRegistry *codes) override { m_codes = codes; }
     QJsonObject saveState() const override;
     bool restoreState(const QJsonObject &state,
                       QString *errorMessage = nullptr) override;
 
 protected:
     PuzzleView *createKeypadView(QWidget *parent) override;
-    void onKeypadSolved(PuzzleView *view) override;
+    bool tryUnlock(PuzzleView *view, const QString &input) override;
 
 private:
+    const DynamicCodeRegistry *m_codes = nullptr;
     bool m_unlocked = false;
+    bool m_hiddenSolved = false;
     bool m_rewardTaken = false;
 
+    void sendState(PuzzleView *view, bool animate) const;
     void takeReward();
 };
 

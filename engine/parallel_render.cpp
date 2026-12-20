@@ -205,6 +205,13 @@ void RenderTask::operator()(){
                     c11 = uintBlend(c11, 0x40c8ff, 112);
                 }
 
+                if(shaderConfig & ShaderConfig::FlashlightSurface){
+                    const int px = tileXlt + x, py = tileYlt + y;
+                    c00 = FlashlightShader::shade(c00, tri.hardNormal, px, py, tile->zInv[y][x]);
+                    c10 = FlashlightShader::shade(c10, tri.hardNormal, px+1, py, tile->zInv[y][x+1]);
+                    c01 = FlashlightShader::shade(c01, tri.hardNormal, px, py+1, tile->zInv[y+1][x]);
+                    c11 = FlashlightShader::shade(c11, tri.hardNormal, px+1, py+1, tile->zInv[y+1][x+1]);
+                }
                 row0[x] = 0xff000000u | c00;
                 row0[x + 1] = 0xff000000u | c10;
                 row1[x] = 0xff000000u | c01;
@@ -235,7 +242,8 @@ void RenderTask::operator()(){
                         if(tid < 0x80000000u){
                             const float u = qu[dy][dx];
                             const float v = qv[dy][dx];
-                            const uint shaderConfig = ShaderInternal::triangles[tid].shaderConfig;
+                            const Triangle &tri = ShaderInternal::triangles[tid];
+                            const uint shaderConfig = tri.shaderConfig;
                             float d2 = 0.0f;
                             if(!(shaderConfig & ShaderConfig::DisableMipmap)){
                                 float dx2 = 0.0f, dy2 = 0.0f;
@@ -259,6 +267,9 @@ void RenderTask::operator()(){
                                 colorRef = colorDetermination<AlphaTestShader>(u, v, tid, {1,0,0}, d2);
                             else
                                 colorRef = colorDetermination<BaseShader>(u, v, tid, {1,0,0}, d2);
+                            if(shaderConfig & ShaderConfig::FlashlightSurface)
+                                colorRef = FlashlightShader::shade(colorRef, tri.hardNormal,
+                                    tileXlt+x+dx, tileYlt+y+dy, tile->zInv[y+dy][x+dx]);
                         }
                         rows[dy][x + dx] = colorRef;
                     }

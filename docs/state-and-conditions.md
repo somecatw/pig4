@@ -45,6 +45,7 @@ WorldState 或事件事实读取，不直接访问对方。**
 | `got.<itemId>` | 该道具获得过（不等于当前持有） | `MainWindow::addItem` |
 | `visited.<roomId>` | 房间访问过 | `MapState::roomVisited` 信号 |
 | `flag.<名字>` | 剧情/机关手动标记（开场、看过某线索……） | 剧情命令、机关代码 |
+| `flag.known.xuyang` / `flag.known.ruxin` | 知道胥洋、如心的身份，对应原作 `knowName[7]` / `knowName[3]` | 胥洋剧情在各自揭名时写入 |
 | `trigger.<id>` | 一次性剧情触发器已触发 | StoryDirector |
 | `taken.<room>.<marker>` | 该拾取点已被取走 | `MainWindow` 拾取成功时 |
 | `flag.story.<room>.<marker>` | story 型交互已触发 | `MainWindow` 交互时 |
@@ -62,6 +63,7 @@ resolver 按前缀注册，求值时直接询问真正的持有者，不复制�
 | 前缀 | 语义 | 实现 |
 |---|---|---|
 | `item.<id>` | 当前背包含该 id | MainWindow |
+| `selected.<id>` | 背包当前选中该物品，供机关面板点击槽位时查询 | MainWindow |
 | `here.<roomId>` | 当前房间 | MainWindow |
 | `floors.rotated` | 楼层当前是否旋转 | RoomManager |
 | `placed.<item>.<room>.<marker>` | 该机关槽位当前是否持有该物品 | `Puzzle::holdsItem()` |
@@ -109,11 +111,12 @@ worldState()->evaluateLeaf("placed.shard_pink.room_3wcorridor.puzzle_3W", &v);
 ```
 
 谜题门槛的形态固定为"在置 `solved` / 产生副作用之前，自己的类里做判断"。
-样板：`PoolKeypadPuzzle::onKeypadSolved()` 检查 `event.tv.on`。
+样板：`PoolKeypadPuzzle::submitCode()` 检查 `event.tv.on`。
 
 ## 存档 v3
 
-`world.facts` 是 WorldState 唯一序列化的内容；其余是各域快照。整体仍由 SaveController 汇总。
+WorldState 保存布尔事实 `world.facts` 和可选的整数计数 `world.counters`。旧档缺少计数时按 0 处理。
+其中 `shadow.passages` 记录五西击毙黑影后到达 301 的过门次数，达到 8 次即停止增长。其余各域快照仍由 SaveController 汇总。
 
 ```json
 {

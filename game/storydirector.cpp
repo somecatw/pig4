@@ -34,6 +34,16 @@ StoryDirector::StoryDirector(Context ctx, QObject *parent)
     : QObject(parent)
     , m_ctx(std::move(ctx))
 {
+    m_plots.push_back(createFallPlot(m_ctx.world));
+    m_plots.push_back(createGasPlot(m_ctx.roomManager, m_ctx.world));
+    m_plots.push_back(createMeetShadowPlot(m_ctx.roomManager, m_ctx.world));
+    m_plots.push_back(createShadowEndingAPlot(m_ctx.roomManager));
+    m_plots.push_back(createShadowEndingBPlot(m_ctx.world));
+    m_plots.push_back(createLostPlot(m_ctx.world, m_ctx.resetMap));
+    m_plots.push_back(createLoopPlot(m_ctx.roomManager, m_ctx.world));
+    m_plots.push_back(createXuYangPlot(m_ctx.world));
+    m_plots.push_back(createEscapePlot(m_ctx.roomManager, m_ctx.world));
+    m_plots.push_back(createExplosionPlot(m_ctx.roomManager));
     if (m_ctx.storyView != nullptr) {
         connect(m_ctx.storyView, &StoryView::commandRequested,
                 this, &StoryDirector::handleCommand);
@@ -42,6 +52,13 @@ StoryDirector::StoryDirector(Context ctx, QObject *parent)
         connect(m_ctx.storyView, &StoryView::choiceSelected, this,
                 [this](int index, const QString &option, const QString &storyKey) {
             qDebug() << "story choice:" << storyKey << index << option;
+            if (m_pendingDoor) {
+                // 临时选择只管本次推门，不把“进去看看”永久写入存档。
+                if (index == 0 && !m_pendingDoor->isLocked())
+                    m_ctx.roomManager->doorSystem()->applyAction(m_pendingDoor, "open");
+                m_pendingDoor = nullptr;
+                return;
+            }
             if (m_ctx.world != nullptr) {
                 m_ctx.world->setFact(
                     QStringLiteral("story.choice.%1.%2").arg(storyKey).arg(index));
@@ -70,6 +87,14 @@ void StoryDirector::installTriggers()
     if (m_ctx.roomManager == nullptr || m_catalog == nullptr)
         return;
 
+    for (const auto &plot : m_plots) {
+        for (const QString &event : plot->events()) {
+            m_ctx.roomManager->events().on(event, [this, plot = plot.get(), event] {
+                tryPlayPlot(*plot, plot->onEvent(event));
+            });
+        }
+    }
+
     for (const StoryTriggerDef &trigger : m_ctx.roomManager->building().storyTriggers) {
         if (!trigger.room.isEmpty()) {
             qDebug() << "story room trigger:" << trigger.id << trigger.room
@@ -92,7 +117,7 @@ void StoryDirector::playRequest(const QString &request)
             m_ctx.showNotice(QStringLiteral("没有可用的剧情文本。"), 2500);
         return;
     }
-    if (m_ctx.stageOverlay->hasContent())
+    if (!m_activeKey.isEmpty() || m_ctx.stageOverlay->hasContent())
         return;
 
     const QString trimmed = request.trimmed();
@@ -108,7 +133,15 @@ void StoryDirector::playRequest(const QString &request)
     } else {
         const auto parts = trimmed.split(QLatin1Char(':'), Qt::SkipEmptyParts);
         const QString moduleName = parts.size() > 1 ? parts.value(1) : QString();
-        script = m_catalog->script(parts.value(0), moduleName);
+        for (const auto &plot : m_plots) {
+            if (plot->id() == parts.value(0)) {
+                script = plot->script(moduleName.isEmpty() ? QStringLiteral("module_1") : moduleName);
+                break;
+            }
+        }
+        // 尚未迁移的 module 仍可从原有目录预览。
+        if (!script.hasLines())
+            script = m_catalog->script(parts.value(0), moduleName);
     }
 
     if (!script.hasLines()) {
@@ -190,7 +223,7 @@ QString StoryDirector::triggerFact(const StoryTriggerDef &trigger) const
 
 bool StoryDirector::tryFireTrigger(const StoryTriggerDef &trigger)
 {
-    if (triggersSuppressed())
+    if (triggersSuppressed() || !m_activeKey.isEmpty())
         return false;
     if (m_ctx.stageOverlay == nullptr || m_ctx.stageOverlay->hasContent())
         return false;
@@ -201,6 +234,9 @@ bool StoryDirector::tryFireTrigger(const StoryTriggerDef &trigger)
 
     const QString room = m_ctx.currentRoom ? m_ctx.currentRoom() : QString();
     if (!trigger.room.isEmpty() && room != trigger.room)
+        return false;
+    if (!trigger.visibleMarker.isEmpty()
+        && (!m_ctx.markerVisible || !m_ctx.markerVisible(trigger.visibleMarker)))
         return false;
 
     if (!trigger.when.isUndefined() && !trigger.when.isNull()) {
@@ -216,8 +252,8 @@ bool StoryDirector::tryFireTrigger(const StoryTriggerDef &trigger)
             return false;
         }
         if (!when.value) {
-            qDebug() << "story trigger condition unmet:" << trigger.id
-                     << when.detail;
+            if (trigger.visibleMarker.isEmpty())
+                qDebug() << "story trigger condition unmet:" << trigger.id << when.detail;
             return false;
         }
     }
@@ -230,17 +266,19 @@ bool StoryDirector::tryFireTrigger(const StoryTriggerDef &trigger)
     return true;
 }
 
-void StoryDirector::checkHazards()
+void StoryDirector::checkPlayerTriggers()
 {
-    if (triggersSuppressed())
+    if (!m_ctx.roomManager || triggersSuppressed() || !m_activeKey.isEmpty())
         return;
     if (m_ctx.stageOverlay == nullptr || m_ctx.stageOverlay->hasContent())
         return;
     if (m_ctx.gameActive && !m_ctx.gameActive())
         return;
     checkLockerElectricHazard();
-    checkFallHazard();
-    checkGasHazard();
+    for (const auto &trigger : m_ctx.roomManager->building().storyTriggers) {
+        if (!trigger.visibleMarker.isEmpty() && tryFireTrigger(trigger))
+            return;
+    }
 }
 
 void StoryDirector::checkLockerElectricHazard()
@@ -253,7 +291,8 @@ void StoryDirector::checkLockerElectricHazard()
     if (room != QStringLiteral("room_locker"))
         return;
     // 405 的放电机关解开之前，更衣室地面带电。
-    if (m_ctx.world->hasFact(QStringLiteral("event.puzzle_electro.solved")))
+    if (m_ctx.world->hasFact(QStringLiteral("event.puzzle_electro.solved"))
+        || m_ctx.world->hasFact(QStringLiteral("got.shoes")))
         return;
     Room *locker = m_ctx.roomManager->room(QStringLiteral("room_locker"));
     if (locker == nullptr)
@@ -278,27 +317,52 @@ void StoryDirector::checkLockerElectricHazard()
     }
 }
 
-// 坠落：将来 4F 北走廊等按房间/条件触发。
-void StoryDirector::checkFallHazard()
+bool StoryDirector::tryPlayPlot(const StoryPlot &plot, const StoryPlot::Request &request)
 {
+    if (request.module.isEmpty() || triggersSuppressed() || !m_activeKey.isEmpty()
+        || !m_ctx.storyView || !m_ctx.stageOverlay || m_ctx.stageOverlay->hasContent()
+        || !m_ctx.world || m_ctx.world->hasFact(request.onceFact))
+        return false;
+    const auto script = plot.script(request.module);
+    if (!script.hasLines()) {
+        qWarning() << "empty plot module:" << script.key;
+        return false;
+    }
+    if (!request.onceFact.isEmpty())
+        m_ctx.world->setFact(request.onceFact);
+    startScript(script);
+    return true;
 }
 
-// 毒气：将来 402 等按房间/条件触发。
-void StoryDirector::checkGasHazard()
+void StoryDirector::onRoomCrossed(const QString &from, const QString &to)
 {
+    if (!m_ctx.world || triggersSuppressed() || !m_activeKey.isEmpty())
+        return;
+    for (const auto &plot : m_plots) {
+        if (tryPlayPlot(*plot, plot->onPassage(from, to, *m_ctx.world)))
+            return;
+    }
 }
 
 void StoryDirector::checkRoomTriggers()
 {
-    if (triggersSuppressed())
+    if (triggersSuppressed() || !m_activeKey.isEmpty())
         return;
     if (m_ctx.stageOverlay == nullptr || m_ctx.stageOverlay->hasContent())
         return;
     if (m_ctx.roomManager == nullptr)
         return;
 
+    if (m_ctx.world && m_ctx.currentRoom) {
+        const QString room = m_ctx.currentRoom();
+        for (const auto &plot : m_plots) {
+            if (tryPlayPlot(*plot, plot->checkRoom(room, *m_ctx.world)))
+                return;
+        }
+    }
     for (const StoryTriggerDef &trigger : m_ctx.roomManager->building().storyTriggers) {
-        if (trigger.room.isEmpty())
+        // 先处理入室剧情（包括危险结局），视线在下一帧实景更新后检查。
+        if (trigger.room.isEmpty() || !trigger.visibleMarker.isEmpty())
             continue;
         if (tryFireTrigger(trigger))
             return;
@@ -313,6 +377,7 @@ void StoryDirector::closeActiveStory()
         return;
 
     const QString finishedKey = m_activeKey;
+    m_pendingDoor = nullptr;
     if (m_cameraOverridden) {
         m_cameraOverridden = false;
         if (m_ctx.resetStoryCamera)
@@ -335,23 +400,32 @@ void StoryDirector::closeActiveStory()
     }
     qDebug() << "story closed:" << finishedKey;
 
-    checkRoomTriggers();
+    // 结局已切到标题或演职员表，不能再从原房间启动另一段剧情。
+    if (!m_ctx.gameActive || m_ctx.gameActive())
+        checkRoomTriggers();
 }
 
 void StoryDirector::handleCommand(const StoryCommand &command,
                                   const QString &storyKey)
 {
+    if (command.action) {
+        command.action();
+        return;
+    }
     using Handler = void (StoryDirector::*)(const StoryCommand &, const QString &);
     static const QHash<QString, Handler> commands = {
         {QStringLiteral("teleport"), &StoryDirector::cmdTeleport},
         {QStringLiteral("giveItem"), &StoryDirector::cmdGiveItem},
+        {QStringLiteral("consumeItem"), &StoryDirector::cmdConsumeItem},
         {QStringLiteral("setDoorState"), &StoryDirector::cmdSetDoorState},
         {QStringLiteral("lockDoor"), &StoryDirector::cmdLockDoor},
         {QStringLiteral("unlockDoor"), &StoryDirector::cmdUnlockDoor},
         {QStringLiteral("showPortraits"), &StoryDirector::cmdShowPortraits},
         {QStringLiteral("clearPortraits"), &StoryDirector::cmdClearPortraits},
         {QStringLiteral("showCg"), &StoryDirector::cmdShowCg},
+        {QStringLiteral("shake"), &StoryDirector::cmdShake},
         {QStringLiteral("pic"), &StoryDirector::cmdShowCg},
+        {QStringLiteral("cgSequence"), &StoryDirector::cmdCgSequence},
         {QStringLiteral("clearCg"), &StoryDirector::cmdClearCg},
         {QStringLiteral("setBackground"), &StoryDirector::cmdSetBackground},
         {QStringLiteral("clearBackground"), &StoryDirector::cmdClearBackground},
@@ -388,14 +462,24 @@ void StoryDirector::cmdTeleport(const StoryCommand &command,
         }
     }
 
-    const Vec3 pos{float(args.at(0).toDouble()),
-                   float(args.at(1).toDouble()),
-                   float(args.at(2).toDouble())};
+    Vec3 pos{float(args.at(0).toDouble()),
+             float(args.at(1).toDouble()),
+             float(args.at(2).toDouble())};
     std::optional<Vec3> look;
     if (hasLook) {
         look = Vec3{float(args.at(3).toDouble()),
                     float(args.at(4).toDouble()),
                     float(args.at(5).toDouble())};
+        if (args.size() >= 7 && args.at(6).isString()) {
+            const QString id = args.at(6).toString();
+            Room *room = m_ctx.roomManager ? m_ctx.roomManager->room(id) : nullptr;
+            if (!room) {
+                qWarning() << "story teleport unknown room" << id << storyKey;
+                return;
+            }
+            pos = m_ctx.roomManager->roomSourceToWorld(room, pos);
+            look = m_ctx.roomManager->roomSourceToWorld(room, *look);
+        }
     }
 
     m_cameraOverridden = false;
@@ -425,6 +509,17 @@ void StoryDirector::cmdGiveItem(const StoryCommand &command,
         m_ctx.showNotice(notice, 2200);
 
     qDebug() << "story give item:" << itemId << name << "story" << storyKey;
+}
+
+void StoryDirector::cmdConsumeItem(const StoryCommand &command, const QString &storyKey)
+{
+    const QString id = command.args.isEmpty() ? QString() : command.args.first().toString();
+    if (id.isEmpty()) {
+        qWarning() << "story consumeItem needs an item id, story" << storyKey;
+        return;
+    }
+    if (m_ctx.consumeItem)
+        m_ctx.consumeItem(id);
 }
 
 void StoryDirector::cmdSetDoorState(const StoryCommand &command,
@@ -524,6 +619,10 @@ void StoryDirector::cmdShowPortraits(const StoryCommand &command,
             const QJsonObject obj = entry.toObject();
             spec.speaker = obj.value(QStringLiteral("speaker")).toString().trimmed();
             spec.imageKey = obj.value(QStringLiteral("image")).toString().trimmed();
+            spec.brightness = qBound(0.0, obj.value("brightness").toDouble(1.0), 1.0);
+            spec.overlay = obj.value("overlay").toString();
+            spec.mirrorX = obj.value("mirrorX").toBool();
+            spec.tint = obj.value("tint").toString();
             if (spec.imageKey.isEmpty())
                 spec.imageKey = spec.speaker;
             if (spec.imageKey.isEmpty())
@@ -559,7 +658,35 @@ void StoryDirector::cmdShowCg(const StoryCommand &command,
     const QString name = command.args.at(0).toString().trimmed();
     const QString transition = command.args.size() >= 2
         ? command.args.at(1).toString().trimmed() : QString();
-    m_ctx.storyView->showCg(name, transition);
+    m_ctx.storyView->showCg(name, transition, command.args.at(2).toObject());
+}
+
+void StoryDirector::cmdShake(const StoryCommand &command, const QString &)
+{
+    if (m_ctx.storyView && command.args.size() == 2)
+        m_ctx.storyView->shake(command.args.at(0).toDouble(), command.args.at(1).toInt());
+}
+
+void StoryDirector::cmdCgSequence(const StoryCommand &command, const QString &storyKey)
+{
+    if (m_ctx.storyView == nullptr)
+        return;
+    const auto &args = command.args;
+    if (args.size() != 3 && args.size() != 4) {
+        qWarning() << "story cgSequence needs name first last [wait], got"
+                   << args << "in" << storyKey;
+        return;
+    }
+    const QString name = args.at(0).toString().trimmed();
+    const int first = args.at(1).toInt();
+    const int last = args.at(2).toInt();
+    const bool wait = args.size() == 4;
+    if (name.isEmpty() || first < 1 || last <= first
+        || (wait && args.at(3).toString() != QLatin1String("wait"))) {
+        qWarning() << "invalid story cgSequence arguments" << args << "in" << storyKey;
+        return;
+    }
+    m_ctx.storyView->playCgSequence(name, first, last, wait);
 }
 
 void StoryDirector::cmdClearCg(const StoryCommand &command, const QString &)
@@ -608,12 +735,21 @@ void StoryDirector::cmdSetCamera(const StoryCommand &command,
         }
     }
 
-    const Vec3 pos{float(args.at(0).toDouble()),
-                   float(args.at(1).toDouble()),
-                   float(args.at(2).toDouble())};
-    const Vec3 look{float(args.at(3).toDouble()),
-                    float(args.at(4).toDouble()),
-                    float(args.at(5).toDouble())};
+    Vec3 pos{float(args.at(0).toDouble()), float(args.at(1).toDouble()),
+             float(args.at(2).toDouble())};
+    Vec3 look{float(args.at(3).toDouble()), float(args.at(4).toDouble()),
+              float(args.at(5).toDouble())};
+    // 第七项可选房间 id，机位和目标都按该房间的 OBJ 坐标解释，跟随魔方旋转。
+    if (args.size() >= 7 && args.at(6).isString()) {
+        const QString roomId = args.at(6).toString();
+        Room *room = m_ctx.roomManager ? m_ctx.roomManager->room(roomId) : nullptr;
+        if (!room) {
+            qWarning() << "story setCamera unknown room" << roomId << storyKey;
+            return;
+        }
+        pos = m_ctx.roomManager->roomSourceToWorld(room, pos);
+        look = m_ctx.roomManager->roomSourceToWorld(room, look);
+    }
     m_cameraOverridden = true;
     if (m_ctx.setStoryCamera)
         m_ctx.setStoryCamera(pos, look);

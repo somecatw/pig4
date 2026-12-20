@@ -23,6 +23,9 @@ public:
     void debugActivate() override { turnOn(); }
     void applyWorldAppearance(MeshActor *sprite) override;
     void refreshWorldState() override;
+    QString codeId() const override;
+    QString generateRandomPassword() const override;
+    void applyDynamicPassword(const QString &password) override;
     QJsonObject saveState() const override;
     bool restoreState(const QJsonObject &state,
                       QString *errorMessage = nullptr) override;
@@ -34,6 +37,8 @@ private:
     QTimer *m_charTimer = nullptr;
     quint32 m_seed = 0x51a7c3u;
     int m_charIndex = 0;
+    int m_round = 1;
+    QString m_hiddenCode;
     bool m_on = false;
 
     void ensureTimers();

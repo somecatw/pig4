@@ -3,6 +3,7 @@
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <climits>
 
 #include <algorithm>
 #include <utility>
@@ -75,6 +76,18 @@ bool WorldState::evaluateLeaf(const QString &leaf, bool *value,
     return true;
 }
 
+int WorldState::loopCount() const
+{
+    return qMax(FirstLoop, counter(QStringLiteral("loop.count")));
+}
+
+void WorldState::advanceLoop()
+{
+    const int current = loopCount();
+    if (current < INT_MAX)
+        setCounter(QStringLiteral("loop.count"), current + 1);
+}
+
 QJsonObject WorldState::saveState() const
 {
     QJsonArray facts;
@@ -83,6 +96,8 @@ QJsonObject WorldState::saveState() const
 
     QJsonObject state;
     state.insert(QStringLiteral("facts"), facts);
+    if (!m_counters.isEmpty())
+        state.insert(QStringLiteral("counters"), m_counters);
     return state;
 }
 
@@ -92,6 +107,7 @@ bool WorldState::restoreState(const QJsonObject &state, QString *errorMessage)
         errorMessage->clear();
 
     m_facts.clear();
+    m_counters = state.value(QStringLiteral("counters")).toObject();
     const QJsonValue factsValue = state.value(QStringLiteral("facts"));
     if (factsValue.isUndefined() || factsValue.isNull())
         return true;

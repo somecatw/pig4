@@ -120,7 +120,7 @@ PuzzleView *ChessPuzzle::createView(QWidget *parent)
         }
     }
     showFeedback(m_playerTurn
-                     ? (boardEmpty ? QStringLiteral("你执 X，先手")
+                     ? (boardEmpty ? QStringLiteral("你执 O，先手")
                                    : QStringLiteral("继续，轮到你落子"))
                      : QStringLiteral("机关正在落子……"),
                  1600);
@@ -260,7 +260,7 @@ void ChessPuzzle::resetRound()
     m_playerTurn = true;
     m_aiPending = false;
     refreshBoard();
-    showFeedback(QStringLiteral("你执 X，先手"), 1400);
+    showFeedback(QStringLiteral("你执 O，先手"), 1400);
 }
 
 void ChessPuzzle::refreshBoard()

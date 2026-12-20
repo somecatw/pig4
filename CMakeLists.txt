@@ -17,6 +17,9 @@ endif()
 
 project(pig4 VERSION 0.1 LANGUAGES CXX)
 
+option(PIG4_DISABLE_CHEATS "Disable Z noclip and X door unlock shortcuts" OFF)
+option(PIG4_WINDOWS_CONSOLE "Show a console alongside the Windows game window" ON)
+
 # 只有在 wrapper 生效时才强制 ASCII 前缀；否则保留 CMake 探测值。
 if(WIN32 AND MSVC AND
    "${CMAKE_CXX_COMPILER_LAUNCHER}" MATCHES "msvc_deps_wrapper\\.py")
@@ -59,6 +62,13 @@ set(PIG4_SOURCES
     game/playercontroller.h game/playercontroller.cpp
     game/elevatorsystem.h game/elevatorsystem.cpp
     game/storydirector.h game/storydirector.cpp
+    game/story/storyplot.h game/story/storyplot.cpp
+    game/story/plots/meetshadow.cpp
+    game/story/plots/shadowendings.cpp
+    game/story/plots/xuyang.cpp
+    game/story/plots/labendings.cpp
+    game/story/plots/loop.cpp
+    game/story/plots/fourthfloor.cpp
     game/debugoverlayinfo.h game/debugoverlayinfo.cpp
     game/gameui.h game/gameui.cpp
     game/dialoguepanel.h game/dialoguepanel.cpp
@@ -70,9 +80,11 @@ set(PIG4_SOURCES
     game/optionsui.h game/optionsui.cpp
     game/gamesettings.h game/gamesettings.cpp
     game/titleview.h game/titleview.cpp
+    game/endings.h game/endingview.h game/endingview.cpp
     game/castview.h game/castview.cpp
     game/storycatalog.h game/storycatalog.cpp
     game/storyui.h game/storyui.cpp
+    game/cgsequence.h game/cgsequence.cpp
     game/savegame.h game/savegame.cpp
     game/saveslot.h game/saveslot.cpp
     game/savetimeline.h game/savetimeline.cpp
@@ -101,6 +113,7 @@ set(PIG4_SOURCES
     game/item/items/paperitem.h game/item/items/paperitem.cpp
     game/item/items/moonblockitem.h game/item/items/moonblockitem.cpp
     game/item/items/doorcarditem.h game/item/items/doorcarditem.cpp
+    game/item/items/magnifieritem.h game/item/items/magnifieritem.cpp
     game/item/items/chestitem.h game/item/items/chestitem.cpp
     game/puzzle/puzzle.h game/puzzle/puzzle.cpp
     game/puzzle/puzzleui.h game/puzzle/puzzleui.cpp
@@ -128,14 +141,18 @@ set(PIG4_SOURCES
     game/puzzle/views/psw_pool/poolkeypadpuzzle.h game/puzzle/views/psw_pool/poolkeypadpuzzle.cpp
     game/puzzle/views/shard_pink/shardpinkview.h game/puzzle/views/shard_pink/shardpinkview.cpp
     game/puzzle/views/shard_pink/shardpinkpuzzle.h game/puzzle/views/shard_pink/shardpinkpuzzle.cpp
+    game/puzzle/views/TV/tvcode.h
     game/puzzle/views/TV/tvart.h game/puzzle/views/TV/tvart.cpp
     game/puzzle/views/TV/tvpuzzle.h game/puzzle/views/TV/tvpuzzle.cpp
     game/puzzle/views/billard/billardart.h game/puzzle/views/billard/billardart.cpp
     game/puzzle/views/billard/billardview.h game/puzzle/views/billard/billardview.cpp
     game/puzzle/views/billard/billardpuzzle.h game/puzzle/views/billard/billardpuzzle.cpp
+    game/puzzle/views/dartboard/dartboard.h game/puzzle/views/dartboard/dartboard.cpp
     game/puzzle/views/study/studyart.h game/puzzle/views/study/studyart.cpp
     game/puzzle/views/study/studyview.h game/puzzle/views/study/studyview.cpp
     game/puzzle/views/study/studypuzzle.h game/puzzle/views/study/studypuzzle.cpp
+    game/puzzle/views/jiuqiao/jiuqiao.h game/puzzle/views/jiuqiao/jiuqiao.cpp
+    game/puzzle/views/jiuqiao/jiuqiaoview.cpp
     game/puzzle/views/gym/gymart.h game/puzzle/views/gym/gymart.cpp
     game/puzzle/views/gym/gymview.h game/puzzle/views/gym/gymview.cpp
     game/puzzle/views/gym/gympuzzle.h game/puzzle/views/gym/gympuzzle.cpp
@@ -161,6 +178,18 @@ set(PIG4_SOURCES
     game/puzzle/views/4wmoon/moonart.h game/puzzle/views/4wmoon/moonart.cpp
     game/puzzle/views/4wmoon/moonview.h game/puzzle/views/4wmoon/moonview.cpp
     game/puzzle/views/4wmoon/moonpuzzle.h game/puzzle/views/4wmoon/moonpuzzle.cpp
+    game/puzzle/views/smileboy/smileboy.h game/puzzle/views/smileboy/smileboy.cpp
+    game/puzzle/views/mahjong/mahjong.h game/puzzle/views/mahjong/mahjong.cpp
+    game/puzzle/views/stairbattery/stairbattery.h game/puzzle/views/stairbattery/stairbattery.cpp
+    game/puzzle/views/computer/computer.h game/puzzle/views/computer/computer.cpp
+    game/puzzle/views/loopcount/loopcount.h game/puzzle/views/loopcount/loopcount.cpp
+    game/puzzle/views/gas/gaspuzzle.h game/puzzle/views/gas/gaspuzzle.cpp
+    game/puzzle/views/hexagram/hexagram.h game/puzzle/views/hexagram/hexagram.cpp
+    game/puzzle/views/portraits/portraits.h game/puzzle/views/portraits/portraits.cpp
+    game/puzzle/views/deathsong/deathsong.h game/puzzle/views/deathsong/deathsong.cpp
+    game/puzzle/views/eyechart/eyechart.h game/puzzle/views/eyechart/eyechart.cpp
+    game/puzzle/views/eyechart/eyechartview.h game/puzzle/views/eyechart/eyechartview.cpp
+    game/puzzle/views/hexagram/hexagramart.h game/puzzle/views/hexagram/hexagramart.cpp
     game/puzzle/views/cube/cubeart.h game/puzzle/views/cube/cubeart.cpp
     game/puzzle/views/cube/cubeview.h game/puzzle/views/cube/cubeview.cpp
     game/puzzle/views/cube/cubepuzzle.h game/puzzle/views/cube/cubepuzzle.cpp
@@ -187,6 +216,9 @@ target_include_directories(pig4 PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/game/puzzle/views
 )
 target_link_libraries(pig4 PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
+if(PIG4_DISABLE_CHEATS)
+    target_compile_definitions(pig4 PRIVATE PIG4_DISABLE_CHEATS)
+endif()
 
 set(FAST_FP_FILES "engine/parallel_render.cpp")
 if(MSVC)
@@ -196,7 +228,9 @@ else()
 endif()
 
 if(WIN32)
-    if(MINGW)
+    if(NOT PIG4_WINDOWS_CONSOLE)
+        set_target_properties(pig4 PROPERTIES WIN32_EXECUTABLE TRUE)
+    elseif(MINGW)
         target_link_options(pig4 PRIVATE -mconsole)
         set_target_properties(pig4 PROPERTIES WIN32_EXECUTABLE FALSE)
     else()

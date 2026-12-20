@@ -10,7 +10,7 @@ out:
   cell { index }                  # 0..8, row-major
 
 in:
-  setBoard { board: [0|1|2,...] } # 0 empty, 1 player X, 2 AI O
+  setBoard { board: [0|1|2,...] } # 0 empty, 1 player O, 2 AI X
   feedback { text: QString, durationMs: int }
 ```
 
@@ -21,3 +21,9 @@ Controls: click a cell, or press `1`–`9` for row-major cells. `Esc` closes.
 
 AI rules are in `chess.md`: take a winning move, block the player's winning
 move, otherwise choose a random empty cell (excluding the center).
+
+In the Flash export, room 19 uses symbol 910 for both `m2` and `s_m2`.
+`_2_JingZiQi.as` sets a player's cell to frame 2 of symbol 909 (green O)
+and the AI's to frame 3 (red X). To compare against `chess_2.png`, render
+`[1,0,2,0,2,0,0,1,0]`. The panel uses bitmap 904, also stored as
+`assets/images/elec1.png`.

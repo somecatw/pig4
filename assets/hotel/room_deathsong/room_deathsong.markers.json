@@ -1,0 +1,319 @@
+{
+  "room": "room_deathsong",
+  "markers": [
+    {
+      "name": "PH_SPR_puzzle_angel",
+      "type": "DECAL",
+      "id": "puzzle_angel",
+      "position": [
+        640.3253,
+        20.8358,
+        -235.9066
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        10.78,
+        15.4
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "puzzle_angel",
+      "texture": "../../images/puzzle_angel.png",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_age_painting4",
+      "type": "SPR",
+      "id": "age_painting4",
+      "position": [
+        640.3253,
+        20.9889,
+        -206.5174
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "age_painting4",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_age_painting1",
+      "type": "SPR",
+      "id": "age_painting1",
+      "position": [
+        544.1205,
+        16.4738,
+        -242.9698
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "age_painting1",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_age_painting2",
+      "type": "SPR",
+      "id": "age_painting2",
+      "position": [
+        560.0028,
+        16.4738,
+        -198.2608
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "age_painting2",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_age_painting3",
+      "type": "SPR",
+      "id": "age_painting3",
+      "position": [
+        590.0104,
+        1.7609,
+        -243.4404
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisZ": [
+        0.0,
+        -1.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "age_painting3",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_age_painting5",
+      "type": "SPR",
+      "id": "age_painting5",
+      "position": [
+        640.3253,
+        20.9889,
+        -270.9288
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "age_painting5",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_char_death",
+      "type": "SPR",
+      "id": "char_death",
+      "position": [
+        556.1226,
+        23.1432,
+        -294.8896
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "char_death",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_item_blood_paper",
+      "type": "SPR",
+      "id": "item_blood_paper",
+      "position": [
+        553.0261,
+        11.3548,
+        -291.83505
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        -0.0,
+        0.608576,
+        -0.793496
+      ],
+      "basisZ": [
+        -0.0,
+        0.793496,
+        0.608576
+      ],
+      "size": [
+        5.0,
+        5.000046
+      ],
+      "thickness": 1.000021,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "item_blood_paper",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_DOOR_death_bath",
+      "type": "DOOR",
+      "id": "death_bath",
+      "position": [
+        556.34,
+        15.0,
+        -253.365
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "size": [
+        14.6,
+        30.0
+      ],
+      "thickness": 0.97,
+      "side": "R",
+      "openAngle": 1.57,
+      "style": "6",
+      "asset": "../shared/door_6_engine.obj"
+    }
+  ]
+}

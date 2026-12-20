@@ -9,12 +9,54 @@
 #include <QIcon>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPixmap>
 #include <QStyle>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QVariantAnimation>
 #include <algorithm>
+
+AutoSaveBanner::AutoSaveBanner(QWidget *parent)
+    : QWidget(parent), m_animation(new QVariantAnimation(this))
+{
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+    // 原作 sl.AutoSave：50 ms 滑入，保持 800 ms，最后 100 ms 淡出。
+    m_animation->setDuration(950);
+    m_animation->setStartValue(0);
+    m_animation->setEndValue(950);
+    connect(m_animation, &QVariantAnimation::valueChanged, this, [this] { update(); });
+    connect(m_animation, &QVariantAnimation::finished, this, &QWidget::hide);
+}
+
+void AutoSaveBanner::play()
+{
+    const qreal scale = parentWidget()->height() / 450.0;
+    setGeometry(0, qRound(80 * scale), qRound(138 * scale), qRound(20 * scale));
+    m_animation->stop();
+    m_animation->start();
+    show();
+    raise();
+}
+
+void AutoSaveBanner::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const int ms = m_animation->currentTime();
+    p.setOpacity(std::min(1.0, (950 - ms) / 100.0));
+    p.scale(width() / 138.0, height() / 20.0);
+    p.translate(std::min(0, ms * 2 - 100), 0);
+    p.setPen(Qt::NoPen);
+    p.setBrush(Qt::black);
+    p.drawPolygon(QPolygonF{{0, 0}, {137.3, 0}, {117.3, 20}, {0, 20}});
+    QFont f = font();
+    f.setPixelSize(12);
+    p.setFont(f);
+    p.setPen(Qt::white);
+    p.drawText(QRectF(0, 0, 117, 20), Qt::AlignCenter, QStringLiteral("Auto saved."));
+}
 
 DialogueBar::DialogueBar(QWidget *parent)
     : QWidget(parent)

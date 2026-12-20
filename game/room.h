@@ -30,6 +30,7 @@ struct InteractTarget
     // 房间 OBJ 里 INTERACT_<id> 命名的真实几何；瞄准高亮和射线测试都用它。
     QList<MeshActor*> interactMeshes;
     Puzzle *puzzle = nullptr;
+    float maxInteractDistance = 900.0f; // 世界单位，隔着家具的面板可按入口单独调整
     Room *room = nullptr;
     QString id;
     // 通用 3D 交互物（HOT/TRIG 等）的配置；空则走默认提示。
@@ -49,6 +50,8 @@ public:
 
     RoomDef def;
     GameObject *sceneRoot = nullptr;
+    // 与房间同属一个楼层，门窗和挡板从相邻房间看也需要提交。
+    GameObject *boundaryRoot = nullptr;
     Vec3 localMin;
     Vec3 localMax;
     Vec3 localCenter;

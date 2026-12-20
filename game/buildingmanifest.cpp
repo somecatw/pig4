@@ -1,5 +1,6 @@
 #include "buildingmanifest.h"
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -51,6 +52,7 @@ BuildingDef BuildingManifest::load(const QString &path)
                 room.span[i] = std::max(0.01f, float(span[i].toDouble(1.0)));
         }
         room.yaw = float(o.value("yaw").toDouble(0.0));
+        room.flashlightOnly = o.value("flashlightOnly").toBool();
         if (room.id.isEmpty() || room.scene.isEmpty()) {
             qWarning() << "building manifest: room missing id/scene, skipped";
             continue;
@@ -67,6 +69,7 @@ BuildingDef BuildingManifest::load(const QString &path)
         link.upper = o.value("upper").toString();
         link.enableEvent = o.value("enableEvent").toString();
         link.disableEvent = o.value("disableEvent").toString();
+        link.initiallyActive = o.value("initiallyActive").toBool();
         if (!link.lower.isEmpty() && !link.upper.isEmpty())
             def.verticalLinks.push_back(link);
         else
@@ -133,7 +136,9 @@ BuildingDef BuildingManifest::load(const QString &path)
         lock.label = o.value("label").toString();
         lock.directRoom = o.value("directRoom").toString();
         lock.oneWayRoom = o.value("oneWayRoom").toString();
-        if (!lock.room.isEmpty() && !lock.marker.isEmpty() && !lock.type.isEmpty())
+        // 仅指定 directRoom 的门初始未锁，剧情反锁后才能从该侧解开。
+        if (!lock.room.isEmpty() && !lock.marker.isEmpty()
+            && (!lock.type.isEmpty() || !lock.directRoom.isEmpty()))
             def.locks.push_back(lock);
         else
             qWarning() << "building manifest: lock missing room/marker/type, skipped";
@@ -146,6 +151,7 @@ BuildingDef BuildingManifest::load(const QString &path)
         DoorStateDef state;
         state.room = o.value("room").toString();
         state.marker = o.value("marker").toString();
+        state.fromRoom = o.value("fromRoom").toString();
         state.state = o.value("state").toInt(-1);
         state.prompt = o.value("prompt").toString();
         state.notice = o.value("notice").toString();
@@ -183,6 +189,7 @@ BuildingDef BuildingManifest::load(const QString &path)
         trigger.event = o.value("event").toString();
         trigger.story = o.value("story").toString();
         trigger.room = o.value("room").toString();
+        trigger.visibleMarker = o.value("visibleMarker").toString();
         trigger.once = o.value("once").toBool(true);
         trigger.when = o.value("when");
         if (!trigger.event.isEmpty() && !trigger.story.isEmpty())
@@ -205,23 +212,6 @@ BuildingDef BuildingManifest::load(const QString &path)
             def.interactions.push_back(interaction);
         else
             qWarning() << "building manifest: interaction missing room/marker, skipped";
-    }
-
-    const QJsonArray clocks = root.value("clocks").toArray();
-    for (const QJsonValue &v : clocks) {
-        if (!v.isObject()) continue;
-        const QJsonObject o = v.toObject();
-        ClockDef clock;
-        clock.room = o.value("room").toString();
-        clock.marker = o.value("marker").toString();
-        clock.hour = o.value("hour").toInt(12);
-        clock.minute = o.value("minute").toInt(0);
-        clock.prompt = o.value("prompt").toString();
-        clock.notice = o.value("notice").toString();
-        if (!clock.room.isEmpty() && !clock.marker.isEmpty())
-            def.clocks.push_back(clock);
-        else
-            qWarning() << "building manifest: clock missing room/marker, skipped";
     }
 
     const QJsonArray textSprites = root.value("textSprites").toArray();
@@ -258,6 +248,8 @@ BuildingDef BuildingManifest::load(const QString &path)
         pickup.room = o.value("room").toString();
         pickup.marker = o.value("marker").toString();
         pickup.item = o.value("item").toString();
+        pickup.requiresFact = o.value("requiresFact").toString();
+        pickup.alignToSurface = o.value("alignToSurface").toBool();
         if (!pickup.room.isEmpty() && !pickup.marker.isEmpty() && !pickup.item.isEmpty())
             def.pickups.push_back(pickup);
         else
@@ -319,6 +311,7 @@ BuildingDef BuildingManifest::load(const QString &path)
                 puzzle.spriteOffset[i] = float(spriteOffset[i].toDouble(0.0));
         }
         puzzle.config = o;
+        puzzle.assetDir = QFileInfo(path).absolutePath();
         if (!puzzle.room.isEmpty() && !puzzle.marker.isEmpty())
             def.puzzles.push_back(puzzle);
         else

@@ -141,7 +141,7 @@ StudyPuzzleView::StudyPuzzleView(QWidget *parent)
                     QString::fromLatin1(StudyViewEvents::Take),
                     {{QString::fromLatin1(StudyViewEvents::Slot), slot}}
                 });
-            } else {
+            } else if (!m_solved) {
                 setFeedback(QStringLiteral("把四块彩色碎片拖进上方的三角槽里。"));
             }
             return;
@@ -213,6 +213,8 @@ void StudyPuzzleView::applyEvent(const PuzzleViewEvent &event)
         for (int i = 0; i < qMin(raw.size(), StudyArt::DigitCount); ++i)
             digits[i] = raw.at(i).toInt();
 
+        m_solved = event.payload.value(QString::fromLatin1(StudyViewEvents::Solved)).toBool();
+        m_panel->setAcceptDrops(!m_solved);
         m_panel->setState(slots4, digits);
         emit appearanceChanged(m_panel->image);
         return;

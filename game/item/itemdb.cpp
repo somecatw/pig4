@@ -3,8 +3,10 @@
 #include "diary.h"
 #include "item.h"
 #include "itemicons.h"
+#include "shardart.h"
 #include "items/chestitem.h"
 #include "items/doorcarditem.h"
+#include "items/magnifieritem.h"
 #include "items/moonblockitem.h"
 #include "items/paperitem.h"
 
@@ -49,18 +51,22 @@ QImage imageFromSpec(const QJsonValue &spec, const QString &id)
             if (color.compare(QStringLiteral("cyan"), Qt::CaseInsensitive) == 0)
                 return ItemIcons::cyanShardIcon();
             if (color.compare(QStringLiteral("red"), Qt::CaseInsensitive) == 0)
-                return ItemIcons::triangleShardIcon(QColor(0xd9, 0x4a, 0x4a), 4);
+                return ShardArt::redIcon();
             if (color.compare(QStringLiteral("yellow"), Qt::CaseInsensitive) == 0)
-                return ItemIcons::triangleShardIcon(QColor(0xf2, 0xd3, 0x3c), 5);
+                return ShardArt::yellowIcon();
             if (color.compare(QStringLiteral("purple"), Qt::CaseInsensitive) == 0)
-                return ItemIcons::triangleShardIcon(QColor(0x9b, 0x5d, 0xe5), 6);
+                return ShardArt::purpleIcon();
             if (color.compare(QStringLiteral("green"), Qt::CaseInsensitive) == 0)
-                return ItemIcons::triangleShardIcon(QColor(0x4c, 0xc3, 0x6a), 7);
+                return ShardArt::greenIcon();
+            if (color.compare(QStringLiteral("sky_blue"), Qt::CaseInsensitive) == 0)
+                return ShardArt::skyBlueIcon();
         }
         if (kind == QStringLiteral("coin"))
             return ItemIcons::coinIcon();
         if (kind == QStringLiteral("moon"))
             return ItemIcons::moonBlockIcon();
+        if (kind == QStringLiteral("shoes"))
+            return ItemIcons::shoesIcon();
         if (kind == QStringLiteral("image"))
             return ItemIcons::imageIcon(o.value(QStringLiteral("file")).toString());
         if (kind == QStringLiteral("chest_coin"))
@@ -129,7 +135,9 @@ Item *createItem(const QString &id, const QJsonObject &o)
     const QString type = o.value(QStringLiteral("type")).toString();
 
     Item *item = nullptr;
-    if (type == QStringLiteral("paper")) {
+    if (type == QStringLiteral("blood_paper")) {
+        item = new BloodPaperItem(id, name, description, icon);
+    } else if (type == QStringLiteral("paper")) {
         item = new PaperItem(id, name, description, icon, false);
     } else if (type == QStringLiteral("paper_wet")) {
         item = new PaperItem(id, name, description, icon, true);
@@ -137,6 +145,8 @@ Item *createItem(const QString &id, const QJsonObject &o)
         item = new MoonBlockItem(id, name, description, icon);
     } else if (type == QStringLiteral("door_card")) {
         item = new DoorCardItem(id, name, description, icon);
+    } else if (type == QStringLiteral("magnifier")) {
+        item = new MagnifierItem(id, name, description, icon);
     } else if (type == QStringLiteral("diary")) {
         QStringList pages;
         for (const QJsonValue &value : o.value(QStringLiteral("pages")).toArray())

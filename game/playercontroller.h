@@ -43,6 +43,8 @@ public:
     // 鼠标视角倍率（1.0 为默认）。
     void setLookSensitivity(float sensitivity);
     float lookSensitivity() const { return m_lookSensitivity; }
+    // 固定站位的场景交互也用普通行走时的转向和俯仰限制。
+    void stepLook(Camera *camera);
 
     // 推进一帧视角与物理移动。frameScale = 本帧时长 / 原始 16ms 步长，
     // 让移动/重力与帧率无关；鼠标像素增量本身不缩放。

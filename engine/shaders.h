@@ -69,6 +69,39 @@ inline float fastLog2(float x){
     return float(int32_t(bits) - 0x3f800000) * (1.0f / 8388608.0f);
 }
 
+// 与相机同轴的手电筒。沿可见像素的相机射线求距离和入射角，
+// 深度测试已经选出了光线遇到的第一个表面，无需再做一次阴影投影。
+struct FlashlightShader {
+    static uint shade(uint rgb, const Vec3 &normal, int x, int y, float invZ)
+    {
+        const auto &cam = ShaderInternal::camera;
+        if (cam.flashlightRange <= 0.0f)
+            return 0xff000000u;
+
+        // 投影时存入的 invZ 为 1024 / 相机空间深度。
+        const float sx = (float(x) / ShaderInternal::pixelW - 0.5f)
+                       * cam.screenSize.x / cam.focalLength;
+        const float sy = (float(y) / ShaderInternal::pixelH - 0.5f)
+                       * cam.screenSize.y / cam.focalLength;
+        const float r2 = sx*sx + sy*sy;
+        const float depth = 1024.0f / (invZ * cam.flashlightRange);
+        const float attenuation = 1.0f / (1.0f + depth*depth * (1.0f + r2));
+        const Vec3 ray = cam.frame.axisZ + cam.frame.axisX * sx + cam.frame.axisY * sy;
+        // 双面贴片的法线可能背向相机。
+        const float diffuse = std::abs(normal.dot(ray)) / std::sqrt(1.0f + r2);
+
+        // 中心亮斑、柔和的主光圈和少量散射光。直接在显示色上近似伽马校正。
+        const float t = std::clamp((0.21f - r2) / 0.16f, 0.0f, 1.0f);
+        const float cone = 0.74f*t*t*(3.0f - 2.0f*t) + 0.38f/(1.0f + 32.0f*r2);
+        const float light = 0.016f + std::sqrt(attenuation * (0.016f + diffuse)) * cone;
+        auto channel = [light](uint c, float tint) {
+            return uint(std::min(255.0f, float(c & 255u) * light * tint + 0.5f));
+        };
+        return 0xff000000u | (channel(rgb >> 16, 1.05f) << 16)
+             | (channel(rgb >> 8, 1.0f) << 8) | channel(rgb, 0.91f);
+    }
+};
+
 class BaseShader{
 public:
     static inline int lg2[256];

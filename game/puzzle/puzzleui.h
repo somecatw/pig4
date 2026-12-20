@@ -10,6 +10,7 @@
 #include "overlayui.h"
 
 class QKeyEvent;
+class PlayerController;
 
 // puzzle view 与 puzzle 之间的通用事件信封。
 // type 由具体 view 定义；payload 放该事件需要的字段。
@@ -30,6 +31,9 @@ public:
     ~PuzzleView() override = default;
 
     virtual void activateKey(int) {}
+    // 场景内操作可保持鼠标捕获，逐帧消费视角输入，玩家本人不移动。
+    virtual bool usesMouseLook() const { return false; }
+    virtual void stepMouseLook(PlayerController &) {}
     // 数字交给 activateKey，Esc 由 OverlayContent 关闭。
     bool handleContentKey(QKeyEvent *evt) override;
 

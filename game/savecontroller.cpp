@@ -12,6 +12,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QScopedValueRollback>
 
 namespace
 {
@@ -64,6 +65,7 @@ QJsonObject SaveController::captureState() const
 {
     QJsonObject root;
     root.insert(QStringLiteral("world"), m_window.worldState.saveState());
+    root.insert(QStringLiteral("runTimeMs"), m_window.runTimeMs());
 
     QJsonObject player;
     if (m_window.camera != nullptr) {
@@ -189,6 +191,8 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     if (m_window.player.inPortalTransition())
         return fail(QStringLiteral("翻窗过场中不能读档。"));
 
+    QScopedValueRollback<bool> restoring(m_window.restoringSave, true);
+    m_window.autoSavePending = false;
     // 事实先恢复：后续系统恢复期间如果触发 predicate，读到的就是存档状态。
     if (!m_window.worldState.restoreState(
             root.value(QStringLiteral("world")).toObject(), errorMessage)) {
@@ -231,6 +235,7 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     m_window.inventoryPage =
         player.value(QStringLiteral("inventoryPage")).toInt(0);
 
+    bool hasEastWing = false;
     for (const QJsonValue &value : root.value(QStringLiteral("doors")).toArray()) {
         if (!value.isObject())
             continue;
@@ -246,6 +251,23 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
         if (state < int(DoorState::Locked) || state > int(DoorState::Open))
             return fail(QStringLiteral("存档中的门状态非法。"));
         door->restoreState(DoorState(state), interactionState);
+        if (door->roomId() == QLatin1String("room_5ecorridor"))
+            hasEastWing = true;
+    }
+    if (!hasEastWing) {
+        // 五东接入前，黑影已出现的存档不会再触发 pickup.key_3。
+        auto *doors = m_window.roomManager->doorSystem();
+        if (Door *door = doors->findDoor(QStringLiteral("room_billard"), QStringLiteral("billard_5E"));
+            door && door->isLocked() && m_window.worldState.hasFact(QStringLiteral("got.key_3"))) {
+            doors->applyAction(door, QStringLiteral("unlock"));
+        }
+        for (Door *door : {doors->findDoor(QStringLiteral("room_5ecorridor"), QStringLiteral("5e_deathsong")),
+                           doors->findDoor(QStringLiteral("room_6ecorridor"), QStringLiteral("4e_406"))}) {
+            if (door) {
+                door->restoreState(DoorState::Locked, 0);
+                doors->syncCollider(door);
+            }
+        }
     }
 
     const QJsonObject items = root.value(QStringLiteral("items")).toObject();
@@ -302,6 +324,88 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
             entry.value(QStringLiteral("marker")).toString()),
             entry.value(QStringLiteral("state")).toObject());
     }
+    // m37、m38 共用一份排列。旧档没有卫生间门，不能继承上一条时间线的开门状态。
+    const QString deathSong = puzzleKey("room_5ecorridor", "puzzle_billard_lock");
+    if (!puzzleStates.contains(deathSong)) {
+        puzzleStates.insert(deathSong, {});
+        auto *doors = m_window.roomManager->doorSystem();
+        if (Door *door = doors->findDoor("room_deathsong", "death_bath")) {
+            door->restoreState(DoorState::Locked, 0);
+            doors->syncCollider(door);
+        }
+    }
+    // _7_Ruby 模块 4 还会开死亡之歌和档案室。只给旧档补开锁，不重放剧情。
+    if (puzzleStates.value(puzzleKey("room_study", "study_cardscan")).value("solved").toBool()) {
+        m_window.worldState.setFact("event.study_cardscan.solved");
+        auto *doors = m_window.roomManager->doorSystem();
+        for (Door *door : {doors->findDoor("room_5ecorridor", "5e_deathsong"),
+                           doors->findDoor("room_deathsong", "death_bath"),
+                           doors->findDoor("room_doc", "doc_6E")}) {
+            if (door && door->isLocked())
+                doors->applyAction(door, "unlock");
+        }
+    }
+    // 二东原本已有门锁，旧档缺少密码器状态，不能沿用上一局的 Access。
+    const QString eastPassword = puzzleKey("room_2ecorridor", "puzzle_2E");
+    if (!puzzleStates.contains(eastPassword))
+        puzzleStates.insert(eastPassword, {});
+    // 三北接入前的存档已保存了动力室那扇门，当时还没有麻将机关锁。
+    const QString mahjong = puzzleKey(QStringLiteral("room_3ncorridor"), QStringLiteral("majiang"));
+    if (!puzzleStates.contains(mahjong)) {
+        puzzleStates.insert(mahjong, QJsonObject{});
+        DoorSystem *doors = m_window.roomManager->doorSystem();
+        if (Door *door = doors->findDoor(QStringLiteral("room_power"), QStringLiteral("power_3n"))) {
+            door->restoreState(DoorState::Locked, 0);
+            doors->syncCollider(door);
+        }
+    }
+    const QString rack = puzzleKey(QStringLiteral("room_404"), QStringLiteral("shotgun"));
+    if (!puzzleStates.contains(rack)) {
+        // 旧档的四东门可任意打开，窗户和挂架还不存在。
+        puzzleStates.insert(rack, QJsonObject{});
+        DoorSystem *doors = m_window.roomManager->doorSystem();
+        for (Door *door : {doors->findDoor(QStringLiteral("room_4ecorridor"), QStringLiteral("4e_404")),
+                           doors->findDoor(QStringLiteral("room_4ncorridor"), QStringLiteral("4N_402")),
+                           doors->findDoor(QStringLiteral("room_402"), QStringLiteral("window_1"))}) {
+            if (door) {
+                door->restoreState(DoorState::Locked, 0);
+                doors->syncCollider(door);
+            }
+        }
+    }
+    // 旧档没有 m21，不能继承上一局未激活的电池槽。
+    const QString battery = puzzleKey("room_4ecorridor", "puzzle_4e");
+    if (!puzzleStates.contains(battery))
+        puzzleStates.insert(battery, {});
+    // 黑影 A 路线启用前的存档没有电脑数字和三东的两个槽位。
+    for (const auto &key : {puzzleKey("room_power", "puzzle_computer"),
+                            puzzleKey("room_3ecorridor", "puzzle_3e")}) {
+        if (!puzzleStates.contains(key))
+            puzzleStates.insert(key, {});
+    }
+    // 旧档没有六芒星时也要清空上一局的队列和领奖状态。
+    const QString hexagram = puzzleKey(QStringLiteral("room_5wcorridor"), QStringLiteral("5W_RLUD"));
+    if (!puzzleStates.contains(hexagram))
+        puzzleStates.insert(hexagram, {});
+    // 旧档已有会议室的门，没有四幅肖像的排列和输入记录。
+    const QString portraits = puzzleKey("room_6ncorridor", "puzzle_6N");
+    if (!puzzleStates.contains(portraits))
+        puzzleStates.insert(portraits, {});
+    // 旧档缺少 m34 的汉字分配，不沿用上一局的排列。
+    const QString eyeChart = puzzleKey("room_pool", "char_pool");
+    if (!puzzleStates.contains(eyeChart))
+        puzzleStates.insert(eyeChart, {});
+    // 轮数由 WorldState 持有，旧档没有墙面条目也要按读入的轮数重绘。
+    const QString loopCount = puzzleKey("room_doc", "loopcount");
+    if (!puzzleStates.contains(loopCount))
+        puzzleStates.insert(loopCount, {});
+    const QString dartboard = puzzleKey("room_billard", "dartboard");
+    if (!puzzleStates.contains(dartboard))
+        puzzleStates.insert(dartboard, {});
+    // 旧档没有九巧板，不能把当前局已嵌入的碎片带回旧档。
+    const QString jiuqiao = puzzleKey("room_lounge", "puzzle_shards");
+    if (!puzzleStates.contains(jiuqiao))
+        puzzleStates.insert(jiuqiao, {});
     for (Puzzle *puzzle : m_window.roomManager->puzzles()) {
         if (puzzle == nullptr)
             continue;
@@ -313,12 +417,28 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
             return false;
         puzzle->refreshWorldState();
     }
+    // 旧挡板快照可能缺少五东盖板，恢复完魔方后按最终朝向和激活记录计算。
+    m_window.roomManager->syncEastStairs();
 
-    if (m_window.roomManager != nullptr
-        && root.contains(QStringLiteral("dynamicCodes"))) {
-        m_window.roomManager->dynamicCodes().restoreState(
-            root.value(QStringLiteral("dynamicCodes")).toObject());
+    QJsonObject codes = root.value("dynamicCodes").toObject();
+    // 旧版 303 可能生成重号。保留首次出现的数字，依次用未使用的键替换重复项。
+    // 同一旧档每次读取得到相同结果，注册表会同时更新月亮积木与密码器。
+    QString moon = codes.value("moon_303").toString(
+        puzzleStates.value(puzzleKey("room_303", "puzzle_303")).value("solution").toString());
+    if (moon.size() == 4) {
+        for (int i = 1; i < moon.size(); ++i) {
+            if (moon.indexOf(moon.at(i)) == i)
+                continue;
+            for (QChar digit : QStringLiteral("123456789")) {
+                if (!moon.contains(digit)) {
+                    moon[i] = digit;
+                    break;
+                }
+            }
+        }
+        codes.insert("moon_303", moon);
     }
+    m_window.roomManager->dynamicCodes().restoreState(codes);
 
     Vec3 position;
     Vec3 look;
@@ -383,6 +503,10 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     m_window.refreshInventoryUi();
     m_window.updateRoomUi();
     m_window.updateInteraction();
+    // 旧档没有累计时间，继续保留未知状态，避免从读档时刻开始虚报成绩。
+    m_window.savedRunMs = root.value(QStringLiteral("runTimeMs")).toInteger(-1);
+    m_window.runLoaded = true;
+    m_window.runClock.start();
     return true;
 }
 

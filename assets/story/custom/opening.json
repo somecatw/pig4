@@ -9,10 +9,8 @@
     },
     {
       "type": "command",
-      "name": "showCg",
-      "args": [
-        "旅馆外景"
-      ]
+      "name": "cgSequence",
+      "args": ["opening/film", 1, 106, "wait"]
     },
     {
       "type": "narration",
@@ -24,10 +22,8 @@
     },
     {
       "type": "command",
-      "name": "showCg",
-      "args": [
-        "青裙女孩"
-      ]
+      "name": "cgSequence",
+      "args": ["opening/film", 109, 184]
     },
     {
       "type": "narration",
@@ -35,14 +31,17 @@
     },
     {
       "type": "command",
-      "name": "showCg",
-      "args": [
-        "推门"
-      ]
+      "name": "cgSequence",
+      "args": ["opening/film", 185, 256]
     },
     {
       "type": "narration",
       "text": "【她推开大门，走进屋内。】"
+    },
+    {
+      "type": "command",
+      "name": "cgSequence",
+      "args": ["opening/film", 257, 318]
     },
     {
       "type": "narration",
@@ -50,10 +49,14 @@
     },
     {
       "type": "command",
-      "name": "clearCg",
-      "args": []
+      "name": "cgSequence",
+      "args": ["opening/film", 319, 431, "wait"]
     },
-    
+    {
+      "type": "command",
+      "name": "cgSequence",
+      "args": ["opening/film", 432, 541]
+    },
     {
       "type": "line",
       "speaker": "???",
@@ -74,13 +77,6 @@
       "speaker": "???",
       "text": "而且是不断地重复……"
     },
-        {
-      "type": "command",
-      "name": "showCg",
-      "args": [
-        "绿门"
-      ]
-    },
     {
       "type": "line",
       "speaker": "???",
@@ -88,8 +84,18 @@
     },
     {
       "type": "command",
-      "name": "clearCg",
-      "args": []
+      "name": "cgSequence",
+      "args": ["opening/dream", 6, 33, "wait"]
+    },
+    {
+      "type": "command",
+      "name": "cgSequence",
+      "args": ["opening/dream", 34, 83, "wait"]
+    },
+    {
+      "type": "command",
+      "name": "cgSequence",
+      "args": ["opening/dream", 84, 93]
     },
     {
       "type": "line",
@@ -151,18 +157,8 @@
     },
     {
       "type": "command",
-      "name": "showCg",
-      "args": [
-        "白屏",
-        "立即"
-      ]
-    },
-    {
-      "type": "command",
-      "name": "showCg",
-      "args": [
-        "着火"
-      ]
+      "name": "cgSequence",
+      "args": ["opening/dream", 106, 130]
     },
     {
       "type": "line",
@@ -171,20 +167,13 @@
     },
     {
       "type": "command",
-      "name": "clearCg",
-      "args": []
+      "name": "cgSequence",
+      "args": ["opening/dream", 131, 162]
     },
     {
       "type": "line",
       "speaker": "丹",
       "text": "！"
-    },
-    {
-      "type": "command",
-      "name": "showCg",
-      "args": [
-        "倪丹"
-      ]
     },
     {
       "type": "narration",
@@ -196,10 +185,13 @@
     },
     {
       "type": "command",
-      "name": "showCg",
-      "args": [
-        "墙角"
-      ]
+      "name": "cgSequence",
+      "args": ["opening/dream", 165, 208, "wait"]
+    },
+    {
+      "type": "command",
+      "name": "cgSequence",
+      "args": ["opening/dream", 209, 242, "wait"]
     },
     {
       "type": "line",
@@ -217,14 +209,14 @@
       "args": []
     },
     {
+      "type": "command",
+      "name": "cgSequence",
+      "args": ["opening/dream", 245, 278, "wait"]
+    },
+    {
       "type": "line",
       "speaker": "丹",
       "text": "……"
-    },
-    {
-      "type": "command",
-      "name": "clearCg",
-      "args": []
     },
     {
       "type": "line",

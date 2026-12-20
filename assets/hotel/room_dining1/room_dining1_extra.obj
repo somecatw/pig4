@@ -1,0 +1,19 @@
+# Three baked Napoleon portraits (Box019, Box021, Box020).
+o PH_TRIG_napoleon1
+v 564.5 20 365.5
+v 564.5 20 367.5
+v 564.5 23 367.5
+v 564.5 23 365.5
+f 1 2 3 4
+o PH_TRIG_napoleon2
+v 564.5 20 394.4
+v 564.5 20 396.4
+v 564.5 23 396.4
+v 564.5 23 394.4
+f 5 6 7 8
+o PH_TRIG_napoleon3
+v 564.5 20 421.5
+v 564.5 20 423.5
+v 564.5 23 423.5
+v 564.5 23 421.5
+f 9 10 11 12

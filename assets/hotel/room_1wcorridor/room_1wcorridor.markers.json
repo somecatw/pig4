@@ -8,7 +8,7 @@
       "position": [
         206.4624,
         15.0,
-        -382.3939
+        581.6285
       ],
       "basisX": [
         1.0,
@@ -30,10 +30,10 @@
         30.0
       ],
       "thickness": 4.0,
-      "side": "",
+      "side": "R",
       "openAngle": 1.57,
-      "style": "default",
-      "asset": "../shared/props/door_9_engine.obj"
+      "style": "4",
+      "asset": "../shared/door_4_engine.obj"
     },
     {
       "name": "PH_DOOR_1F_elevator",
@@ -42,7 +42,7 @@
       "position": [
         199.2935,
         15.0,
-        -317.5961
+        646.4263
       ],
       "basisX": [
         0.0,
@@ -76,7 +76,7 @@
       "position": [
         202.5728,
         18.4641,
-        -335.7526
+        628.2699
       ],
       "basisX": [
         0.0,
@@ -111,7 +111,7 @@
       "position": [
         196.3044,
         18.4641,
-        -300.1905
+        663.832
       ],
       "basisX": [
         0.0,
@@ -146,7 +146,7 @@
       "position": [
         254.7624,
         23.7791,
-        -362.5464
+        601.4761
       ],
       "basisX": [
         0.0,
@@ -181,7 +181,7 @@
       "position": [
         156.4905,
         15.0,
-        -360.85455
+        603.1679
       ],
       "basisX": [
         0.0,
@@ -199,14 +199,14 @@
         0.0
       ],
       "size": [
-        14.5999,
+        14.6,
         30.0
       ],
       "thickness": 4.0,
-      "side": "",
+      "side": "R",
       "openAngle": 1.57,
-      "style": "default",
-      "asset": "../shared/props/door_9_engine.obj"
+      "style": "6",
+      "asset": "../shared/door_6_engine.obj"
     }
   ]
 }

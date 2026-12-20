@@ -27,6 +27,7 @@ public:
 
     void setItemView(Item *) override
     {
+        m_back = false;
         ensureImages();
         update();
     }
@@ -88,6 +89,8 @@ protected:
                 const int iy = qBound(0, int(v * image.height()), image.height() - 1);
                 if (qAlpha(image.pixel(ix, iy)) > 20) {
                     m_back = !m_back;
+                    if (m_back && m_ctx && m_ctx->publishEvent)
+                        m_ctx->publishEvent(QStringLiteral("moon_block.flipped"));
                     update();
                     emit captionChanged(caption());
                 }

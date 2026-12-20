@@ -9,8 +9,7 @@
 //   1. 把月亮积木拖进凹槽，盖板下滑，露出六位数字板；
 //   2. 六位密码是「0 + 二楼西走廊 RLUD 的四位密码 + 0」；
 //   3. 密码正确后数字板也下滑，暗格里显示五位密码和 5 号钥匙。
-// 暗格里的五位密码在原版是控制室电脑的开机密码，这里由本机关先占位生成，
-// 以后实现电脑机关时用 bindDynamicCodes() 读同一个键。
+//   4. 在电脑上用五位密码触发安全程式，再回来输入错误代码取第二节电池。
 class MoonPuzzle : public Puzzle
 {
     Q_OBJECT
@@ -52,6 +51,8 @@ private:
     bool m_moonInserted = false;
     bool m_solved = false;
     bool m_keyTaken = false;
+    bool m_secondOpen = false;
+    bool m_batteryTaken = false;
 };
 
 QImage initialMoonImage();

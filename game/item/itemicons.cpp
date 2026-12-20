@@ -282,6 +282,21 @@ QImage diaryOpeningIcon()
                           QColor(0x4b, 0x82, 0x76));
 }
 
+QImage shoesIcon()
+{
+    // 元件 383 由同一只靴子的正反两张贴图组成。
+    const QImage boot = loadImage(QStringLiteral("shoes.png"));
+    QImage pair(176, 266, QImage::Format_ARGB32_Premultiplied);
+    pair.fill(Qt::transparent);
+    QPainter p(&pair);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.drawImage(QRect(0, 0, 90, 261), boot);
+    p.translate(176, 5);
+    p.scale(-1, 1);
+    p.drawImage(QRect(0, 0, 90, 261), boot);
+    return pair;
+}
+
 QImage moonBlockIcon()
 {
     // 世界 sprite 和背包图标共用 assets/images/moon.png。
@@ -337,41 +352,6 @@ QImage orangeShardIcon()
 QImage cyanShardIcon()
 {
     return ShardArt::shardIcon(ShardArt::cyanColor(), IconSize);
-}
-
-QImage triangleShardIcon(const QColor &color, int variant)
-{
-    QImage img = transparentIcon();
-    QPainter p(&img);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    p.translate(IconSize / 2.0, IconSize / 2.0);
-    p.rotate((variant % 8) * 45.0);
-    p.translate(-IconSize / 2.0, -IconSize / 2.0);
-
-    QPainterPath shard;
-    shard.moveTo(128, 26);
-    shard.lineTo(218, 196);
-    shard.lineTo(38, 196);
-    shard.closeSubpath();
-
-    QLinearGradient fill(70, 40, 190, 210);
-    fill.setColorAt(0.00, color.lighter(165));
-    fill.setColorAt(0.40, color);
-    fill.setColorAt(1.00, color.darker(145));
-    p.setPen(QPen(color.darker(300), 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.setBrush(fill);
-    p.drawPath(shard);
-
-    QPainterPath highlight;
-    highlight.moveTo(128, 53);
-    highlight.lineTo(184, 163);
-    highlight.lineTo(96, 163);
-    highlight.closeSubpath();
-    p.setPen(Qt::NoPen);
-    p.setBrush(QColor(255, 255, 255, 58));
-    p.drawPath(highlight);
-
-    return img;
 }
 
 QImage colorfulShardIcon()

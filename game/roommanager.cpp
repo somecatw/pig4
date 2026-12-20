@@ -1,5 +1,4 @@
 #include "roommanager.h"
-#include "clockart.h"
 #include "item.h"
 #include "itemdb.h"
 #include "worldstate.h"
@@ -18,11 +17,13 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
+#include <QJsonArray>
 #include <QLinearGradient>
 #include <QPainter>
 #include <QTransform>
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 using namespace std;
 
@@ -90,16 +91,6 @@ static bool roomCellsManhattanAdjacent(const RoomDef &a, const RoomDef &b)
     return false;
 }
 
-static const ClockDef *findClock(const BuildingDef &building, const QString &roomId,
-                                 const QString &marker)
-{
-    for (const ClockDef &clock : building.clocks) {
-        if (clock.room == roomId && clock.marker == marker)
-            return &clock;
-    }
-    return nullptr;
-}
-
 static const TextSpriteDef *findTextSprite(const BuildingDef &building,
                                            const QString &roomId,
                                            const QString &marker)
@@ -152,8 +143,8 @@ static QString linkKey(const VerticalLinkDef &link)
 // 沿 dir 向房间几何打一条短射线，返回最近交点距离（source 空间）。
 // 用来判断 sprite 贴墙的一侧：房间 AABB 中心可能落在隔墙另一侧（L 形
 // 走廊等），只看中心会把 sprite 翻进墙里。
-static float castRoomRay(const Room *room, const Vec3 &origin, const Vec3 &dir,
-                         float maxDist)
+float RoomManager::castRoomRay(const Room *room, const Vec3 &origin, const Vec3 &dir,
+                               float maxDist, Vec3 *hitNormal)
 {
     float nearest = maxDist;
     if (room == nullptr || room->sceneRoot == nullptr)
@@ -181,11 +172,43 @@ static float castRoomRay(const Room *room, const Vec3 &origin, const Vec3 &dir,
             if (v < 0.0f || u + v > 1.0f)
                 continue;
             const float t = e2.dot(q) * invDet;
-            if (t > 1e-4f && t < nearest)
+            if (t > 1e-4f && t < nearest) {
                 nearest = t;
+                if (hitNormal)
+                    *hitNormal = (det > 0 ? e1.cross(e2) : e2.cross(e1)).normalized();
+            }
         }
     });
     return nearest;
+}
+
+static MeshActor *spriteQuad(GameObject *parent, Stage3D *stage, float scale,
+                             float w, float h, int materialID)
+{
+    Mesh mesh;
+    mesh.materialID = ushort(materialID);
+    mesh.vertices = {
+        {{-0.5f * w, -0.5f * h, 0.0f}, {0.0f, 1.0f, 0.0f}},
+        {{ 0.5f * w, -0.5f * h, 0.0f}, {1.0f, 1.0f, 0.0f}},
+        {{ 0.5f * w,  0.5f * h, 0.0f}, {1.0f, 0.0f, 0.0f}},
+        {{-0.5f * w,  0.5f * h, 0.0f}, {0.0f, 0.0f, 0.0f}},
+    };
+    auto addTriangle = [&](uint a, uint b, uint c) {
+        Triangle t;
+        t.vid[0] = a;
+        t.vid[1] = b;
+        t.vid[2] = c;
+        t.materialID = ushort(materialID);
+        mesh.triangles.push_back(t);
+    };
+    addTriangle(0, 1, 2);
+    addTriangle(0, 2, 3);
+
+    const int meshID = stage->addRuntimeMesh(mesh);
+    auto *actor = new MeshActor(meshID, false, parent);
+    actor->setScale(scale);
+    actor->shaderConfigOverride = ShaderConfig::UseAlphaBitmap;
+    return actor;
 }
 
 // SPR：生成 alpha-test 贴图四边形，位置/朝向来自 marker。
@@ -197,6 +220,7 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
 {
     QString texturePath = m.texture.isEmpty() ? QString()
                                               : QDir(roomDir).absoluteFilePath(m.texture);
+    const PickupDef *pickup = findPickup(building, room->def.id, m.id);
     QImage img(texturePath);
     if (img.isNull() && !m.id.isEmpty()) {
         texturePath = QDir(roomDir).absoluteFilePath("sprites/" + m.id + ".png");
@@ -206,11 +230,6 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
         // 没有导出 PNG 的机关由各自模块提供初始贴图。
         if (const PuzzleDef *puzzle = findPuzzle(building, room->def.id, m.id))
             img = initialPuzzleSpriteImage(*puzzle);
-    }
-    if (img.isNull()) {
-        // 大堂钟表按 building.json 的 clocks 参数现场绘制。
-        if (const ClockDef *clock = findClock(building, room->def.id, m.id))
-            img = ClockArt::clockFace(clock->hour, clock->minute);
     }
     if (img.isNull()) {
         // 桌面文字提示等没有导出 PNG 的 SPR。
@@ -225,7 +244,7 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
     if (img.isNull()) {
         // Generic generated pickup sprite: lets a marker like PH_SPR_key3 use
         // the same icon factory as the inventory without exporting a PNG.
-        if (const PickupDef *pickup = findPickup(building, room->def.id, m.id)) {
+        if (pickup) {
             if (itemDb != nullptr) {
                 if (const Item *item = itemDb->item(pickup->item))
                     img = item->icon();
@@ -259,35 +278,20 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
             h = w / aspect;
     }
 
-    Mesh mesh;
-    mesh.materialID = ushort(materialID);
-    mesh.vertices = {
-        {{-0.5f * w, -0.5f * h, 0.0f}, {0.0f, 1.0f, 0.0f}},
-        {{ 0.5f * w, -0.5f * h, 0.0f}, {1.0f, 1.0f, 0.0f}},
-        {{ 0.5f * w,  0.5f * h, 0.0f}, {1.0f, 0.0f, 0.0f}},
-        {{-0.5f * w,  0.5f * h, 0.0f}, {0.0f, 0.0f, 0.0f}},
-    };
-    auto addTriangle = [&](uint a, uint b, uint c) {
-        Triangle t;
-        t.vid[0] = a;
-        t.vid[1] = b;
-        t.vid[2] = c;
-        t.materialID = ushort(materialID);
-        mesh.triangles.push_back(t);
-    };
-    addTriangle(0, 1, 2);
-    addTriangle(0, 2, 3);
-
-    const int meshID = stage->addRuntimeMesh(mesh);
-
     Vec3 basisX = m.basisX;
     Vec3 basisY = m.basisY;
     Vec3 basisZ = m.basisZ;
     // 朝向必须朝开阔的一侧。marker 贴墙时，沿 ±basisZ 各打一条短射线：
     // 近的一侧是墙，远的一侧才是房间。
     constexpr float probeDist = 2.5f;
-    const float openPlus = castRoomRay(room, m.position, basisZ, probeDist);
-    const float openMinus = castRoomRay(room, m.position, -basisZ, probeDist);
+    const PuzzleDef *puzzle = findPuzzle(building, room->def.id, m.id);
+    const bool align = (puzzle && puzzle->config.value("alignToSurface").toBool())
+        || (pickup && pickup->alignToSurface);
+    Vec3 plusNormal, minusNormal;
+    const float openPlus = RoomManager::castRoomRay(room, m.position, basisZ, probeDist,
+                                                    align ? &plusNormal : nullptr);
+    const float openMinus = RoomManager::castRoomRay(room, m.position, -basisZ, probeDist,
+                                                     align ? &minusNormal : nullptr);
     const bool hasWallSide = std::abs(openPlus - openMinus) > 1e-3f;
     bool flip = openPlus < openMinus - 1e-3f;
     if (!hasWallSide) {
@@ -299,28 +303,28 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
         basisZ = -basisZ;
     }
 
-    // Puzzle view 是贴在墙上的操作面板：不按 marker 的 thickness 推出来，
-    // 而是沿朝墙方向打射线，落到墙面后只往外抬一个很小的距离。这样面板
-    // 不会悬在墙前，也不会和墙共面导致 z-fighting。其他 sprite（道具、纸张、
-    // 时钟、文字卡等）继续沿用原来的 thickness 偏移。
-    const bool puzzleView =
-        findPuzzle(building, room->def.id, m.id) != nullptr;
-    float puzzleWallDist = probeDist;
-    if (puzzleView)
-        puzzleWallDist = castRoomRay(room, m.position, -basisZ, probeDist);
-    const bool snapPuzzleToWall =
-        puzzleView && puzzleWallDist < probeDist - 1e-3f;
+    // 机关面板和装饰贴花贴合最近的表面。上面的探测结果仍对应翻转前的法线。
+    const float surfaceDist = flip ? openPlus : openMinus;
+    const bool snapToSurface = surfaceDist < probeDist - 1e-3f
+        && (m.type == "DECAL" || puzzle || align);
 
-    MeshActor *actor = new MeshActor(meshID, false, room);
-
-    actor->setScale(scale);
+    MeshActor *actor = spriteQuad(room, stage, scale, w, h, materialID);
     Transform t;
-    if (snapPuzzleToWall) {
+    if (snapToSurface) {
+        const Vec3 hit = m.position - basisZ * surfaceDist;
+        // 倾斜的 PH（如四北地面）只提供贴花的朝向，平面由命中的三角面决定。
+        if (align) {
+            const Vec3 normal = flip ? plusNormal : minusNormal;
+            if (normal.dot(basisZ) > 0.9f) {
+                basisZ = normal;
+                basisY = basisZ.cross(basisX).normalized();
+                basisX = basisY.cross(basisZ);
+            }
+        }
         // 0.05 个模型源单位 ≈ scale=28 时的 1.4 世界单位，足够脱离墙面
         // 的深度精度，又不会在视觉上离开墙面。
-        constexpr float puzzleWallOffset = 0.05f;
-        const Vec3 wallPoint = m.position - basisZ * puzzleWallDist;
-        t.translation = (wallPoint + basisZ * puzzleWallOffset) * scale;
+        constexpr float surfaceOffset = 0.05f;
+        t.translation = (hit + basisZ * surfaceOffset) * scale;
     } else {
         // Box marker 的 position 在体积中心；道具卡要贴在朝向房间的那一面，
         // 否则会有一半埋在墙/洗手台里，被深度测试切掉。
@@ -329,10 +333,7 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
     }
     t.rotation = Mat3(basisX, basisY, basisZ);
     actor->setTransform(t);
-    actor->shaderConfigOverride =  ShaderConfig::UseAlphaBitmap
-                                   | ShaderConfig::DisableBackCulling;
-                                // | ShaderConfig::DisableMipmap
-
+    actor->shaderConfigOverride |= ShaderConfig::DisableBackCulling;
     return actor;
 }
 
@@ -384,25 +385,60 @@ static void offsetSpriteQuad(MeshActor *sprite, const float offset[3], float sca
 
 struct DoorAssetCacheEntry {
     QList<uint> meshIDs;
+    Vec3 lo, hi;
+    bool inferredRight = false;
 };
 static QHash<QString, DoorAssetCacheEntry> g_doorAssetCache;
 
-static QList<uint> doorAssetMeshIDs(const QString &assetPath, Stage3D *stage)
+static DoorAssetCacheEntry doorAsset(const QString &path, const RoomMarker &m, Stage3D *stage)
 {
-    QString key = QFileInfo(assetPath).canonicalFilePath();
-    if (key.isEmpty()) key = QFileInfo(assetPath).absoluteFilePath();
+    QString key = QFileInfo(path).canonicalFilePath();
+    if (key.isEmpty()) key = QFileInfo(path).absoluteFilePath();
+    // 同款门有不同宽度的门洞。按尺寸缓存网格，贴图仍按文件共享。
+    const bool fit = m.type == "DOOR" && m.width > 0 && m.height > 0;
+    if (fit)
+        key += QStringLiteral(":%1x%2").arg(m.width, 0, 'f', 3).arg(m.height, 0, 'f', 3);
     auto it = g_doorAssetCache.constFind(key);
-    if (it != g_doorAssetCache.constEnd()) return it.value().meshIDs;
+    if (it != g_doorAssetCache.constEnd()) return it.value();
 
-    GameObject *tmpl = stage->loadObj(assetPath, false);
-    if (tmpl == nullptr) return {};
-    QList<uint> ids = tmpl->forEach([](const MeshActor *a) { return a->meshID; });
-    delete tmpl;
-
+    std::unique_ptr<GameObject> tmpl(stage->loadObj(path, false));
     DoorAssetCacheEntry entry;
-    entry.meshIDs = ids;
+    if (!tmpl || !objectLocalBounds(tmpl.get(), entry.lo, entry.hi))
+        return {};
+
+    const Vec3 size = entry.hi - entry.lo;
+    const Vec3 center = (entry.lo + entry.hi) * 0.5f;
+    if (size.x < 1e-5f || size.y < 1e-5f)
+        return {};
+    double bias = 0;
+    tmpl->forEach([&](const MeshActor *actor) {
+        entry.meshIDs.append(actor->meshID);
+        Mesh mesh = actor->mesh;
+        for (Vertex &v : mesh.vertices) {
+            bias += v.pos.x - center.x;
+            if (fit) {
+                // 仅适配宽高，保留门板厚度、把手深度和烘焙 UV。
+                v.pos.x = (v.pos.x - center.x) * m.width / size.x;
+                v.pos.y = (v.pos.y - entry.lo.y) * m.height / size.y;
+                v.pos.z -= center.z;
+            }
+        }
+        if (fit) {
+            for (Triangle &tri : mesh.triangles) {
+                const Vec3 a = mesh.vertices[tri.vid[0]].pos;
+                tri.hardNormal = (mesh.vertices[tri.vid[1]].pos - a)
+                                     .cross(mesh.vertices[tri.vid[2]].pos - a).normalized();
+            }
+            stage->updateRuntimeMesh(actor->meshID, mesh);
+        }
+    });
+    if (fit) {
+        entry.lo = {-0.5f * m.width, 0, -0.5f * size.z};
+        entry.hi = { 0.5f * m.width, m.height, 0.5f * size.z};
+    }
+    entry.inferredRight = bias < 0;
     g_doorAssetCache.insert(key, entry);
-    return ids;
+    return entry;
 }
 
 // 电梯门占位：灰色长方体，沿 marker 的 basisX 方向平移打开。
@@ -456,7 +492,7 @@ static Door *createSlidingDoorFromMarker(Room *room, const RoomMarker &m,
     const int meshID = stage->addRuntimeMesh(
         grayDoorBox(width, height, thickness, ushort(materialID)));
 
-    Door *door = new Door(room);
+    Door *door = new Door(room->boundaryRoot);
     door->setKind(DoorKind::Door);
     door->setIdentity(room->def.id, m.id);
     // 电梯门：任何开门动作（召梯键、面板、玩家按 F）都停 5 秒后自动关。
@@ -495,62 +531,22 @@ static Door *createDoorFromMarker(Room *room, const RoomMarker &m,
         return nullptr;
     }
     const QString assetPath = QDir::cleanPath(QDir(roomDir).absoluteFilePath(m.asset));
-    const QList<uint> meshIDs = doorAssetMeshIDs(assetPath, stage);
-    if (meshIDs.isEmpty()) {
+    const auto asset = doorAsset(assetPath, m, stage);
+    if (asset.meshIDs.isEmpty()) {
         qWarning() << "door load failed:" << assetPath;
         return nullptr;
     }
 
     GameObject *doorMesh = new GameObject();
-    for (uint meshID : meshIDs)
+    for (uint meshID : asset.meshIDs)
         new MeshActor(meshID, false, doorMesh);
 
-    bool any = false;
-    float minX = 1e9f, maxX = -1e9f;
-    float minY = 1e9f, maxY = -1e9f;
-    float minZ = 1e9f, maxZ = -1e9f;
-    double sumX = 0.0;
-    int vertexCount = 0;
-    for (uint meshID : meshIDs) {
-        const Mesh &mesh = assetManager.getMeshes().at(meshID);
-        for (const Vertex &v : mesh.vertices) {
-            const float px = v.pos.x;
-            const float py = v.pos.y;
-            const float pz = v.pos.z;
-            if (!any) {
-                minX = maxX = px;
-                minY = maxY = py;
-                minZ = maxZ = pz;
-                any = true;
-            }
-            minX = std::min(minX, px); maxX = std::max(maxX, px);
-            minY = std::min(minY, py); maxY = std::max(maxY, py);
-            minZ = std::min(minZ, pz); maxZ = std::max(maxZ, pz);
-            sumX += px;
-            ++vertexCount;
-        }
-    }
-    if (!any) {
-        qWarning() << "door asset has no vertices:" << assetPath;
-        delete doorMesh;
-        return nullptr;
-    }
-
-    // 不再依赖 marker 的 L/R：门板左右对称，只有把手会多出一坨几何。
-    // 顶点均值偏向把手一侧，因此另一边就是门轴。
-    const float centerX = 0.5f * (minX + maxX);
-    const float meanX = vertexCount > 0
-        ? float(sumX / double(vertexCount)) : centerX;
-    const bool rightHinge = meanX < centerX;
-    qDebug() << "door hinge from centroid:" << QFileInfo(assetPath).fileName()
-             << "meanX" << meanX << "centerX" << centerX
-             << "hinge" << (rightHinge ? "right" : "left");
-
-    const Vec3 assetHinge = {rightHinge ? maxX : minX,
-                             minY,
-                             0.5f * (minZ + maxZ)};
-    const float leafWidth = m.width > 1e-5f ? m.width : (maxX - minX);
-    const float leafHeight = m.height > 1e-5f ? m.height : (maxY - minY);
+    // 非对称装饰会让顶点均值偏离把手，优先采用门型或 PH 指定的轴侧。
+    const bool rightHinge = m.side == "R" || (m.side != "L" && asset.inferredRight);
+    const Vec3 assetHinge = {rightHinge ? asset.hi.x : asset.lo.x,
+                             asset.lo.y, 0.5f * (asset.lo.z + asset.hi.z)};
+    const float leafWidth = m.width > 1e-5f ? m.width : asset.hi.x - asset.lo.x;
+    const float leafHeight = m.height > 1e-5f ? m.height : asset.hi.y - asset.lo.y;
     const Vec3 markerHinge = m.position
                            + m.basisX * ((rightHinge ? 0.5f : -0.5f) * leafWidth)
                            + m.basisY * (-0.5f * leafHeight);
@@ -561,7 +557,7 @@ static Door *createDoorFromMarker(Room *room, const RoomMarker &m,
                            rotateY(leafArm, -0.2f).dot(inward) ? 1.0f : -1.0f;
     const float openAngle = std::max(std::abs(m.openAngle), 0.2f) * openSign;
 
-    Door *door = new Door(room);
+    Door *door = new Door(room->boundaryRoot);
     door->setKind(m.type == "WIN" ? DoorKind::Window : DoorKind::Door);
     door->setIdentity(room->def.id, m.id);
     door->setHinge(markerHinge * scale, 0.0f, openAngle, 0.0f);
@@ -655,8 +651,10 @@ void RoomManager::updateRenderRooms(const QString &currentRoomId)
     if (current == nullptr) {
         // 不在任何房间时不裁掉房间，避免相机越界/调试时黑屏。
         m_renderRoomIds.clear();
+        m_prefetchRooms.clear();
         for (Room *room : m_roomOrder) {
             room->setRenderVisible(true);
+            room->boundaryRoot->setRenderVisible(true);
             m_renderRoomIds.push_back(room->def.id);
         }
         qWarning() << "render room fallback: current room not found:"
@@ -685,10 +683,39 @@ void RoomManager::updateRenderRooms(const QString &currentRoomId)
             visible.insert(link.lower);
     }
 
+    // 复用贴图预热的一跳邻域。只提交邻室的边界，不把整个邻室加入渲染集。
+    m_prefetchRooms.clear();
+    for (const QString &visId : visible) {
+        Room *vis = room(visId);
+        if (vis == nullptr)
+            continue;
+        for (Room *cand : m_roomOrder) {
+            if (cand == nullptr || visible.contains(cand->def.id))
+                continue;
+            if (cand->def.cell[2] == vis->def.cell[2]
+                && roomCellsManhattanAdjacent(cand->def, vis->def)) {
+                m_prefetchRooms.insert(cand->def.id);
+            }
+        }
+        for (const VerticalLinkDef &link : m_def.verticalLinks) {
+            if (!linkActive(link))
+                continue;
+            if (link.lower == visId && !visible.contains(link.upper))
+                m_prefetchRooms.insert(link.upper);
+            else if (link.upper == visId && !visible.contains(link.lower))
+                m_prefetchRooms.insert(link.lower);
+        }
+    }
+    QSet<QString> boundaries = visible | m_prefetchRooms;
+    for (const PortalDef &portal : m_def.portals) {
+        if (visible.contains(portal.toRoom))
+            boundaries.insert(portal.fromRoom);
+    }
     m_renderRoomIds.clear();
     for (Room *room : m_roomOrder) {
         const bool enabled = visible.contains(room->def.id);
         room->setRenderVisible(enabled);
+        room->boundaryRoot->setRenderVisible(boundaries.contains(room->def.id));
         if (enabled)
             m_renderRoomIds.push_back(room->def.id);
     }
@@ -716,36 +743,12 @@ void RoomManager::syncTextureStreaming(bool syncCurrentRoom)
     static constexpr int kMaxResidentRooms = 8;
     static constexpr qint64 kEvictCooldownMs = 5000;
 
-    // 1. 高优先级：当前可见渲染房间。
     QSet<QString> highRooms;
     for (const QString &id : m_renderRoomIds) {
         highRooms.insert(id);
         m_roomLastVisibleMs.insert(id, now);
     }
-
-    // 2. 预热环：与可见房间直接相邻（1 跳）的房间。
-    QSet<QString> prefetchRooms;
-    for (const QString &visId : highRooms) {
-        Room *vis = room(visId);
-        if (vis == nullptr)
-            continue;
-        for (Room *cand : m_roomOrder) {
-            if (cand == nullptr || highRooms.contains(cand->def.id))
-                continue;
-            if (cand->def.cell[2] == vis->def.cell[2]
-                && roomCellsManhattanAdjacent(cand->def, vis->def)) {
-                prefetchRooms.insert(cand->def.id);
-            }
-        }
-        for (const VerticalLinkDef &link : m_def.verticalLinks) {
-            if (!linkActive(link))
-                continue;
-            if (link.lower == visId && !highRooms.contains(link.upper))
-                prefetchRooms.insert(link.upper);
-            else if (link.upper == visId && !highRooms.contains(link.lower))
-                prefetchRooms.insert(link.lower);
-        }
-    }
+    const auto &prefetchRooms = m_prefetchRooms;
 
     // 3. LRU 保留池：高优先级 + 预热 + 仍在 5 秒冷却期内或总房间数未超上限的历史访问房间。
     QSet<QString> keepRooms = highRooms;
@@ -894,13 +897,23 @@ void RoomManager::refreshRoomSets()
         updateCollisionRooms(collisionId);
 }
 
+void RoomManager::resetVerticalLinks()
+{
+    m_inactiveLinks.clear();
+    for (const VerticalLinkDef &link : m_def.verticalLinks) {
+        if (!link.initiallyActive && (!link.enableEvent.isEmpty() || !link.disableEvent.isEmpty()))
+            m_inactiveLinks.insert(linkKey(link));
+    }
+    refreshRoomSets();
+}
+
 void RoomManager::bindLinkEvents()
 {
+    resetVerticalLinks();
     for (const VerticalLinkDef &link : m_def.verticalLinks) {
         if (link.enableEvent.isEmpty() && link.disableEvent.isEmpty())
             continue;
         const QString key = linkKey(link);
-        m_inactiveLinks.insert(key);
         if (!link.enableEvent.isEmpty()) {
             m_events.on(link.enableEvent, [this, key] {
                 if (m_inactiveLinks.remove(key))
@@ -1043,6 +1056,7 @@ void RoomManager::setFloorsRotated(bool rotated)
         }
     }
 
+    syncEastStairs();
     m_events.publish(QStringLiteral("floors.rotated"));
     qDebug() << "floors rotated:" << rotated;
 }
@@ -1254,7 +1268,8 @@ void RoomManager::createBlocker(Room *room, const RoomMarker &marker,
     const int meshID = m_stage->addRuntimeMesh(
         blockerBoxMesh(width, height, depth, ushort(materialID)));
 
-    auto *root = new GameObject(room);
+    auto *root = new GameObject(room->boundaryRoot);
+    root->setObjectName(marker.id);
     Transform local;
     local.translation = marker.position * m_def.scale;
     local.rotation = Mat3(marker.basisX, marker.basisY, marker.basisZ);
@@ -1276,6 +1291,20 @@ void RoomManager::createBlocker(Room *room, const RoomMarker &marker,
     qDebug() << "blocker:" << room->def.id << marker.id
              << "size" << width << height << depth
              << "collider" << colliderID;
+}
+
+// 魔方旋转后四东通往经理室，五东下方始终封闭。
+bool RoomManager::eastPassageOpen() const
+{
+    return !m_floorsRotated && m_worldState && m_worldState->hasFact("event.puzzle_3e.solved");
+}
+
+void RoomManager::syncEastStairs()
+{
+    setBlockerEnabled("room_2ecorridor", "2E_stairblock", !eastPassageOpen());
+    const bool activated = m_worldState && m_worldState->hasFact("event.puzzle_4e.solved");
+    setBlockerEnabled("room_4ecorridor", "4E_stairblock", !m_floorsRotated && !activated);
+    setBlockerEnabled("room_5ecorridor", "5E_stairblock", m_floorsRotated);
 }
 
 bool RoomManager::setBlockerEnabled(const QString &roomId,
@@ -1319,9 +1348,12 @@ void RoomManager::applyInteractionFacts(const WorldState &world)
                            + QLatin1Char('.') + target.id;
         if (!target.pickupItem.isEmpty()) {
             const bool taken = world.hasFact(QStringLiteral("taken.") + base);
-            target.collected = taken;
+            const PickupDef *pickup = findPickup(m_def, target.room->def.id, target.id);
+            const bool hidden = pickup && !pickup->requiresFact.isEmpty()
+                && !world.hasFact(pickup->requiresFact);
+            target.collected = taken || hidden;
             if (target.sprite != nullptr)
-                target.sprite->setRenderVisible(!taken);
+                target.sprite->setRenderVisible(!target.collected);
         }
         if (!target.story.isEmpty())
             target.storyPlayed = world.hasFact(QStringLiteral("flag.story.") + base);
@@ -1343,6 +1375,33 @@ bool RoomManager::roomPowered(const QString &roomId) const
 {
     const RoomLighting *lighting = m_roomLighting.value(roomId, nullptr);
     return lighting != nullptr && lighting->powered();
+}
+
+void RoomManager::attachDoorSprites(Room *room, const RoomMarker &m, Door *door)
+{
+    // 门扇上的字跟随铰链，使用独立材质，不改共享门模型或开门交互。
+    for (const PuzzleDef &def : m_def.puzzles) {
+        if (def.room != room->def.id || def.config.value("attachToDoor") != m.id)
+            continue;
+        const QJsonArray offset = def.config.value("leafOffset").toArray();
+        const QImage img = initialPuzzleSpriteImage(def);
+        if (offset.size() != 3 || img.isNull() || def.marker == m.id) {
+            qWarning() << "invalid door sprite:" << def.room << def.marker;
+            continue;
+        }
+        const int material = assetManager.addMaterial(img, true);
+        if (material < 0)
+            continue;
+        auto *sprite = spriteQuad(door, m_stage, m_def.scale, 1, 1, material);
+        // 偏移从关门时的 PH 中心沿其三个轴计算。背面翻转横轴，避免字镜像。
+        const float depth = float(offset[2].toDouble());
+        const float side = depth < 0 ? -1.0f : 1.0f;
+        const Vec3 pos = m.position + m.basisX * float(offset[0].toDouble())
+                         + m.basisY * float(offset[1].toDouble()) + m.basisZ * depth;
+        const Transform closed{pos * m_def.scale, Mat3(m.basisX * side, m.basisY, m.basisZ * side)};
+        sprite->setTransform(closed * door->getTransform().inverseTransform());
+        ensureInteractTarget(room, def.marker).sprite = sprite;
+    }
 }
 
 void RoomManager::createRoomObjects(Room *room)
@@ -1377,12 +1436,29 @@ void RoomManager::createRoomObjects(Room *room)
         if (const BlockerDef *blocker =
                 findBlocker(m_def, room->def.id, m.id)) {
             createBlocker(room, m, *blocker);
+            // 两个楼梯口在初始布局完全重合。复用四东 PH 的位置和尺寸，
+            // 五东的盖板独立挂在不旋转的楼层，不依赖额外导出。
+            if (m.id == QLatin1String("4E_stairblock")) {
+                if (Room *upper = this->room("room_5ecorridor")) {
+                    const Transform relative = room->getGlobalTransform()
+                                             * upper->getGlobalTransform().inverseTransform();
+                    RoomMarker cover = m;
+                    cover.id = "5E_stairblock";
+                    cover.position = m.position * relative.rotation + relative.translation / scale;
+                    cover.basisX = m.basisX * relative.rotation;
+                    cover.basisY = m.basisY * relative.rotation;
+                    cover.basisZ = m.basisZ * relative.rotation;
+                    createBlocker(upper, cover, *blocker);
+                }
+            }
             continue;
         }
 
-        if (m.type == "SPR") {
+        if (m.type == "SPR" || m.type == "DECAL") {
             MeshActor *sprite = createSpriteActor(room, m, roomDir, scale, m_stage,
                                                   roomCenter, m_def, m_itemDb);
+            if (m.type == "DECAL")
+                continue;
             // 缺贴图的 SPR 按约定隐藏：createSpriteActor 返回 nullptr，
             // 这里不建 InteractTarget，玩家不会瞄到隐形交互物。
             if (sprite != nullptr) {
@@ -1392,23 +1468,7 @@ void RoomManager::createRoomObjects(Room *room)
                 if (textSprite == nullptr || textSprite->interactive) {
                     InteractTarget &target = ensureInteractTarget(room, m.id);
                     target.sprite = sprite;
-                    if (const ClockDef *clock = findClock(m_def, room->def.id, m.id)) {
-                        int displayHour = clock->hour % 12;
-                        if (displayHour <= 0)
-                            displayHour += 12;
-                        const int displayMinute = ((clock->minute % 60) + 60) % 60;
-                        target.prompt = clock->prompt.isEmpty()
-                            ? QStringLiteral("查看 时钟") : clock->prompt;
-                        target.notice = clock->notice.isEmpty()
-                            ? QStringLiteral("时钟显示 %1:%2。")
-                                  .arg(displayHour)
-                                  .arg(displayMinute, 2, 10, QLatin1Char('0'))
-                            : clock->notice;
-                        qDebug() << "clock:" << m.id
-                                 << "source" << m.position.to_string().c_str()
-                                 << "world" << roomSourceToWorld(room, m.position).to_string().c_str()
-                                 << "time" << clock->hour << clock->minute;
-                    } else if (textSprite != nullptr) {
+                    if (textSprite != nullptr) {
                         target.prompt = textSprite->prompt.isEmpty()
                             ? QStringLiteral("查看 提示") : textSprite->prompt;
                         target.notice = textSprite->notice.isEmpty()
@@ -1434,6 +1494,8 @@ void RoomManager::createRoomObjects(Room *room)
                     target.door = door;
                     // 门板打开后会移开，门口的固定 hotspot 继续负责关窗/翻窗。
                     target.hotspot = addHotspot(m);
+
+                    attachDoorSprites(room, m, door);
                 }
             } else if (!elevatorDoor) {
                 qWarning() << "door marker degraded to hotspot:" << m.name;
@@ -1516,14 +1578,25 @@ bool RoomManager::loadBuilding(const QString &path)
     setupFloorRotation(cellSize, anchorCell, anchorMin);
 
     for (Room *room : m_roomOrder) {
+        room->boundaryRoot = new GameObject(room->parent());
+        room->boundaryRoot->setTransform(room->getTransform());
         const Vec3 wmin = roomSourceToWorld(room, room->localMin);
         const Vec3 wmax = roomSourceToWorld(room, room->localMax);
         qDebug() << "room world bounds:" << room->def.id
                  << wmin.to_string().c_str() << wmax.to_string().c_str();
     }
 
-    for (Room *room : m_roomOrder)
+    for (Room *room : m_roomOrder) {
         createRoomObjects(room);
+        // 门和拾取物也在同一束光内，保留各自的 alpha 裁剪等标志。
+        if (room->def.flashlightOnly) {
+            auto markDark = [](MeshActor *actor) {
+                actor->shaderConfigOverride |= ShaderConfig::FlashlightSurface;
+            };
+            room->forEach(markDark);
+            room->boundaryRoot->forEach(markDark);
+        }
+    }
 
     // 只有登记了 *_lit 材质对的房间才需要电光控制器。
     for (Room *room : m_roomOrder) {
@@ -1594,14 +1667,37 @@ bool RoomManager::loadBuilding(const QString &path)
     m_doorSystem.bindStates(m_def.doorStates);
     bindConnections();
     bindLinkEvents();
+    // 仅在暗线剧情确认进入下一轮时触发（_17_AnXian 第 9 段）。
+    m_events.on("loop.advanced", [this] {
+        if (!m_worldState)
+            return;
+        m_worldState->advanceLoop();
+        auto *wall = findInteractableById("loopcount");
+        if (wall && wall->puzzle)
+            wall->puzzle->refreshWorldState();
+    });
+    m_events.on("puzzle_computer.solved", [this] {
+        auto *cube = findInteractableById("puzzle_cube");
+        if (cube && cube->puzzle)
+            cube->puzzle->refreshWorldState();
+    });
+    m_events.on("puzzle_3e.solved", [this] { syncEastStairs(); });
+    m_events.on("puzzle_4e.solved", [this] { syncEastStairs(); });
+    syncEastStairs();
 
     // 电流机关（405 面板）解开后给更衣室断电；只做这一次，直接按房间 id 挂。
     m_events.on(QStringLiteral("puzzle_electro.solved"), [this] {
         setRoomPowered(QStringLiteral("room_locker"), false);
     });
-    const bool electroSolved = m_worldState != nullptr
-        && m_worldState->hasFact(QStringLiteral("event.puzzle_electro.solved"));
-    setRoomPowered(QStringLiteral("room_locker"), !electroSolved);
+    // _6_End1 第 3 段在原地切换到暗线，保留本轮已经拾取的其它道具。
+    m_events.on("story._6_End1:module_1.finished", [this] {
+        if (m_worldState)
+            applyInteractionFacts(*m_worldState);
+    });
+    if (m_worldState)
+        applyInteractionFacts(*m_worldState);
+    else
+        setRoomPowered(QStringLiteral("room_locker"), true);
 
     qDebug() << "room grid cell size:" << cellSize.x << cellSize.y << cellSize.z
              << "rooms:" << m_roomOrder.size();
@@ -1610,6 +1706,7 @@ bool RoomManager::loadBuilding(const QString &path)
 
 void RoomManager::resetPuzzles()
 {
+    resetVerticalLinks();
     for (InteractTarget &target : m_interactables)
         target.puzzle = nullptr;
     qDeleteAll(m_puzzles);
@@ -1621,7 +1718,9 @@ void RoomManager::createPuzzles(bool adjustSprites)
 {
     m_dynamicCodes.clear();
 
-    // Puzzle 只是给现有 SPR target 附加配置和状态，不额外生成场景对象。
+    // sharedWith 指向主入口的实例名。第二遍再绑定，配置顺序不影响存档键。
+    QHash<QString, Puzzle *> owners;
+    QList<QPair<InteractTarget *, QString>> aliases;
     for (const PuzzleDef &def : m_def.puzzles) {
         Room *puzzleRoom = room(def.room);
         InteractTarget *target = nullptr;
@@ -1638,11 +1737,6 @@ void RoomManager::createPuzzles(bool adjustSprites)
             continue;
         }
 
-        Puzzle *puzzle = createPuzzle(def, target->sprite);
-        if (puzzle == nullptr)
-            continue;
-        puzzle->setWorldState(m_worldState);
-
         // marker 只是占位；需要时按配置把世界 sprite 对到实际模型尺寸/表面。
         if (adjustSprites && target->sprite != nullptr) {
             if (def.spriteSize[0] > 0.0f || def.spriteSize[1] > 0.0f)
@@ -1653,9 +1747,23 @@ void RoomManager::createPuzzles(bool adjustSprites)
                 offsetSpriteQuad(target->sprite, def.spriteOffset, m_def.scale);
         }
 
-        // 具体 puzzle 自己决定 3D 世界里长什么样。
-        puzzle->applyWorldAppearance(target->sprite);
-
+        const float range = float(def.config.value("interactRange").toDouble());
+        if (range > 0)
+            target->maxInteractDistance = range * m_def.scale;
+        const QString owner = def.config.value("sharedWith").toString();
+        if (!owner.isEmpty()) {
+            aliases.append({target, owner});
+            continue;
+        }
+        Puzzle *puzzle = createPuzzle(def, target->sprite);
+        if (puzzle == nullptr)
+            continue;
+        puzzle->setWorldState(m_worldState);
+        const QString instance = def.config.value("instance").toString();
+        if (instance.isEmpty())
+            puzzle->applyWorldAppearance(target->sprite);
+        else
+            owners.insert(instance, puzzle);
         target->puzzle = puzzle;
         m_puzzles.push_back(puzzle);
         const QString codeId = puzzle->codeId();
@@ -1674,5 +1782,17 @@ void RoomManager::createPuzzles(bool adjustSprites)
         }
         puzzle->bindDynamicCodes(&m_dynamicCodes);
         qDebug() << "puzzle:" << def.room << def.marker << "kind" << def.kind;
+    }
+    for (const auto &[target, owner] : aliases) {
+        Puzzle *puzzle = owners.value(owner);
+        if (!puzzle || !puzzle->bindSprite(target->id, target->sprite)) {
+            qWarning() << "invalid shared puzzle marker:" << owner << target->id;
+            continue;
+        }
+        target->puzzle = puzzle;
+    }
+    for (Puzzle *puzzle : owners) {
+        puzzle->prepareSurfaces(m_stage);
+        puzzle->refreshWorldState();
     }
 }

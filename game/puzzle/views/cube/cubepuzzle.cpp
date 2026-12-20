@@ -3,6 +3,8 @@
 #include "cubeart.h"
 #include "cubeview.h"
 #include "dynamiccodes.h"
+#include "worldstate.h"
+#include "computer/computer.h"
 
 #include <QDebug>
 #include <QJsonArray>
@@ -52,6 +54,8 @@ CubePuzzle::CubePuzzle(const PuzzleDef &def, MeshActor *sprite, QObject *parent)
 
 QString CubePuzzle::debugStateText() const
 {
+    if (locked())
+        return QStringLiteral("Locked");
     switch (m_stage) {
     case Turn:  return QStringLiteral("Solved");
     case Reset: return QStringLiteral("Solved, rotated");
@@ -141,6 +145,7 @@ void CubePuzzle::handleCell(int button)
                                      : QStringLiteral("01234567");
     if (sequenceText() == target) {
         m_stage = Turn;
+        emit eventPublished(QStringLiteral("cube.solved"));
         sendState();
         return;
     }
@@ -196,13 +201,22 @@ void CubePuzzle::showFeedback(const QString &text, int durationMs)
     });
 }
 
+bool CubePuzzle::locked() const
+{
+    return worldState() && worldState()->hasFact("event.puzzle_computer.solved");
+}
+
 PuzzleView *CubePuzzle::createView(QWidget *parent)
 {
+    if (locked())
+        return createSecurityWarningView(parent);
     auto *view = new CubeView(parent);
     m_view = view;
 
     connect(view, &PuzzleView::viewEvent, this,
             [this](const PuzzleViewEvent &event) {
+        if (locked())
+            return;
         if (event.type == QLatin1String(CubeViewEvents::Cell)) {
             bool ok = false;
             const int button = event.payload.value(
@@ -228,6 +242,10 @@ void CubePuzzle::applyWorldAppearance(MeshActor *sprite)
     if (sprite == nullptr)
         return;
 
+    if (locked()) {
+        setWorldTexture(securityWarningImage());
+        return;
+    }
     QVector<bool> pressed;
     pressed.reserve(ButtonCount);
     for (int i = 0; i < ButtonCount; ++i)
@@ -238,6 +256,8 @@ void CubePuzzle::applyWorldAppearance(MeshActor *sprite)
 
 void CubePuzzle::refreshWorldState()
 {
+    if (locked())
+        m_stage = Turn;
     applyWorldAppearance(m_sprite);
     // 读档时楼层旋转状态跟着 stage 走；事件在玩家落位之前触发。
     const QString event = m_stage == Reset ? m_turnedEvent : m_resetEvent;

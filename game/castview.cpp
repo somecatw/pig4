@@ -3,16 +3,21 @@
 #include <QDir>
 #include <QFile>
 #include <QFont>
-#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QTextBlockFormat>
+#include <QTextCursor>
 #include <QTextStream>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+
+namespace {
+constexpr qreal columnWidth = 0.46;
+}
 
 CastView::CastView(const QString &cgDirectory,
                    const QString &castFilePath,
@@ -23,6 +28,12 @@ CastView::CastView(const QString &cgDirectory,
     setObjectName(QStringLiteral("castView"));
     setAttribute(Qt::WA_OpaquePaintEvent, true);
     setFocusPolicy(Qt::StrongFocus);
+
+    m_credits.setUndoRedoEnabled(false);
+    m_credits.setDocumentMargin(0);
+    QTextOption option;
+    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    m_credits.setDefaultTextOption(option);
 
     if (!cgDirectory.isEmpty())
         m_logo.load(QDir(cgDirectory).filePath(QStringLiteral("logo.png")));
@@ -55,9 +66,7 @@ CastView::CastView(const QString &cgDirectory,
         m_spinAngle = std::fmod(m_spinAngle + 0.54, 360.0);
         m_scrollY -= 1.2;
 
-        const qreal lineHeight = 36.0;
-        const qreal totalHeight = m_lines.size() * lineHeight;
-        if (!m_lines.isEmpty() && m_scrollY + totalHeight < -40.0) {
+        if (m_credits.isEmpty() || m_scrollY + m_credits.size().height() < -40.0) {
             stop();
             emit finished();
             return;
@@ -68,15 +77,44 @@ CastView::CastView(const QString &cgDirectory,
 
 void CastView::reloadCastText()
 {
-    m_lines.clear();
+    m_credits.clear();
+    m_credits.setTextWidth(width() * columnWidth);
     if (m_castFilePath.isEmpty())
         return;
     QFile file(m_castFilePath);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
         return;
     QTextStream in(&file);
-    while (!in.atEnd())
-        m_lines.append(in.readLine());
+    QTextCursor cursor(&m_credits);
+    bool first = true;
+    while (!in.atEnd()) {
+        const QString raw = in.readLine();
+        const QString line = raw.trimmed();
+        // 缩进表示署名下的小字。只有空白的行仍保留原来的段间距。
+        const bool note = !line.isEmpty() && raw.front().isSpace();
+        QFont face = font();
+        face.setPixelSize(note ? 16 : 22);
+        QTextCharFormat style;
+        style.setFont(face);
+        style.setForeground(note ? QColor(169, 173, 184) : QColor(235, 235, 240));
+
+        QTextBlockFormat block;
+        block.setAlignment(Qt::AlignCenter);
+        block.setLineHeight(note ? 24 : 36, QTextBlockFormat::FixedHeight);
+        if (first) {
+            cursor.setBlockFormat(block);
+            first = false;
+        } else {
+            cursor.insertBlock(block, style);
+        }
+        cursor.insertText(line, style);
+    }
+}
+
+void CastView::resizeEvent(QResizeEvent *evt)
+{
+    QWidget::resizeEvent(evt);
+    m_credits.setTextWidth(width() * columnWidth);
 }
 
 void CastView::start()
@@ -128,26 +166,8 @@ void CastView::paintEvent(QPaintEvent *)
     }
 
     // 右侧：自下而上滚动的 Cast 文本（内容来自 assets/story/cast.txt）
-    if (!m_lines.isEmpty()) {
-        const QRectF rightArea(width() * 0.50, 0.0, width() * 0.46, height());
-        p.save();
-        p.setClipRect(rightArea);
-        QFont font = p.font();
-        font.setPixelSize(22);
-        p.setFont(font);
-        p.setPen(QColor(235, 235, 240));
-
-        constexpr qreal lineHeight = 36.0;
-        qreal y = m_scrollY;
-        for (const QString &line : m_lines) {
-            if (y + lineHeight >= 0.0 && y <= height()) {
-                p.drawText(QRectF(rightArea.left(), y, rightArea.width(), lineHeight),
-                           Qt::AlignCenter, line);
-            }
-            y += lineHeight;
-        }
-        p.restore();
-    }
+    p.translate(width() * 0.50, m_scrollY);
+    m_credits.drawContents(&p, QRectF(0, -m_scrollY, m_credits.textWidth(), height()));
 }
 
 void CastView::keyPressEvent(QKeyEvent *evt)

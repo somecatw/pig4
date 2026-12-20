@@ -1,0 +1,40 @@
+{
+  "room": "room_lounge",
+  "markers": [
+    {
+      "name": "PH_SPR_puzzle_shards",
+      "type": "SPR",
+      "id": "puzzle_shards",
+      "position": [
+        119.2213,
+        11.782,
+        643.2852
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "puzzle_shards",
+      "texture": "",
+      "billboard": false
+    }
+  ]
+}

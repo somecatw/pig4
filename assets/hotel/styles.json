@@ -2,12 +2,28 @@
   "doors": {
     "default": {
       "scene": "shared/props/door_9_engine.obj",
+      "variants": ["1", "4", "6", "9"],
       "openAngle": 1.57
     },
+    "1": { "scene": "shared/door_1_engine.obj", "hinge": "R", "openAngle": 1.57 },
+    "4": { "scene": "shared/door_4_engine.obj", "hinge": "R", "openAngle": 1.57 },
+    "6": { "scene": "shared/door_6_engine.obj", "hinge": "R", "openAngle": 1.57 },
     "9": {
       "scene": "shared/props/door_9_engine.obj",
+      "hinge": "R",
       "openAngle": 1.57
-    }
+    },
+    "5N_secret": { "scene": "shared/props/door_green_engine.obj", "openAngle": 1.57 },
+    "study_gym": { "scene": "shared/props/door_green_engine.obj", "openAngle": 1.57 },
+    "power_3n": { "scene": "shared/props/door_iron_engine.obj", "openAngle": 1.57 },
+    "6N_lab": { "scene": "shared/props/door_iron_engine.obj", "openAngle": 1.57 },
+    "lab_doc": { "scene": "shared/props/door_iron_engine.obj", "openAngle": 1.57 }
+  },
+  "decals": {
+    "puzzle_angel": { "image": "puzzle_angel.png", "size": [10.78, 15.4] },
+    "5_eq_10": { "image": "5_eq_10.png", "size": [14, 6] },
+    "papers1": { "image": "papers.png", "size": [32, 32] },
+    "papers2": { "image": "papers.png", "size": [32, 32], "rotate": 103 }
   },
   "windows": {
     "default": {

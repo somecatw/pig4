@@ -100,10 +100,10 @@
         30.0
       ],
       "thickness": 4.0,
-      "side": "",
+      "side": "R",
       "openAngle": 1.57,
-      "style": "default",
-      "asset": "../shared/props/door_9_engine.obj"
+      "style": "6",
+      "asset": "../shared/door_6_engine.obj"
     }
   ]
 }

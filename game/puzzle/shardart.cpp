@@ -14,6 +14,9 @@ const QColor kShardPink(0xf0, 0x6e, 0xa9);
 const QColor kShardBlue(0x00, 0x00, 0xff);
 const QColor kShardOrange(0xff, 0x66, 0x00);
 const QColor kShardCyan(0x00, 0xff, 0xff);
+const QColor kShardGreen(0x00, 0xff, 0x00);
+const QColor kShardPurple(0x99, 0x00, 0xff);
+const QColor kShardSkyBlue(0x00, 0x66, 0xff);
 const QColor kPanelPink(0xd9, 0x8c, 0x99);
 const QColor kOutline(0x2c, 0x24, 0x26);
 
@@ -37,6 +40,52 @@ const QColor &orangeColor()
 const QColor &cyanColor()
 {
     return kShardCyan;
+}
+
+const QColor &greenColor() { return kShardGreen; }
+
+// Flash 元件 335、337、339、341 的红黄紫绿碎片共用 1:2 的直角三角形。
+static void drawTriangle(QPainter &p, const QRectF &box, const QColor &color)
+{
+    p.setPen(QPen(kOutline, box.height() * 0.018));
+    p.setBrush(color);
+    p.drawPolygon(QPolygonF{box.topLeft(), box.topRight(), box.bottomLeft()});
+}
+
+void drawGreenShard(QPainter &p, const QRectF &box)
+{
+    drawTriangle(p, box, kShardGreen);
+}
+
+void drawSkyBlueShard(QPainter &p, const QRectF &box)
+{
+    p.setPen(QPen(kOutline, box.height() * 0.035));
+    p.setBrush(kShardSkyBlue);
+    p.drawRect(box);
+}
+
+static QImage triangleIcon(const QColor &color)
+{
+    QImage img(256, 256, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::transparent);
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing);
+    drawTriangle(p, QRectF(82, 36, 92, 184), color);
+    return img;
+}
+
+QImage redIcon() { return triangleIcon(Qt::red); }
+QImage yellowIcon() { return triangleIcon(Qt::yellow); }
+QImage greenIcon() { return triangleIcon(kShardGreen); }
+QImage purpleIcon() { return triangleIcon(kShardPurple); }
+
+QImage skyBlueIcon()
+{
+    QImage img(256, 256, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::transparent);
+    QPainter p(&img);
+    drawSkyBlueShard(p, QRectF(62, 62, 132, 132));
+    return img;
 }
 
 QRectF pinkPanelTriangleBox(qreal panelSize)

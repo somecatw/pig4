@@ -19,7 +19,8 @@ struct ShaderConfig{
         DisableBackCulling = 0x0010,
         DisableMipmap      = 0x0020,
         UseTrilinearSample = 0x0040,
-        Highlight          = 0x0080;
+        Highlight          = 0x0080,
+        FlashlightSurface  = 0x0100;
 };
 
 struct Vertex{
@@ -187,6 +188,8 @@ struct CameraInfo{
     Vec3 screenSize;
     float focalLength;
     LocalFrame frame;
+    // 同轴手电筒的半亮距离，世界单位。0 表示关灯。
+    float flashlightRange = 0.0f;
 };
 
 // 视锥的 5 个平面（near + 四个侧面，没有 far），内部为 (p - point)·normal >= 0。

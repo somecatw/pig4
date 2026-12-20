@@ -8,7 +8,7 @@
       "position": [
         81.7165,
         15.0,
-        440.6758
+        440.6009
       ],
       "basisX": [
         1.0,
@@ -30,10 +30,10 @@
         30.0
       ],
       "thickness": 4.0,
-      "side": "",
+      "side": "R",
       "openAngle": 1.57,
-      "style": "default",
-      "asset": "../shared/props/door_9_engine.obj"
+      "style": "4",
+      "asset": "../shared/door_4_engine.obj"
     },
     {
       "name": "PH_DOOR_kitchen_pool",
@@ -42,7 +42,7 @@
       "position": [
         29.95555,
         15.0,
-        365.54255
+        365.4676
       ],
       "basisX": [
         0.0,
@@ -60,14 +60,14 @@
         0.0
       ],
       "size": [
-        14.5999,
+        14.6,
         30.000014
       ],
       "thickness": 4.000002,
-      "side": "",
+      "side": "R",
       "openAngle": 1.57,
-      "style": "default",
-      "asset": "../shared/props/door_9_engine.obj"
+      "style": "6",
+      "asset": "../shared/door_6_engine.obj"
     },
     {
       "name": "PH_SPR_char_kitchen",
@@ -76,7 +76,7 @@
       "position": [
         33.4944,
         18.3772,
-        398.2674
+        398.1925
       ],
       "basisX": [
         0.0,

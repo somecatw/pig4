@@ -106,7 +106,8 @@ QImage passwordPanelImage(const QStringList &keys, int columns,
                           const QString &input,
                           const QString &clearKey,
                           const QString &backspaceKey,
-                          const QString &submitKey)
+                          const QString &submitKey,
+                          const QString &displayText)
 {
     const QSize size = passwordPanelSize();
     const QSizeF panelSize(size);
@@ -162,7 +163,14 @@ QImage passwordPanelImage(const QStringList &keys, int columns,
     painter.drawRect(display.adjusted(4, 4, -4, -4));
 
     // 每个输入字符画一个绿色符号；最多绘制能放进屏幕的数量。
-    if (!input.isEmpty()) {
+    if (!displayText.isEmpty()) {
+        QFont font(QStringLiteral("Consolas"));
+        font.setBold(true);
+        font.setPixelSize(int(display.height() * 0.72));
+        painter.setFont(font);
+        painter.setPen(QColor(0x18, 0xff, 0x2a));
+        painter.drawText(display, Qt::AlignCenter, displayText);
+    } else if (!input.isEmpty()) {
         const int count = input.size();
         qreal glyph = display.height() * 0.46;
         const qreal maxWidth = display.width() * 0.82;

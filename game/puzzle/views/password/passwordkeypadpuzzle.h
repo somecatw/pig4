@@ -13,8 +13,9 @@ public:
     explicit PasswordKeypadPuzzle(const PuzzleDef &def, MeshActor *sprite,
                                   QObject *parent = nullptr);
 
-    bool targetable() const override { return !m_solved; }
-    QString promptText(const QString &) const override { return m_prompt; }
+    bool targetable() const override { return !m_solved || !m_solvedDisplay.isEmpty(); }
+    QString promptText(const QString &) const override { return m_solved ? QStringLiteral("查看密码器") : m_prompt; }
+    void interact(const QString &selectedItemId) override;
     QString debugStateText() const override;
 
     PuzzleView *createView(QWidget *parent) override;
@@ -30,8 +31,8 @@ private:
     QString m_backspaceKey;
     QString m_submitKey;
     QString m_solution;
-    // 可选前置：对应 event.<requireEvent> 事实存在前，密码一律判错。
-    QString m_requireEvent;
+    QJsonValue m_requirement;
+    QString m_solvedDisplay;
     QString m_event;
     QString m_solvedText;
     QString m_errorText;

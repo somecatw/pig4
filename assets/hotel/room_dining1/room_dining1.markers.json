@@ -1,0 +1,189 @@
+{
+  "room": "room_dining1",
+  "markers": [
+    {
+      "name": "PH_SPR_item_key2",
+      "type": "SPR",
+      "id": "item_key2",
+      "position": [
+        610.5233,
+        16.083025,
+        394.1287
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        -0.258817,
+        0.965926,
+        0.0
+      ],
+      "basisZ": [
+        -0.965926,
+        -0.258817,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.00007
+      ],
+      "thickness": 0.999996,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "item_key2",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_char_sofa",
+      "type": "SPR",
+      "id": "char_sofa",
+      "position": [
+        659.6284,
+        16.1682,
+        380.0994
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "char_sofa",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_TRIG_napoleon1",
+      "type": "TRIG",
+      "id": "napoleon1",
+      "position": [
+        564.5,
+        21.5,
+        366.5
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        3.0
+      ],
+      "thickness": 0.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "napoleon1",
+      "halfSize": [
+        1.0,
+        1.5,
+        0.0
+      ]
+    },
+    {
+      "name": "PH_TRIG_napoleon2",
+      "type": "TRIG",
+      "id": "napoleon2",
+      "position": [
+        564.5,
+        21.5,
+        395.4
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        3.0
+      ],
+      "thickness": 0.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "napoleon2",
+      "halfSize": [
+        1.0,
+        1.5,
+        0.0
+      ]
+    },
+    {
+      "name": "PH_TRIG_napoleon3",
+      "type": "TRIG",
+      "id": "napoleon3",
+      "position": [
+        564.5,
+        21.5,
+        422.5
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        3.0
+      ],
+      "thickness": 0.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "napoleon3",
+      "halfSize": [
+        1.0,
+        1.5,
+        0.0
+      ]
+    }
+  ]
+}

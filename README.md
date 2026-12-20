@@ -31,6 +31,16 @@ cmd /c '"D:\Visual Studio\VC\Auxiliary\Build\vcvars64.bat" > nul & cmake --build
 Qt 6.8.3 MSVC 需要 `E:\qtlib\6.8.3\msvc2022_64\bin` 在 `PATH` 中。首次配置建议用
 `CMakePresets.json` 里的 `msvc-release`，保证 `/utf-8` 被 CMake 检测到。
 
+给测试者的 Windows 版本使用独立目录 `build/playtest`。在 MSVC x64 开发者终端中运行
+
+```powershell
+cmake --preset msvc-playtest -DCMAKE_PREFIX_PATH=E:/qtlib/6.8.3/msvc2022_64
+cmake --build --preset msvc-playtest --parallel
+```
+
+这个预设启用 `PIG4_DISABLE_CHEATS`，编译时移除 Z 穿墙和 X 解锁快捷键，并用
+`PIG4_WINDOWS_CONSOLE=OFF` 隐藏控制台。常用的 `msvc-release` 保留这两个快捷键和控制台。
+
 MSVC 的 `/showIncludes` 前缀会按当前控制台代码页输出 GBK 或 UTF-8，Qt Creator
 和终端可能不同，Ninja 只记一种前缀就会静默丢掉头文件依赖。CMake 会通过
 `tools/msvc_deps_wrapper.py` 统一成 ASCII 前缀，所以配置时需要能找到
@@ -41,6 +51,7 @@ MSVC 的 `/showIncludes` 前缀会按当前控制台代码页输出 GBK 或 UTF-
 `WASD` 移动，鼠标拖动转视角，`Space` 跳跃，`F` 交互；`Q/E` 切换物品，
 `1–5` 切换背包页，`R` 查看当前选中道具，`M` 打开楼层平面图。钥匙锁必须先把对应钥匙切为当前
 选中物品，准星提示才会变成 `[F] 用 <key> 开锁`；F 只开锁，再按一次 F 才开门。
+选中放大镜，将准星移到空处，按 `F` 搜索当前房间。搜索耗时一秒，需要先找到相应线索。
 按 `F3` 打开 Minecraft 风格调试叠层，显示相机世界坐标、朝向、准星命中的
 交互目标/场景网格和命中点坐标，以及当前房间 cell、room render set、渲染
 房间数量，以及 front clip / 投影 / 分箱 / tile 光栅化各阶段耗时和线程数。
@@ -131,15 +142,39 @@ PIG4_LOAD=build/test_save.json   # 启动时读档
 
 ## Story
 
-第一版剧情界面本身不运镜，只在 3D 场景下方显示说话人和一条文本；个别
-剧情命令可以传送玩家（例如 `teleport`）。剧情期间移动、交互和背包
-拖放被冻结，但 3D 场景继续渲染。
+片尾署名在 [assets/story/cast.txt](assets/story/cast.txt)，每次播放时重新读取。
+普通行显示为大字。说明行开头留空格或 Tab，就会用浅灰小字居中显示。
+长句自动换行，空行保留间距。例如
+
+```text
+Somecat
+  古法编程
+```
+
+启动时设置 `PIG4_OPEN_CAST=1` 可直接预览，按 Esc 回到标题页。
+
+剧情期间移动、交互和背包拖放被冻结，3D 场景继续渲染。
+`setCamera` 临时切镜，剧情结束恢复玩家视角。`teleport` 则实际移动玩家。
+
+复杂剧情按原作的 plot 拆分，每个 C++ 文件管理多个 module。参见
+[`MeetShadowPlot`](game/story/plots/meetshadow.cpp) 和 [剧情接口](game/story/storyplot.h)。
+
+1. 在 `StoryDirector` 注册 plot。用 `events()` 声明订阅，`onEvent()` 响应事件，
+   `checkRoom()` 检查房间及道具条件。进房、背包变化、剧情结束都可能触发复查。
+   需要区分从哪一侧过门时用 `onPassage(from, to, world)`。步行跨房间或翻窗抵达后，
+   它在 `checkRoom()` 前执行。飞行调试、读档、剧情传送和临时切镜不触发。
+   参见 [胥洋回访](game/story/plots/xuyang.cpp) 和 [赶回 301](game/story/plots/meetshadow.cpp)。
+2. 返回模块名与一次性标记 `trigger.*`，可重复的剧情留空标记。迁移时沿用旧存档的标记。
+3. `compose()` 用 `StorySequence` 编排台词、立绘、切镜与操作。需要临场判断时，
+   用 `action()` 放入回调，按值捕获所需参数，播放到该步骤才修改世界。
+4. C++ 和 JSON 共用 `StoryView`。手动播放时先找 C++ 模块，未迁移的模块仍从 JSON 读取。
 
 - 有说话人时逐字打出（打字机效果），旁白整行直接显示；打字过程中按推进键先
   补全当前整行，再按一次进入下一行。
 - 点击画面、`Space`、`F` 或回车推进；最后一行的下一次推进结束剧情。
-- 右上角“快进”按钮和 `Esc` 切换 **8 倍速自动播放**（打字机、立绘/CG 淡入淡出
-  同步提速 8×）；再次点按钮、按 `Esc` 或点击画面可取消快进。
+- 右下角绿色箭头和 `Esc` 切换 **8 倍速自动播放**。打字机、立绘和 CG 时间轴
+  同步提速，普通 CG 淡入淡出保持原速。再次点按钮、按 `Esc` 或点击画面可取消快进。
+- 8 倍速和同步跳过都会执行沿途的剧情操作，遇到 `select` 停下来等玩家选择。
 - 剧情层自底向上为 **CG / 黑白屏层 → 立绘层 → 对话框与快进按钮**；立绘按
   AVG 比例（1.25×）显示，两人及以上同屏时在对话框顶上显示白色说话人指示三角
   并轻微压暗非说话人。
@@ -147,15 +182,25 @@ PIG4_LOAD=build/test_save.json   # 启动时读档
   手写脚本放在 `assets/story/custom/<plotId>.json`（一个 plot 一个文件），
   按 `<plotId>` / `<module>` 覆盖同名内容，并可以包含我们自己的命令步骤。
 - 命令表在 `StoryDirector::handleCommand()`，目前支持：
-  - `teleport x y z [lookX lookY lookZ]`：直接传送到世界坐标；可选的三个
-    look 参数用来指定朝向，不写则保留当前朝向。
-  - `setCamera x y z lookX lookY lookZ` / `resetCamera`：临时切到指定剧情机位，
+  - `teleport x y z [lookX lookY lookZ [roomId]]` 传送玩家。省略目标时保留原朝向。
+    `teleport` 和 `setCamera` 默认使用世界坐标，第七项指定房间时使用该房间的 OBJ 坐标。
+  - `setCamera x y z lookX lookY lookZ [roomId]` / `resetCamera` 临时切到指定剧情机位，
     不改变玩家实际站位，剧情结束时自动恢复（若期间执行了 `teleport` 则不恢复）。
   - `showPortraits [...]` / `clearPortraits`：从 `assets/chara/` 显示或淡出
-    单人/多人立绘。
-  - `showCg name [transition]`（别名 `pic`）/ `clearCg [transition]`：显示
+    单人/多人立绘。对象格式支持 `brightness`，范围 0–1，默认 1，透明度保持不变。
+  - `showCg name [transition] [frame]`（别名 `pic`）/ `clearCg [transition]`：显示
     `assets/cg/<name>.png/.jpg` 或内置 `黑屏`/`白屏`；`transition` 支持
-    `迅速`/`立即` 或默认淡入。
+    `迅速`/`立即` 或默认淡入。`showCg` 的过渡参数设为 `白屏` 时，
+    CG 上的白色遮罩每 50 毫秒淡去 5%，共 20 步。`黑底` 用同样的节奏揭开黑幕，
+    `覆盖` 把黑屏或白屏盖在上一个镜头上。可选的 `frame` 对象按原作 600×400
+    舞台裁切，`scale` 先缩放位图，`x`、`y` 再按舞台像素平移，`brightness` 取 0–1。
+  - `shake amplitude interval` 仅震动 3D 画面。振幅为画面高度的比例，每隔指定毫秒
+    依次下移、复位、上移、复位，结束后自动继续。
+  - `cgSequence name first last [wait]` 播放 `assets/cg/<name>.json` 的指定片段。
+    帧号从 1 开始，包含首尾帧，末帧须大于首帧。播放结束后默认自动执行下一步，
+    加 `"wait"` 会在末帧等待输入。开场和普通剧情模块都可以在 `steps` 中写
+    `{"type":"command","name":"cgSequence","args":["opening/film",109,184]}`。
+    末帧画面沿用到下一条 CG 指令或剧情结束，空画面帧会露出下层背景。
   - `setBackground name` / `clearBackground`：常驻场景背景（同名 `assets/cg`
     图片），铺满视口并位于 CG/立绘层之下；`showCg`、`clearCg` 和立绘都叠在
     它上面，剧情结束或重新开始剧本时自动清掉。
@@ -171,11 +216,7 @@ PIG4_LOAD=build/test_save.json   # 启动时读档
   需要时仍可写进 `building.json` 的 `connections`。
 - 拾取通用 item 会发布 `pickup.<itemId>`；`storyTriggers` 把事件映射到
   `<plotId>[:<moduleName>]`，`once` 默认为 true。带 `room` 的 trigger 在进房、
-  拾取/移除道具和剧情结束时检查；`requiresItems` 要求这些 id 全在背包里，
-  适合做“条件满足才触发”的防软锁剧情。
-- 当前 `meet_shadow_ready` 在五楼西走廊检查粉色碎片、橙色碎片和临时门禁卡；
-  三者齐全才播放 `_5_MeetShadow:module_2`，并把玩家带进生命之歌后锁上
-  `5W_lifesong`。道具不齐不会锁门。
+  拾取/移除道具和剧情结束时检查，可用 `when` 配置触发条件。
 - 开场白运行时读取 `assets/story/movie_text.json` 的 `KaiChangBai`；
   `opening.json` 只是兼容回退。`plots.json` / `movie_text.json` 由
   `python -I tools/extract_flash_story.py` 从 `flash_export/` 生成。
@@ -228,15 +269,7 @@ PIG4_LOAD=build/test_save.json   # 启动时读档
 
 ```json
 "storyTriggers": [
-  { "event": "pickup.key_3", "story": "_5_MeetShadow:module_1", "once": true },
-  {
-    "id": "meet_shadow_ready",
-    "event": "room.entered",
-    "room": "room_5wcorridor",
-    "requiresItems": ["shard_pink", "shard_orange", "idcard"],
-    "story": "_5_MeetShadow:module_2",
-    "once": true
-  }
+  { "event": "hexagram.board.opened", "story": "Change:board", "once": true }
 ]
 ```
 
@@ -250,10 +283,15 @@ PIG4_LOAD=build/test_save.json   # 启动时读档
 - 首次拿起娱乐室的三号钥匙触发 `_5_MeetShadow:module_1`；手写脚本用
   `teleport` 把玩家送到五楼西走廊门外，再用 `lockDoor` 锁门并把门切到
   状态 2。之后交互娱乐室门只会提示“危险！不要把门打开……”。
-- 背包里同时有粉色碎片、橙色碎片和临时门禁卡后，进入五楼西走廊触发
-  `_5_MeetShadow:module_2`；剧情会播放黑影袭击，把玩家传送到生命之歌，
-  然后锁定 `5W_lifesong` 并切到状态 2。道具不齐不会触发，避免被关在
-  生命之歌里解不开 2041。
+- 取得过粉色、橙色碎片，粉色碎片已从三西取下，背包里有临时门禁卡时，
+  五楼西走廊触发 `_5_MeetShadow:module_2`。玩家逃进生命之歌，娱乐室门
+  恢复正常，`5W_lifesong` 锁定并切到状态 2。
+- 404 挂架上没有霰弹枪时，进入泳池触发 `_5_MeetShadow:module_3`。
+  黑影逃进厨房，从厨房侧反锁 `kitchen_pool`，玩家获得大号干电池
+  `big_battery`。存档标记 `trigger.pool_shadow` 防止重复发放。
+- 取得过 6 号钥匙后进档案室触发 `_13_XuYang:module_1`，前往研究室并获得
+  `revolver` 和 `walkie_talkie`。初遇标记为 `trigger.xuyang_meeting`。
+  尚未获得能量源时，再从档案室走进研究室会播放 `_13_XuYang:module_2`。
 
 开发测试：
 
@@ -367,17 +405,19 @@ Puzzle 是挂在 SPR 上的可交互实体。`building.json` 的 `puzzles` 按
 绿色 `C` 是清空键；普通小写 `c` 和清除键 `C` 按大小写区分。解开会解锁
 旁边的台球室门 `5W_billard`，但不会自动开门，仍需玩家按 F。
 
-`kind: "chess"` 是一楼东走廊的井字棋机关：玩家先手执 X，机关执 O。
+`kind: "chess"` 是一楼东走廊的井字棋机关，玩家先手执 O，机关执 X。
 机关优先走自己的胜着，其次堵玩家，否则随机选择非中心空格；玩家连成
 三子后机关解除。
 
 `kind: "tv"` 是 301 的电视：选中 5F lifesong 房间里的遥控器按 F 打开。
 它不打开全屏界面，雪花屏和字符直接显示在 3D 电视 sprite 上；屏幕按
 手机九宫格编号 1~9，把 "2 0 4 4 年 4 月 4 日" 依次显示在
-5 9 1 2 7 4 6 3 8 号格，每 0.5 秒一个字符。
+5 9 1 2 7 4 6 3 8 号格，每 0.5 秒一个字符，轮间保留 1.3 秒纯雪花。
+第 6、13、20…轮的后五格采用本局固定的随机排列，隐藏码和播放进度随存档保存。
 
-`kind: "pool_keypad"` 是游泳池的九宫格密码器（`puzzle_pool`），密码
-`591274638`。密码正确后面板向左滑开，露出临时门禁卡；点击面板中心只会
+`kind: "pool_keypad"` 是游泳池的九宫格密码器（`puzzle_pool`）。开电视后可用普通码
+`591274638` 或隐藏码开柜。隐藏解额外显示放大镜线索，并记录 `event.pool.hidden`。
+密码正确后面板向左滑开，露出临时门禁卡。点击面板中心只会
 发出一个通用 `click` 事件，由 `PoolKeypadPuzzle` 判断已解锁后再发道具。
 奖励道具写在 puzzle 代码里，不放进 manifest；后续四碎片顺序机关也由
 puzzle 自己维护规则。中途关闭界面不会丢失已解锁状态，再次打开会直接

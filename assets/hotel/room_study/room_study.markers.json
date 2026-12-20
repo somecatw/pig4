@@ -32,8 +32,8 @@
       "thickness": 4.0,
       "side": "",
       "openAngle": 1.57,
-      "style": "default",
-      "asset": "../shared/props/door_9_engine.obj"
+      "style": "study_gym",
+      "asset": "../shared/props/door_green_engine.obj"
     },
     {
       "name": "PH_SPR_study_cardscan",
@@ -68,6 +68,41 @@
       "openAngle": 0.0,
       "style": "study_cardscan",
       "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_5_eq_10",
+      "type": "DECAL",
+      "id": "5_eq_10",
+      "position": [
+        18.8284,
+        18.4641,
+        -450.1356
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14,
+        6
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "5_eq_10",
+      "texture": "../../images/5_eq_10.png",
       "billboard": false
     }
   ]

@@ -32,13 +32,21 @@ public:
     bool evaluateLeaf(const QString &leaf, bool *value,
                       QString *errorMessage = nullptr) const;
 
-    // facts 是 WorldState 唯一序列化的内容；域快照仍由各自系统负责。
+    // 跨剧情的计数和布尔事实一起存档。旧档缺少计数时从零开始。
+    int counter(const QString &key) const { return m_counters.value(key).toInt(); }
+    void setCounter(const QString &key, int value) { m_counters.insert(key, value); }
+    // 原作 Main.xunhuan。新游戏和没有循环记录的存档都从第 66 轮开始。
+    static constexpr int FirstLoop = 66;
+    int loopCount() const;
+    void advanceLoop();
+
     QJsonObject saveState() const;
     bool restoreState(const QJsonObject &state,
                       QString *errorMessage = nullptr);
 
 private:
     QSet<QString> m_facts;
+    QJsonObject m_counters;
     QHash<QString, Resolver> m_resolvers;
 };
 

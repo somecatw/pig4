@@ -8,9 +8,13 @@
 #include <QStringList>
 #include <functional>
 #include <optional>
+#include <memory>
+#include <vector>
 #include "mathbase.h"
+#include "story/storyplot.h"
 
 class RoomManager;
+class Door;
 class StageOverlay;
 class WorldState;
 class StoryCatalog;
@@ -36,6 +40,7 @@ public:
         std::function<void(const QString &text, int durationMs)> showNotice;
         std::function<QString(const QString &id)> itemName;
         std::function<void(const QString &id)> grantItem;
+        std::function<void(const QString &id)> consumeItem;
         std::function<void(const Vec3 &pos, const std::optional<Vec3> &lookAt)> teleportPlayer;
         std::function<void(const Vec3 &pos, const Vec3 &lookAt)> setStoryCamera;
         std::function<void()> resetStoryCamera;
@@ -43,8 +48,10 @@ public:
         std::function<void()> returnToTitle;
         // 剧情清空背包（例如迷失结局逃出火场后东西都丢了）。
         std::function<void()> clearInventory;
+        std::function<void()> resetMap;
         // 危险区域检查用：玩家相机世界坐标、当前是否在游戏页。
         std::function<Vec3()> playerEye;
+        std::function<bool(const QString &)> markerVisible;
         std::function<bool()> gameActive;
     };
 
@@ -57,8 +64,11 @@ public:
     void playRequest(const QString &request);
     void startIntro();
     void checkRoomTriggers();
-    // 每帧检查三种犹豫/死亡剧情（由 MainWindow 在游戏页调用）。
-    void checkHazards();
+    void onRoomCrossed(const QString &from, const QString &to);
+    // 返回 true 表示开门动作交给剧情选择处理。
+    bool confirmDangerousDoor(Door *door);
+    // 每帧检查需要跟踪玩家高度或视线的剧情。
+    void checkPlayerTriggers();
     void closeActiveStory();
 
 private:
@@ -66,6 +76,7 @@ private:
     bool triggersSuppressed() const;
     QString triggerFact(const StoryTriggerDef &trigger) const;
     bool tryFireTrigger(const StoryTriggerDef &trigger);
+    bool tryPlayPlot(const StoryPlot &plot, const StoryPlot::Request &request);
 
     void handleCommand(const StoryCommand &command, const QString &storyKey);
     void cmdTeleport(const StoryCommand &command, const QString &storyKey);
@@ -76,6 +87,8 @@ private:
     void cmdShowPortraits(const StoryCommand &command, const QString &storyKey);
     void cmdClearPortraits(const StoryCommand &command, const QString &storyKey);
     void cmdShowCg(const StoryCommand &command, const QString &storyKey);
+    void cmdShake(const StoryCommand &command, const QString &storyKey);
+    void cmdCgSequence(const StoryCommand &command, const QString &storyKey);
     void cmdClearCg(const StoryCommand &command, const QString &storyKey);
     void cmdSetBackground(const StoryCommand &command, const QString &storyKey);
     void cmdClearBackground(const StoryCommand &command, const QString &storyKey);
@@ -84,14 +97,15 @@ private:
     void cmdShowCast(const StoryCommand &command, const QString &storyKey);
     void cmdReturnToTitle(const StoryCommand &command, const QString &storyKey);
     void cmdClearItems(const StoryCommand &command, const QString &storyKey);
+    void cmdConsumeItem(const StoryCommand &command, const QString &storyKey);
     void applyDoorAction(const StoryCommand &command, const QString &storyKey,
                          const QString &action);
 
     void checkLockerElectricHazard();
-    void checkFallHazard();
-    void checkGasHazard();
 
     Context m_ctx;
+    Door *m_pendingDoor = nullptr;
+    std::vector<std::unique_ptr<StoryPlot>> m_plots;
     StoryCatalog *m_catalog = nullptr;
     QStringList m_pendingNotices;
     QString m_activeKey;

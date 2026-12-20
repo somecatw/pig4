@@ -1,62 +1,41 @@
 #include "keypadview.h"
-#include "keypadart.h"
 
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
-#include <QPainter>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace {
-
-class KeypadPanel : public QWidget
-{
-public:
-    explicit KeypadPanel(QWidget *parent = nullptr)
-        : QWidget(parent)
-    {
-        setFixedSize(356, 356);
-    }
-
-protected:
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter painter(this);
-        painter.drawImage(rect(), keypadPuzzleImage());
-    }
-};
-
-} // namespace
-
-KeypadPuzzleView::KeypadPuzzleView(QWidget *parent)
-    : PuzzleView(parent)
+KeypadPuzzleView::KeypadPuzzleView(QWidget *parent, KeypadTheme theme)
+    : PuzzleView(parent), m_theme(theme)
 {
     setObjectName("keypadPuzzleView");
-    setStyleSheet(
+    const bool blue = theme == KeypadTheme::Blue;
+    setStyleSheet(QStringLiteral(
         "QToolButton#puzzleKey {"
         "  background: transparent;"
         "  border: none;"
         "}"
-        "QToolButton#puzzleKey:hover {"
+        "QToolButton#puzzleKey:enabled:hover {"
         "  background: rgba(255, 255, 255, 30);"
-        "  border: 2px solid rgba(255, 240, 228, 180);"
+        "  border: 2px solid %1;"
         "}"
         "QToolButton#puzzleKey:pressed { background: rgba(0, 0, 0, 80); }"
         "QLabel#puzzleFeedback {"
-        "  color: #c9b5a5;"
+        "  color: %2;"
         "  font-size: 12px;"
         "  background: transparent;"
         "}"
         "QToolButton#puzzleClose {"
         "  background: transparent;"
         "  border: none;"
-        "  color: #f0ece8;"
+        "  color: %3;"
         "  font-size: 26px;"
         "}"
-        "QToolButton#puzzleClose:hover { color: #ffd15c; }");
+        "QToolButton#puzzleClose:hover { color: #ffd15c; }")
+        .arg(blue ? "rgba(220,235,242,170)" : "rgba(255,240,228,180)",
+             blue ? "#b4c0c8" : "#c9b5a5", blue ? "#e0e6ea" : "#f0ece8"));
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
@@ -67,19 +46,20 @@ KeypadPuzzleView::KeypadPuzzleView(QWidget *parent)
     panelRow->setContentsMargins(0, 0, 0, 0);
     panelRow->addStretch(1);
 
-    auto *panel = new KeypadPanel(this);
-    m_panel = panel;
-    auto *grid = new QGridLayout(panel);
-    grid->setContentsMargins(18, 18, 18, 18);
-    grid->setHorizontalSpacing(10);
-    grid->setVerticalSpacing(10);
+    m_panel = new QLabel(this);
+    m_panel->setFixedSize(KeypadPanelSize, KeypadPanelSize);
+    m_face = new QLabel(m_panel);
+    m_face->setFixedSize(m_panel->size());
+    m_face->setScaledContents(true);
+    m_face->setPixmap(QPixmap::fromImage(keypadPuzzleImage({}, m_theme)));
+    const qreal scale = qreal(m_face->width()) / KeypadSize;
     for (int i = 0; i < 9; ++i) {
-        auto *key = new QToolButton(panel);
+        auto *key = new QToolButton(m_face);
         key->setObjectName("puzzleKey");
         key->setText(QString());
         key->setAccessibleName(QString::number(i + 1));
         key->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        key->setFixedSize(100, 100);
+        key->setGeometry(QTransform::fromScale(scale, scale).mapRect(keypadKeyRect(i)).toRect());
         key->setFocusPolicy(Qt::NoFocus);
         key->setCursor(Qt::PointingHandCursor);
         connect(key, &QToolButton::clicked, this, [this, i] {
@@ -89,10 +69,9 @@ KeypadPuzzleView::KeypadPuzzleView(QWidget *parent)
             });
         });
         m_keys[i] = key;
-        grid->addWidget(key, i / 3, i % 3);
     }
 
-    panelRow->addWidget(panel, 0, Qt::AlignCenter);
+    panelRow->addWidget(m_panel, 0, Qt::AlignCenter);
     panelRow->addStretch(1);
     root->addLayout(panelRow);
     root->addSpacing(2);
@@ -133,6 +112,15 @@ void KeypadPuzzleView::setFeedback(const QString &text, int durationMs)
 
 void KeypadPuzzleView::applyEvent(const PuzzleViewEvent &event)
 {
+    if (event.type == QLatin1String(KeypadViewEvents::Pressed)) {
+        const QString pressed = event.payload.value(KeypadViewEvents::Value).toString();
+        if (!pressed.isEmpty())
+            setFeedback({}, 0);
+        m_face->setPixmap(QPixmap::fromImage(keypadPuzzleImage(pressed, m_theme)));
+        for (int i = 0; i < 9; ++i)
+            m_keys[i]->setEnabled(!pressed.contains(QChar('1' + i)));
+        return;
+    }
     if (event.type == QLatin1String(KeypadViewEvents::Feedback)) {
         const QString text = event.payload.value(
             QString::fromLatin1(KeypadViewEvents::Text)).toString();
@@ -147,7 +135,7 @@ void KeypadPuzzleView::applyEvent(const PuzzleViewEvent &event)
 
 void KeypadPuzzleView::activateKey(int number)
 {
-    if (number < 1 || number > 9 || !isVisible())
+    if (number < 1 || number > 9 || !m_face->isVisible())
         return;
     m_keys[number - 1]->click();
 }

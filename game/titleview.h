@@ -10,6 +10,7 @@ class QKeyEvent;
 class QResizeEvent;
 class QTimer;
 class SaveTimelineView;
+class EndingView;
 
 // 主页面（标题界面）：铺满整个游戏画面容器。
 // 背景为 assets/cg/主界面.jpg，中间为 assets/cg/logo.png，
@@ -21,6 +22,7 @@ public:
     explicit TitleView(const QString &cgDirectory, QWidget *parent = nullptr);
 
     void showNotice(const QString &text, int durationMs = 2600);
+    void openEndings(const QString &selected = {});
 
 signals:
     void newGameRequested();
@@ -38,7 +40,10 @@ protected:
 private:
     void openTimeline();
     void closeTimeline();
+    void closeEndings();
 
+    QString m_cgDirectory;
+    EndingView *m_endings = nullptr;
     QPixmap m_background;
     QPixmap m_logo;
     QLabel *m_noticeLabel = nullptr;

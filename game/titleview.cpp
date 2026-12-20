@@ -1,4 +1,5 @@
 #include "titleview.h"
+#include "endingview.h"
 #include "savetimeline.h"
 
 #include <QDir>
@@ -14,7 +15,7 @@
 #include <cmath>
 
 TitleView::TitleView(const QString &cgDirectory, QWidget *parent)
-    : QWidget(parent)
+    : QWidget(parent), m_cgDirectory(cgDirectory)
 {
     setObjectName(QStringLiteral("titleView"));
     setAttribute(Qt::WA_OpaquePaintEvent, true);
@@ -87,7 +88,7 @@ TitleView::TitleView(const QString &cgDirectory, QWidget *parent)
     });
     btnRow->addStretch(1);
     addMenuBtn(QStringLiteral("●成就一览●"), true, [this] {
-        showNotice(QStringLiteral("成就一览暂未实现。"), 1800);
+        openEndings();
     });
     btnRow->addStretch(1);
     addMenuBtn(QStringLiteral("●后日谈●"), false, [] {});
@@ -114,10 +115,37 @@ void TitleView::showNotice(const QString &text, int durationMs)
         m_noticeTimer->start(durationMs);
 }
 
+void TitleView::openEndings(const QString &selected)
+{
+    closeEndings();
+    m_endings = new EndingView(m_cgDirectory, selected, this);
+    connect(m_endings, &EndingView::backRequested, this, &TitleView::closeEndings);
+    connect(m_endings, &EndingView::loadRequested, this, &TitleView::openTimeline);
+    m_endings->setGeometry(rect());
+    m_endings->show();
+    m_endings->raise();
+    m_endings->setFocus();
+    m_spinTimer->stop();
+}
+
+void TitleView::closeEndings()
+{
+    if (!m_endings)
+        return;
+    m_endings->hide();
+    m_endings->deleteLater();
+    m_endings = nullptr;
+    if (isVisible())
+        m_spinTimer->start();
+    setFocus();
+}
+
 void TitleView::openTimeline()
 {
     if (m_timeline != nullptr)
         return;
+    if (m_endings)
+        m_endings->setEnabled(false);
     m_timeline = new SaveTimelineView(QString(), false, QDateTime(), this);
     m_timeline->setGeometry(rect());
     connect(m_timeline, &OverlayContent::closeRequested,
@@ -125,6 +153,7 @@ void TitleView::openTimeline()
     connect(m_timeline, &SaveTimelineView::loadRequested, this,
             [this](const QString &slotId, int nodeId) {
         closeTimeline();
+        closeEndings();
         emit timelineLoadRequested(slotId, nodeId);
     });
     connect(m_timeline, &SaveTimelineView::storageChanged, this,
@@ -141,13 +170,21 @@ void TitleView::closeTimeline()
     m_timeline = nullptr;
     view->hide();
     view->deleteLater();
-    setFocus();
+    if (m_endings) {
+        m_endings->setEnabled(true);
+        m_endings->setFocus();
+    } else {
+        setFocus();
+    }
 }
 
 void TitleView::keyPressEvent(QKeyEvent *evt)
 {
-    if (m_timeline != nullptr && evt->key() == Qt::Key_Escape) {
-        closeTimeline();
+    if ((m_timeline || m_endings) && evt->key() == Qt::Key_Escape) {
+        if (m_timeline)
+            closeTimeline();
+        else
+            closeEndings();
         evt->accept();
         return;
     }
@@ -157,6 +194,8 @@ void TitleView::keyPressEvent(QKeyEvent *evt)
 void TitleView::resizeEvent(QResizeEvent *evt)
 {
     QWidget::resizeEvent(evt);
+    if (m_endings)
+        m_endings->setGeometry(rect());
     if (m_timeline != nullptr)
         m_timeline->setGeometry(rect());
 }
@@ -164,7 +203,9 @@ void TitleView::resizeEvent(QResizeEvent *evt)
 void TitleView::showEvent(QShowEvent *evt)
 {
     QWidget::showEvent(evt);
-    if (m_spinTimer != nullptr && !m_spinTimer->isActive())
+    if (m_endings)
+        m_endings->setFocus();
+    else if (m_spinTimer != nullptr && !m_spinTimer->isActive())
         m_spinTimer->start();
 }
 

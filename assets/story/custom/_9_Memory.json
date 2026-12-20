@@ -22,6 +22,38 @@
             { "type": "line", "speaker": "丹", "text": "……" },
             { "type": "narration", "text": "【丹突然感觉头部一阵抽痛。】" }
           ]
+        },
+        {
+          "name": "module_2",
+          "steps": [
+            { "type": "command", "name": "showCg", "args": ["仓库", "黑底"] },
+            { "type": "narration", "text": "【回忆。】" },
+            { "type": "line", "speaker": "丹", "text": "好……好黑……这是哪儿……" },
+            { "type": "line", "speaker": "???", "text": "哈哈哈……" },
+            { "type": "line", "speaker": "丹", "text": "你……你要做什么？快放我回去！我要爸爸妈妈……" },
+            { "type": "line", "speaker": "???", "text": "爸爸妈妈？呀哈哈哈……" },
+            { "type": "command", "name": "clearCg", "args": [] },
+            { "type": "line", "speaker": "丹", "text": "……" },
+            { "type": "narration", "text": "【丹似乎很怕黑，她很想快点离开这个地方。】" }
+          ]
+        },
+        {
+          "name": "module_3",
+          "steps": [
+            { "type": "line", "speaker": "丹", "text": "G.A.S……" },
+            { "type": "command", "name": "showCg", "args": ["gas", "白屏"] },
+            { "type": "narration", "text": "【回忆。】" },
+            { "type": "line", "speaker": "丹", "text": "……" },
+            { "type": "line", "speaker": "丹", "text": "呜呜呜……爸爸妈妈……我好怕……" },
+            { "type": "command", "name": "showCg", "args": ["绑匪", "白屏"] },
+            { "type": "line", "speaker": "???", "text": "哼哼哼哼哼……" },
+            { "type": "line", "speaker": "???", "text": "呀哈哈哈哈哈哈哈哈哈哈哈哈哈哈……！" },
+            { "type": "command", "name": "clearCg", "args": [] },
+            { "type": "line", "speaker": "丹", "text": "……" },
+            { "type": "narration", "text": "【这里的陈设似乎让丹勾起了童年阴影。】" },
+            { "type": "line", "speaker": "丹", "text": "不……" },
+            { "type": "narration", "text": "【十年前被绑匪电晕后囚禁到黑仓库里的记忆，似乎被唤醒了。】" }
+          ]
         }
       ]
     }

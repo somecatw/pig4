@@ -3,6 +3,8 @@
 #include "poolart.h"
 #include "poolkeypadview.h"
 
+#include "TV/tvcode.h"
+#include "dynamiccodes.h"
 #include "worldstate.h"
 
 #include <QDebug>
@@ -12,22 +14,24 @@ PoolKeypadPuzzle::PoolKeypadPuzzle(const PuzzleDef &def, MeshActor *sprite,
     : KeypadPuzzle(def, sprite, parent)
 {
     if (m_solution.isEmpty())
-        m_solution = QStringLiteral("591274638");
-    if (!def.config.contains("errorText"))
-        m_errorText = QStringLiteral("密码错误。");
-    if (!def.config.contains("prompt"))
-        m_prompt = QStringLiteral("输入密码");
+        m_solution = TVCode::Normal;
+}
+
+void PoolKeypadPuzzle::sendState(PuzzleView *view, bool animate) const
+{
+    view->applyEvent(PuzzleViewEvent{
+        QString::fromLatin1(PoolKeypadViewEvents::SetState),
+        {{QString::fromLatin1(PoolKeypadViewEvents::Unlocked), m_unlocked},
+         {QString::fromLatin1(PoolKeypadViewEvents::Hidden), m_hiddenSolved},
+         {QString::fromLatin1(PoolKeypadViewEvents::CardTaken), m_rewardTaken},
+         {QString::fromLatin1(PoolKeypadViewEvents::Animate), animate}}
+    });
 }
 
 PuzzleView *PoolKeypadPuzzle::createKeypadView(QWidget *parent)
 {
     auto *view = new PoolKeypadView(parent);
-    view->applyEvent(PuzzleViewEvent{
-        QString::fromLatin1(PoolKeypadViewEvents::SetState),
-        {{QString::fromLatin1(PoolKeypadViewEvents::Unlocked), m_unlocked},
-         {QString::fromLatin1(PoolKeypadViewEvents::CardTaken), m_rewardTaken},
-         {QString::fromLatin1(PoolKeypadViewEvents::Animate), false}}
-    });
+    sendState(view, false);
     connect(view, &PuzzleView::viewEvent, this,
             [this](const PuzzleViewEvent &event) {
         if (event.type == QLatin1String(PoolKeypadViewEvents::Click))
@@ -36,34 +40,27 @@ PuzzleView *PoolKeypadPuzzle::createKeypadView(QWidget *parent)
     return view;
 }
 
-void PoolKeypadPuzzle::onKeypadSolved(PuzzleView *view)
+bool PoolKeypadPuzzle::tryUnlock(PuzzleView *view, const QString &input)
 {
     if (m_unlocked)
-        return;
+        return true;
 
     // 原版：电视没打开时，即使密码正确也按错误处理。
-    if (worldState() == nullptr
-        || !worldState()->hasFact(QStringLiteral("event.tv.on"))) {
-        qDebug() << "pool keypad: correct code but TV is off";
-        showKeypadFeedback(view, keypadErrorText());
-        return;
-    }
+    const bool hidden = m_codes && input == m_codes->code(TVCode::HiddenId)
+        && TVCode::isHidden(input);
+    if ((!hidden && input != m_solution) || !worldState()
+        || !worldState()->hasFact(QStringLiteral("event.tv.on")))
+        return false;
 
     qDebug() << "pool keypad: unlocked";
     m_unlocked = true;
+    m_hiddenSolved = hidden;
+    if (m_hiddenSolved)
+        emit eventPublished(QStringLiteral("pool.hidden"));
     applyWorldAppearance(sprite());
 
-    if (auto *poolView = qobject_cast<PoolKeypadView *>(view)) {
-        poolView->applyEvent(PuzzleViewEvent{
-            QString::fromLatin1(PoolKeypadViewEvents::SetState),
-            {{QString::fromLatin1(PoolKeypadViewEvents::Unlocked), true},
-             {QString::fromLatin1(PoolKeypadViewEvents::CardTaken), false},
-             {QString::fromLatin1(PoolKeypadViewEvents::Animate), true}}
-        });
-    } else {
-        m_solved = true;
-        emit closeViewRequested();
-    }
+    sendState(view, true);
+    return true;
 }
 
 void PoolKeypadPuzzle::takeReward()
@@ -83,7 +80,7 @@ void PoolKeypadPuzzle::applyWorldAppearance(MeshActor *sprite)
 {
     if (sprite == nullptr)
         return;
-    setWorldTexture(m_unlocked ? PoolArt::openImage(!m_rewardTaken)
+    setWorldTexture(m_unlocked ? PoolArt::openImage(!m_rewardTaken, m_hiddenSolved)
                                : PoolArt::keypadImage());
 }
 
@@ -91,6 +88,7 @@ QJsonObject PoolKeypadPuzzle::saveState() const
 {
     QJsonObject state = KeypadPuzzle::saveState();
     state.insert(QStringLiteral("unlocked"), m_unlocked);
+    state.insert(QStringLiteral("hiddenSolved"), m_hiddenSolved);
     state.insert(QStringLiteral("rewardTaken"), m_rewardTaken);
     return state;
 }
@@ -101,6 +99,7 @@ bool PoolKeypadPuzzle::restoreState(const QJsonObject &state,
     if (!KeypadPuzzle::restoreState(state, errorMessage))
         return false;
     m_unlocked = state.value(QStringLiteral("unlocked")).toBool(false);
+    m_hiddenSolved = m_unlocked && state.value(QStringLiteral("hiddenSolved")).toBool();
     m_rewardTaken = state.value(QStringLiteral("rewardTaken")).toBool(false);
     return true;
 }

@@ -3,6 +3,7 @@
 #include "dynamiccodes.h"
 #include "moonart.h"
 #include "moonview.h"
+#include "worldstate.h"
 
 #include <QJsonArray>
 #include <QRandomGenerator>
@@ -120,6 +121,8 @@ void MoonPuzzle::sendState(PuzzleView *view)
         {{QString::fromLatin1(MoonViewEvents::MoonInserted), m_moonInserted},
          {QString::fromLatin1(MoonViewEvents::Solved), m_solved},
          {QString::fromLatin1(MoonViewEvents::KeyTaken), m_keyTaken},
+         {MoonViewEvents::SecondOpen, m_secondOpen},
+         {MoonViewEvents::BatteryTaken, m_batteryTaken},
          {QString::fromLatin1(MoonViewEvents::Digits), digits},
          {QString::fromLatin1(MoonViewEvents::Code5), m_code5},
          {QString::fromLatin1(MoonViewEvents::MoonItem), m_moonItem}}
@@ -147,22 +150,33 @@ PuzzleView *MoonPuzzle::createView(QWidget *parent)
 
         if (event.type == QLatin1String(MoonViewEvents::Increment)) {
             // 板子没露出来之前数字格点不动。
-            if (!m_moonInserted || m_solved)
+            if (!m_moonInserted || m_secondOpen)
                 return;
             const int index = event.payload.value(
                 QString::fromLatin1(MoonViewEvents::Index)).toInt();
             if (index < 0 || index >= m_digits.size())
                 return;
             m_digits[index] = (m_digits.at(index) + 1) % 10;
-            if (digitsString() == m_solution) {
+            if (!m_solved && digitsString() == m_solution && worldState()
+                && worldState()->hasFact("event.puzzle_2w_rlud.solved")) {
                 m_solved = true;
                 if (!m_event.isEmpty())
                     emit eventPublished(m_event);
+            } else if (m_solved && digitsString() == "000048" && worldState()
+                       && worldState()->hasFact("event.puzzle_computer.solved")) {
+                m_secondOpen = true;
+                emit eventPublished("puzzle_4wmoon.opened");
             }
             sendState(view);
             return;
         }
 
+        if (event.type == MoonViewEvents::TakeBattery && m_secondOpen && !m_batteryTaken) {
+            m_batteryTaken = true;
+            emit itemGranted("battery_2");
+            sendState(view);
+            return;
+        }
         if (event.type == QLatin1String(MoonViewEvents::TakeKey)) {
             if (!m_solved || m_keyTaken)
                 return;
@@ -186,10 +200,12 @@ void MoonPuzzle::applyWorldAppearance(MeshActor *sprite)
     state.moonInserted = m_moonInserted;
     state.solved = m_solved;
     state.keyTaken = m_keyTaken;
+    state.secondOpen = m_secondOpen;
+    state.batteryTaken = m_batteryTaken;
     state.digits = m_digits;
     state.code5 = m_code5;
     state.coverSlide = m_moonInserted ? 1.0 : 0.0;
-    state.boardSlide = m_solved ? 1.0 : 0.0;
+    state.boardSlide = state.boardTarget();
     setWorldTexture(MoonArt::panelImage(state));
 }
 
@@ -199,6 +215,8 @@ QJsonObject MoonPuzzle::saveState() const
     state.insert(QStringLiteral("moonInserted"), m_moonInserted);
     state.insert(QStringLiteral("solved"), m_solved);
     state.insert(QStringLiteral("keyTaken"), m_keyTaken);
+    state.insert("secondOpen", m_secondOpen);
+    state.insert("batteryTaken", m_batteryTaken);
     QJsonArray digits;
     for (int digit : m_digits)
         digits.append(digit);
@@ -237,6 +255,8 @@ bool MoonPuzzle::restoreState(const QJsonObject &state,
     m_moonInserted = state.value(QStringLiteral("moonInserted")).toBool(false);
     m_solved = state.value(QStringLiteral("solved")).toBool(false);
     m_keyTaken = state.value(QStringLiteral("keyTaken")).toBool(false);
+    m_secondOpen = m_solved && state.value("secondOpen").toBool();
+    m_batteryTaken = m_secondOpen && state.value("batteryTaken").toBool();
 
     const QString solution = state.value(QStringLiteral("solution")).toString();
     if (solution.size() == MoonArt::DigitCount && isDigits(solution))

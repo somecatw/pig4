@@ -6,6 +6,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -56,6 +57,8 @@ OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit,
         "QCheckBox[optCheck=\"true\"]::indicator:checked {"
         "  background-color: #d8d8d8;"
         "}"
+        "QCheckBox#debugCheck { color: #f2f2f2; font-size: 20px; spacing: 16px; }"
+        "QCheckBox#debugCheck::indicator { width: 20px; height: 20px; }"
         "QLabel[optValue=\"true\"] {"
         "  color: #b8b8c2;"
         "  font-size: 14px;"
@@ -183,6 +186,16 @@ OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit,
         emit fpsLimitChanged(m_fpsCombo->itemData(index).toInt());
     });
 
+
+    m_debugCheck = new QCheckBox(QStringLiteral("调试信息（F3）"), card);
+    m_debugCheck->setObjectName(QStringLiteral("debugCheck"));
+    m_debugCheck->setLayoutDirection(Qt::RightToLeft);
+    m_debugCheck->setMinimumHeight(32);
+    m_debugCheck->setFocusPolicy(Qt::NoFocus);
+    m_debugCheck->setCursor(Qt::PointingHandCursor);
+    mainLayout->addWidget(m_debugCheck, 0, Qt::AlignHCenter);
+    connect(m_debugCheck, &QCheckBox::toggled, this, &OptionsOverlay::debugInfoChanged);
+
     auto addCheckRow = [&](const QString &labelText, bool checked) {
         auto *row = new QHBoxLayout();
         row->setSpacing(16);
@@ -214,4 +227,10 @@ OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit,
     centerRow->addStretch(1);
     outer->addLayout(centerRow);
     outer->addStretch(1);
+}
+
+void OptionsOverlay::setDebugInfoChecked(bool enabled)
+{
+    const QSignalBlocker blocker(m_debugCheck);
+    m_debugCheck->setChecked(enabled);
 }

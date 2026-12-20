@@ -10,12 +10,26 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_CXX_FLAGS": "/DWIN32 /D_WINDOWS /GR /EHsc /utf-8"
       }
+    },
+    {
+      "name": "msvc-playtest",
+      "inherits": "msvc-release",
+      "displayName": "Windows playtest (Release, no Z/X, no console)",
+      "binaryDir": "${sourceDir}/build/playtest",
+      "cacheVariables": {
+        "PIG4_DISABLE_CHEATS": "ON",
+        "PIG4_WINDOWS_CONSOLE": "OFF"
+      }
     }
   ],
   "buildPresets": [
     {
       "name": "msvc-release",
       "configurePreset": "msvc-release"
+    },
+    {
+      "name": "msvc-playtest",
+      "configurePreset": "msvc-playtest"
     }
   ]
 }

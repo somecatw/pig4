@@ -38,6 +38,7 @@ public:
                       QString *errorMessage = nullptr) override;
 
 private:
+    bool locked() const;
     enum Stage { Grid = 0, Turn = 1, Reset = 2 };
 
     QString m_codeId;

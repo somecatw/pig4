@@ -1,8 +1,10 @@
 #include "keypadpuzzle.h"
 #include "keypadart.h"
 #include "keypadview.h"
+#include "worldstate.h"
 
 #include <QRandomGenerator>
+#include <algorithm>
 
 KeypadPuzzle::KeypadPuzzle(const PuzzleDef &def, MeshActor *sprite,
                            QObject *parent)
@@ -11,10 +13,19 @@ KeypadPuzzle::KeypadPuzzle(const PuzzleDef &def, MeshActor *sprite,
     , m_codeId(def.config.value("codeId").toString())
     , m_event(def.config.value("event").toString())
     , m_solvedText(def.config.value("solvedText").toString(
-          QStringLiteral("密码正确，门锁解除")))
-    , m_errorText(def.config.value("errorText").toString())
+          QStringLiteral("密码正确，门锁解除。")))
+    , m_errorText(def.config.value("errorText").toString(QStringLiteral("密码错误。")))
     , m_prompt(def.config.value("prompt").toString(QStringLiteral("交互")))
+    , m_requiredFact(def.config.value("requiredFact").toString())
 {
+}
+
+void KeypadPuzzle::interact(const QString &item)
+{
+    if (unlocked())
+        emit noticeRequested(QStringLiteral("门锁已解除。"));
+    else
+        Puzzle::interact(item);
 }
 
 QString KeypadPuzzle::debugStateText() const
@@ -25,12 +36,9 @@ QString KeypadPuzzle::debugStateText() const
 QString KeypadPuzzle::generateRandomPassword() const
 {
     const int length = m_solution.isEmpty() ? 4 : m_solution.size();
-    QString out;
-    out.reserve(length);
-    auto *rng = QRandomGenerator::global();
-    for (int i = 0; i < length; ++i)
-        out.append(QChar('1' + rng->bounded(9)));
-    return out;
+    QString digits = QStringLiteral("123456789");
+    std::shuffle(digits.begin(), digits.end(), *QRandomGenerator::global());
+    return digits.left(length);
 }
 
 void KeypadPuzzle::applyDynamicPassword(const QString &password)
@@ -100,9 +108,30 @@ void KeypadPuzzle::markKeypadCompleted()
         emit noticeRequested(m_solvedText);
 }
 
-void KeypadPuzzle::onKeypadSolved(PuzzleView *)
+bool KeypadPuzzle::tryUnlock(PuzzleView *, const QString &input)
 {
+    if (input != m_solution || (!m_requiredFact.isEmpty()
+        && (!worldState() || !worldState()->hasFact(m_requiredFact))))
+        return false;
     markKeypadCompleted();
+    return true;
+}
+
+void KeypadPuzzle::acceptDigit(PuzzleView *view, QChar digit)
+{
+    if (m_input.contains(digit))
+        return;
+    m_input += digit;
+    // 先压下最后一个键，泳池开柜时九个键要随柜门一起滑走。
+    view->applyEvent({KeypadViewEvents::Pressed, {{KeypadViewEvents::Value, m_input}}});
+    if (m_input.size() == m_solution.size() && tryUnlock(view, m_input))
+        return;
+    // 错误前缀不提前提示，九个不同的键全部按完才复位。
+    if (m_input.size() == 9) {
+        m_input.clear();
+        view->applyEvent({KeypadViewEvents::Pressed, {{KeypadViewEvents::Value, m_input}}});
+        showKeypadFeedback(view, keypadErrorText());
+    }
 }
 
 PuzzleView *KeypadPuzzle::createView(QWidget *parent)
@@ -124,24 +153,7 @@ PuzzleView *KeypadPuzzle::createView(QWidget *parent)
         if (digit < 1 || digit > 9)
             return;
 
-        m_input += QString::number(digit);
-        if (m_solution.isEmpty()) {
-            m_input.clear();
-            onKeypadSolved(view);
-            return;
-        }
-
-        // 只有输入完整长度后才统一判断对错，避免逐位泄露密码空间。
-        if (m_input.size() < m_solution.size())
-            return;
-
-        const bool ok = m_input == m_solution;
-        m_input.clear();
-        if (ok) {
-            onKeypadSolved(view);
-        } else {
-            showKeypadFeedback(view, keypadErrorText());
-        }
+        acceptDigit(view, QChar('0' + digit));
     });
 
     return view;

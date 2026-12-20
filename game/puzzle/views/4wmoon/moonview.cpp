@@ -79,7 +79,9 @@ public:
         connect(&m_animTimer, &QTimer::timeout, this, &MoonPanel::tick);
 
         connect(this, &ItemDropZone::clickedAt, this, [this](const QPoint &pos) {
-            if (m_state.moonInserted && !m_state.solved) {
+            if (m_cover.running || m_board.running)
+                return;
+            if (m_state.moonInserted && !m_state.secondOpen) {
                 for (int i = 0; i < MoonArt::DigitCount; ++i) {
                     if (MoonArt::digitRect(i, m_state.boardSlide)
                             .contains(QPointF(pos))) {
@@ -91,6 +93,9 @@ public:
             if (m_state.solved && !m_state.keyTaken
                 && MoonArt::keyRect().contains(QPointF(pos))) {
                 emit keyClicked();
+            } else if (m_state.secondOpen && !m_state.batteryTaken
+                       && MoonArt::batteryRect().contains(QPointF(pos))) {
+                emit batteryClicked();
             }
         });
     }
@@ -100,14 +105,16 @@ public:
     {
         const int hoverDigit = m_state.hoverDigit;
         const bool hoverKey = m_state.hoverKey;
+        const bool hoverBattery = m_state.hoverBattery;
 
         m_state = state;
         m_cover.animateTo(state.moonInserted ? 1.0 : 0.0, animate);
-        m_board.animateTo(state.solved ? 1.0 : 0.0, animate);
+        m_board.animateTo(state.boardTarget(), animate);
         m_state.coverSlide = m_cover.value;
         m_state.boardSlide = m_board.value;
         m_state.hoverDigit = hoverDigit;
         m_state.hoverKey = hoverKey;
+        m_state.hoverBattery = hoverBattery;
 
         // 积木已经放进去以后不再接受拖放。
         if (state.moonInserted || moonItem.isEmpty())
@@ -125,6 +132,7 @@ public:
 signals:
     void digitClicked(int index);
     void keyClicked();
+    void batteryClicked();
     void animationFinished();
 
 protected:
@@ -143,10 +151,11 @@ protected:
 
     void leaveEvent(QEvent *) override
     {
-        if (m_state.hoverDigit == -1 && !m_state.hoverKey)
+        if (m_state.hoverDigit == -1 && !m_state.hoverKey && !m_state.hoverBattery)
             return;
         m_state.hoverDigit = -1;
         m_state.hoverKey = false;
+        m_state.hoverBattery = false;
         setCursor(Qt::ArrowCursor);
         update();
     }
@@ -155,24 +164,23 @@ private:
     void updateHover(const QPointF &pos)
     {
         int digit = -1;
-        bool key = false;
-        if (m_state.moonInserted && !m_state.solved) {
+        if (m_state.moonInserted && !m_state.secondOpen) {
             for (int i = 0; i < MoonArt::DigitCount; ++i) {
                 if (MoonArt::digitRect(i, m_state.boardSlide).contains(pos)) {
                     digit = i;
                     break;
                 }
             }
-        } else if (m_state.solved && !m_state.keyTaken
-                   && MoonArt::keyRect().contains(pos)) {
-            key = true;
         }
-
-        if (digit == m_state.hoverDigit && key == m_state.hoverKey)
+        const bool key = m_state.solved && !m_state.keyTaken && MoonArt::keyRect().contains(pos);
+        const bool battery = m_state.secondOpen && !m_state.batteryTaken
+            && MoonArt::batteryRect().contains(pos);
+        if (digit == m_state.hoverDigit && key == m_state.hoverKey && battery == m_state.hoverBattery)
             return;
         m_state.hoverDigit = digit;
         m_state.hoverKey = key;
-        setCursor((digit >= 0 || key) ? Qt::PointingHandCursor
+        m_state.hoverBattery = battery;
+        setCursor((digit >= 0 || key || battery) ? Qt::PointingHandCursor
                                       : Qt::ArrowCursor);
         update();
     }
@@ -230,6 +238,9 @@ MoonPuzzleView::MoonPuzzleView(QWidget *parent)
             QString::fromLatin1(MoonViewEvents::Increment),
             {{QString::fromLatin1(MoonViewEvents::Index), index}}});
     });
+    connect(m_panel, &MoonPanel::batteryClicked, this, [this] {
+        emit viewEvent({MoonViewEvents::TakeBattery, {}});
+    });
     connect(m_panel, &MoonPanel::keyClicked, this, [this] {
         emit viewEvent(PuzzleViewEvent{
             QString::fromLatin1(MoonViewEvents::TakeKey), {}});
@@ -266,6 +277,8 @@ void MoonPuzzleView::applyEvent(const PuzzleViewEvent &event)
         return;
 
     MoonArt::State state;
+    state.secondOpen = event.payload.value(MoonViewEvents::SecondOpen).toBool();
+    state.batteryTaken = event.payload.value(MoonViewEvents::BatteryTaken).toBool();
     state.moonInserted = event.payload.value(
         QString::fromLatin1(MoonViewEvents::MoonInserted)).toBool();
     state.solved = event.payload.value(

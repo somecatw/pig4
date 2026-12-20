@@ -7,151 +7,45 @@
 #include <QJsonArray>
 #include <QRandomGenerator>
 
-#include <random>
-
 namespace
 {
-// 每段移动写成 (起始格, 步数, 方向)。每个格子只有一条指令；玩家从紫色
-// 格出发，按当前格的方向/步数移动，落到哪格就只执行那格的指令，途中
-// 经过的格子里的指令仅是干扰项。走到已访问过的格子时形成循环。
-// 所有经过的格子的并集就是七段数码管的一位数。
-struct TrailMove
-{
-    int cell;
-    int steps;
-    char dir;
-};
-using Trail = QVector<TrailMove>;
-
-// 参考图里能直接读出的 3/8/0 三帧，逐格保留原 token（含干扰项）。
+// FLA 元件 992 的前十帧。_14_Move.showMiti 用密码位 + 1 选帧。
+// 青色干扰项也是固定的。起点按行优先编号，对应原图中的紫色字形。
 struct FixedFrame
 {
     const char *tokens[RludArt::CellCount];
     QVector<int> starts;
 };
 
-const FixedFrame *fixedFrame(int digit)
-{
-    static const FixedFrame three = {
-        {"2R", "1R", "4D", "2D", "1R", "1L", "2R", "2R",
-         "2L", "1R", "2U", "1R", "2R", "1R", "2L"},
-        {0, 6}};
-    static const FixedFrame eight = {
-        {"2R", "1R", "4D", "2D", "1R", "3D", "2R", "2R",
-         "2L", "1D", "2U", "1R", "4U", "1R", "2L"},
-        {0, 6}};
-    static const FixedFrame zero = {
-        {"4D", "1R", "2L", "2D", "1R", "3D", "2R", "2R",
-         "1U", "1D", "2U", "1R", "2R", "1R", "4U"},
-        {0}};
-    if (digit == 3)
-        return &three;
-    if (digit == 8)
-        return &eight;
-    if (digit == 0)
-        return &zero;
-    return nullptr;
-}
-
-// 每个数字的预置帧（和原作 m14密码集 的 10 帧对应）。一条 trail 的
-// 第一格就是一个紫色起点；3/4/8 需要两条 trail，所以有两个起点。
-const QVector<Trail> &trailsForDigit(int digit)
-{
-    static const QVector<Trail> trails[10] = {
-        // 0：外圈
-        {{{0, 4, 'D'}, {12, 2, 'R'}, {14, 4, 'U'}, {2, 2, 'L'}}},
-        // 1：右列
-        {{{2, 4, 'D'}, {14, 4, 'U'}}},
-        // 2
-        {{{0, 2, 'R'}, {2, 2, 'D'}, {8, 2, 'L'}, {6, 2, 'D'},
-          {12, 2, 'R'}, {14, 2, 'L'}}},
-        // 3：上/右/下 + 中横
-        {{{0, 2, 'R'}, {2, 4, 'D'}, {14, 2, 'L'}, {12, 2, 'R'}},
-         {{6, 2, 'R'}, {8, 2, 'L'}}},
-        // 4：左上/中横/右下 + 右上
-        {{{0, 2, 'D'}, {6, 2, 'R'}, {8, 2, 'D'}, {14, 2, 'U'}},
-         {{2, 2, 'D'}}},
-        // 5
-        {{{2, 2, 'L'}, {0, 2, 'D'}, {6, 2, 'R'}, {8, 2, 'D'},
-          {14, 2, 'L'}, {12, 2, 'R'}}},
-        // 6
-        {{{2, 2, 'L'}, {0, 2, 'D'}, {6, 2, 'R'}, {8, 2, 'D'},
-          {14, 2, 'L'}, {12, 2, 'U'}}},
-        // 7
-        {{{0, 2, 'R'}, {2, 4, 'D'}, {14, 4, 'U'}}},
-        // 8：外圈 + 中横
-        {{{0, 2, 'R'}, {2, 4, 'D'}, {14, 2, 'L'}, {12, 4, 'U'}},
-         {{6, 2, 'R'}, {8, 2, 'L'}}},
-        // 9
-        {{{12, 2, 'R'}, {14, 4, 'U'}, {2, 2, 'L'}, {0, 2, 'D'},
-          {6, 2, 'R'}, {8, 2, 'U'}}},
-    };
-    return trails[qBound(0, digit, 9)];
-}
-
-QString decoyToken(std::mt19937 &rng, int cell)
-{
-    static const char dirs[4] = {'R', 'L', 'U', 'D'};
-    const int r = cell / RludArt::GroupColumns;
-    const int c = cell % RludArt::GroupColumns;
-    for (int tries = 0; tries < 32; ++tries) {
-        const int steps = 1 + int(rng() % 4u);
-        const char dir = dirs[rng() % 4u];
-        int dr = 0;
-        int dc = 0;
-        if (dir == 'R') dc = 1;
-        else if (dir == 'L') dc = -1;
-        else if (dir == 'U') dr = -1;
-        else dr = 1;
-        const int nr = r + dr * steps;
-        const int nc = c + dc * steps;
-        if (nr >= 0 && nr < RludArt::Rows
-            && nc >= 0 && nc < RludArt::GroupColumns) {
-            return QString::number(steps) + QLatin1Char(dir);
-        }
-    }
-    // 32 次都没撞上合法方向时给一个一定在界内的单步干扰。
-    return cell % RludArt::GroupColumns + 1 < RludArt::GroupColumns
-        ? QStringLiteral("1R") : QStringLiteral("1L");
-}
-
 RludArt::Group buildGroup(int digit)
 {
+    static const FixedFrame frames[] = {
+        // 0
+        {{"4D", "1R", "2L", "2D", "1R", "3D", "2R", "2R", "1U", "1D", "2U", "1R", "2R", "1R", "4U"}, {0}},
+        // 1
+        {{"4D", "1R", "2L", "2R", "1R", "3D", "2D", "2R", "1U", "1L", "2U", "1R", "2U", "1R", "2L"}, {0}},
+        // 2
+        {{"2R", "1R", "2D", "2D", "1R", "1L", "2D", "2R", "2L", "1R", "2U", "1R", "2R", "1R", "2L"}, {0}},
+        // 3
+        {{"2R", "1R", "4D", "2D", "1R", "1L", "2R", "2R", "2L", "1R", "2U", "1R", "2R", "1R", "2L"}, {0, 6}},
+        // 4
+        {{"2D", "1R", "4D", "2D", "1R", "1L", "2U", "2R", "2L", "1R", "2U", "1R", "2R", "1R", "2U"}, {2}},
+        // 5
+        {{"2D", "1R", "2L", "3D", "1R", "1L", "2R", "2R", "2D", "1R", "2U", "1R", "2R", "1R", "2L"}, {2}},
+        // 6
+        {{"2D", "1R", "2L", "3D", "1R", "1L", "2R", "2R", "2D", "1R", "2U", "1R", "3U", "1R", "2L"}, {2}},
+        // 7
+        {{"2R", "1R", "4D", "2D", "1R", "1L", "2R", "2R", "2D", "1D", "2U", "1R", "1U", "1R", "2U"}, {0}},
+        // 8
+        {{"2R", "1R", "4D", "2D", "1R", "3D", "2R", "2R", "2L", "1D", "2U", "1R", "4U", "1R", "2L"}, {0, 6}},
+        // 9
+        {{"2D", "1R", "2L", "2D", "1R", "3D", "2R", "2R", "1U", "1D", "2U", "1R", "2R", "1R", "2L"}, {2}},
+    };
+    const auto &frame = frames[digit];
     RludArt::Group group;
-    group.moves.resize(RludArt::CellCount);
-
-    if (const FixedFrame *fixed = fixedFrame(digit)) {
-        for (int cell = 0; cell < RludArt::CellCount; ++cell)
-            group.moves[cell] = QString::fromLatin1(fixed->tokens[cell]);
-        group.starts = fixed->starts;
-        return group;
-    }
-
-    // 同一个数字的帧固定（原作就是 10 个预置帧），随机密码只负责选帧。
-    std::mt19937 rng(0x9e3779b9u * quint32(qBound(0, digit, 9) + 1)
-                     + 0x51ed270bu);
-
-    const QVector<Trail> &trails = trailsForDigit(digit);
-    QVector<bool> executed(RludArt::CellCount, false);
-    for (const Trail &trail : trails) {
-        for (const TrailMove &move : trail) {
-            if (move.cell < 0 || move.cell >= RludArt::CellCount)
-                continue;
-            executed[move.cell] = true;
-            group.moves[move.cell] = QString::number(move.steps)
-                + QLatin1Char(move.dir);
-        }
-        if (!trail.isEmpty()) {
-            const int start = trail.first().cell;
-            if (!group.starts.contains(start))
-                group.starts.push_back(start);
-        }
-    }
-
-    for (int cell = 0; cell < RludArt::CellCount; ++cell) {
-        if (!executed.at(cell))
-            group.moves[cell] = decoyToken(rng, cell);
-    }
+    group.starts = frame.starts;
+    for (const auto *token : frame.tokens)
+        group.moves.append(QString::fromLatin1(token));
     return group;
 }
 

@@ -1,51 +1,62 @@
 #include "poolart.h"
 
 #include "itemicons.h"
+#include "keypad/keypadart.h"
 
 #include <QFont>
 #include <QPainter>
-#include <QPainterPath>
 
 namespace {
 
-constexpr int kMargin = 18;
-constexpr int kSpacing = 10;
-constexpr int kKeySize = 100;
-
-const QColor kPanelBackground(0x25, 0x3a, 0x48);
+constexpr int PanelSize = 356; // 柜内画面的设计坐标
 const QColor kPanelBorder(0x41, 0x53, 0x5e);
-const QColor kKeyBackground(0x3f, 0x5d, 0x71);
-const QColor kKeyBorder(0xcc, 0xcc, 0xcc);
-const QColor kKeyNumber(0xb4, 0xbc, 0xc3);
-
 const QRectF kCardRect(-47.0, -76.0, 94.0, 152.0);
 
-QImage renderOpen(bool cardPresent)
+QImage renderOpen(bool cardPresent, bool hidden)
 {
-    QImage img(PoolArt::PanelSize, PoolArt::PanelSize,
+    QImage img(KeypadPanelSize, KeypadPanelSize,
                QImage::Format_ARGB32_Premultiplied);
     img.fill(QColor(0x08, 0x0d, 0x12));
 
     QPainter p(&img);
+    constexpr qreal scale = qreal(KeypadPanelSize) / PanelSize;
+    p.scale(scale, scale);
     p.setRenderHint(QPainter::Antialiasing, true);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
 
     // 柜体边框和内部凹槽。
     p.setPen(QPen(kPanelBorder, 6));
     p.setBrush(Qt::NoBrush);
-    p.drawRect(QRectF(3, 3, PoolArt::PanelSize - 6, PoolArt::PanelSize - 6));
+    p.drawRect(QRectF(3, 3, PanelSize - 6, PanelSize - 6));
     p.setPen(QPen(QColor(0x16, 0x20, 0x28), 2));
-    p.drawRect(QRectF(10, 10, PoolArt::PanelSize - 20, PoolArt::PanelSize - 20));
+    p.drawRect(QRectF(10, 10, PanelSize - 20, PanelSize - 20));
 
     const QRectF slot(102, 86, 152, 184);
     p.setPen(QPen(QColor(0x30, 0x42, 0x4e), 2));
     p.setBrush(QColor(0x0e, 0x14, 0x1b));
     p.drawRoundedRect(slot, 8, 8);
 
+    // 原作元件 777。这里取卡后会自动关闭面板，把放大镜移到卡槽上方。
+    if (hidden) {
+        p.save();
+        p.setBrush(Qt::NoBrush);
+        const QColor ink(0x86, 0x99, 0xa3);
+        p.setPen(QPen(ink, 3));
+        p.drawEllipse(QPointF(178, 47), 29, 29);
+        p.setPen(QPen(ink, 6, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(199, 68, 210, 79);
+        QFont font(QStringLiteral("Arial"));
+        font.setPixelSize(21);
+        p.setFont(font);
+        p.drawText(QRect(149, 18, 58, 58), Qt::AlignCenter, QStringLiteral("1,2,1"));
+        p.restore();
+    }
+
     if (!cardPresent)
         return img;
 
     p.save();
-    p.translate(PoolArt::PanelSize / 2.0, PoolArt::PanelSize / 2.0);
+    p.translate(PanelSize / 2.0, PanelSize / 2.0);
     p.rotate(-18.0);
 
     p.setPen(Qt::NoPen);
@@ -77,60 +88,19 @@ namespace PoolArt {
 
 QImage keypadImage()
 {
-    static const QImage image = [] {
-        QImage img(PanelSize, PanelSize, QImage::Format_ARGB32_Premultiplied);
-        img.fill(kPanelBackground);
-
-        QPainter p(&img);
-        p.setRenderHint(QPainter::Antialiasing, true);
-
-        p.setPen(QPen(kPanelBorder, 2));
-        p.setBrush(Qt::NoBrush);
-        p.drawRect(QRectF(1, 1, PanelSize - 2, PanelSize - 2));
-
-        QFont font(QStringLiteral("Times New Roman"));
-        font.setPixelSize(46);
-        font.setWeight(QFont::DemiBold);
-        p.setFont(font);
-
-        for (int i = 0; i < 9; ++i) {
-            const QRect rect = keyRect(i);
-
-            p.setPen(Qt::NoPen);
-            p.setBrush(QColor(0, 0, 0, 180));
-            p.drawRect(rect.translated(3, 3));
-            p.setBrush(kKeyBackground);
-            p.drawRect(rect);
-
-            p.setPen(QPen(kKeyBorder, 2));
-            p.setBrush(Qt::NoBrush);
-            p.drawRect(rect.adjusted(1, 1, -1, -1));
-
-            p.setPen(kKeyNumber);
-            p.drawText(rect, Qt::AlignCenter, QString::number(i + 1));
-        }
-
-        return img;
-    }();
-    return image;
+    return keypadPuzzleImage({}, KeypadTheme::Blue);
 }
 
-QImage openImage(bool cardPresent)
+QImage openImage(bool cardPresent, bool hidden)
 {
-    static const QImage withCard = renderOpen(true);
-    static const QImage withoutCard = renderOpen(false);
+    if (hidden) {
+        static const QImage withHint = renderOpen(true, true);
+        static const QImage hintOnly = renderOpen(false, true);
+        return cardPresent ? withHint : hintOnly;
+    }
+    static const QImage withCard = renderOpen(true, false);
+    static const QImage withoutCard = renderOpen(false, false);
     return cardPresent ? withCard : withoutCard;
-}
-
-QRect keyRect(int index)
-{
-    if (index < 0 || index >= 9)
-        return {};
-    const int row = index / 3;
-    const int col = index % 3;
-    return QRect(kMargin + col * (kKeySize + kSpacing),
-                 kMargin + row * (kKeySize + kSpacing),
-                 kKeySize, kKeySize);
 }
 
 } // namespace PoolArt

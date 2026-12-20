@@ -70,6 +70,16 @@ StudyPuzzle::StudyPuzzle(const PuzzleDef &def, MeshActor *sprite,
 {
 }
 
+QString StudyPuzzle::promptText(const QString &) const
+{
+    if (!m_solved)
+        return m_prompt;
+    for (const QString &id : m_slots)
+        if (!id.isEmpty())
+            return QStringLiteral("取回碎片");
+    return QStringLiteral("查看");
+}
+
 QString StudyPuzzle::debugStateText() const
 {
     return m_solved ? QStringLiteral("Solved") : QString();
@@ -152,6 +162,7 @@ void StudyPuzzle::sendState(PuzzleView *view)
     view->applyEvent(PuzzleViewEvent{
         QString::fromLatin1(StudyViewEvents::SetState),
         {{QString::fromLatin1(StudyViewEvents::Slots), m_slots},
+         {QString::fromLatin1(StudyViewEvents::Solved), m_solved},
          {QString::fromLatin1(StudyViewEvents::Digits), digits}}
     });
 }
@@ -222,10 +233,9 @@ PuzzleView *StudyPuzzle::createView(QWidget *parent)
         }
 
         if (event.type == QLatin1String(StudyViewEvents::Take)) {
-            if (m_solved)
-                return;
+            // 解锁只固定密码和门锁状态，四色碎片还要带去休息室。
             const int slot = event.payload.value(
-                QString::fromLatin1(StudyViewEvents::Slot)).toInt();
+                QString::fromLatin1(StudyViewEvents::Slot), -1).toInt();
             if (slot < 0 || slot >= StudyArt::SlotCount)
                 return;
             const QString id = m_slots.at(slot);
@@ -251,8 +261,10 @@ PuzzleView *StudyPuzzle::createView(QWidget *parent)
         }
 
         if (event.type == QLatin1String(StudyViewEvents::Submit)) {
-            if (m_solved)
+            if (m_solved) {
+                sendFeedback(QStringLiteral("门锁已解除。"));
                 return;
+            }
             if (shardsCorrect() && digitsCorrect()) {
                 m_solved = true;
                 emit closeViewRequested();

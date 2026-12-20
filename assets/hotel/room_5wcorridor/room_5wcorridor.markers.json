@@ -6,9 +6,9 @@
       "type": "DOOR",
       "id": "5W_billard",
       "position": [
-        532.1875,
+        715.17065,
         15.0,
-        -45.2901
+        -44.988
       ],
       "basisX": [
         1.0,
@@ -30,19 +30,19 @@
         30.0
       ],
       "thickness": 4.0,
-      "side": "",
+      "side": "R",
       "openAngle": 1.57,
-      "style": "default",
-      "asset": "../shared/props/door_9_engine.obj"
+      "style": "4",
+      "asset": "../shared/door_4_engine.obj"
     },
     {
       "name": "PH_DOOR_5F_elevator",
       "type": "DOOR",
       "id": "5F_elevator",
       "position": [
-        525.0187,
+        708.0018,
         15.0,
-        19.4269
+        19.729
       ],
       "basisX": [
         0.0,
@@ -74,9 +74,9 @@
       "type": "SPR",
       "id": "call_elevator_5F",
       "position": [
-        528.298,
+        711.2811,
         18.4641,
-        1.3513
+        1.6534
       ],
       "basisX": [
         0.0,
@@ -109,9 +109,9 @@
       "type": "SPR",
       "id": "elevator_panel_5F",
       "position": [
-        522.0295,
+        705.0127,
         18.4641,
-        36.8325
+        37.1346
       ],
       "basisX": [
         0.0,
@@ -144,9 +144,9 @@
       "type": "SPR",
       "id": "5W_puzzle1",
       "position": [
-        518.6588,
+        701.642,
         18.4641,
-        -43.5617
+        -43.2596
       ],
       "basisX": [
         1.0,
@@ -179,9 +179,9 @@
       "type": "SPR",
       "id": "5W_RLUD",
       "position": [
-        580.5323,
+        763.5155,
         21.845,
-        34.7159
+        35.018
       ],
       "basisX": [
         0.0,
@@ -214,9 +214,9 @@
       "type": "DOOR",
       "id": "5W_lifesong",
       "position": [
-        481.8215,
+        664.7853,
         15.0,
-        -23.56445
+        -23.2624
       ],
       "basisX": [
         0.0,
@@ -238,10 +238,10 @@
         30.0
       ],
       "thickness": 4.0,
-      "side": "",
+      "side": "R",
       "openAngle": 1.57,
-      "style": "default",
-      "asset": "../shared/props/door_9_engine.obj"
+      "style": "1",
+      "asset": "../shared/door_1_engine.obj"
     }
   ]
 }

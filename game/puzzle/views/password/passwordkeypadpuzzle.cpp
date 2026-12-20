@@ -2,6 +2,7 @@
 #include "passwordart.h"
 #include "passwordkeypadview.h"
 
+#include "predicate.h"
 #include "worldstate.h"
 
 #include <QJsonArray>
@@ -37,7 +38,8 @@ PasswordKeypadPuzzle::PasswordKeypadPuzzle(const PuzzleDef &def,
     , m_backspaceKey(def.config.value("backspaceKey").toString())
     , m_submitKey(def.config.value("submitKey").toString())
     , m_solution(def.config.value("solution").toString())
-    , m_requireEvent(def.config.value("requireEvent").toString())
+    , m_requirement(def.config.value("require"))
+    , m_solvedDisplay(def.config.value("solvedDisplay").toString())
     , m_event(def.config.value("event").toString())
     , m_solvedText(def.config.value("solvedText").toString(
           QStringLiteral("密码正确，门锁解除")))
@@ -45,6 +47,17 @@ PasswordKeypadPuzzle::PasswordKeypadPuzzle(const PuzzleDef &def,
     , m_prompt(def.config.value("prompt").toString(
           QStringLiteral("输入密码")))
 {
+    const QString event = def.config.value("requireEvent").toString();
+    if (m_requirement.isUndefined() && !event.isEmpty())
+        m_requirement = QStringLiteral("event.") + event;
+}
+
+void PasswordKeypadPuzzle::interact(const QString &selectedItemId)
+{
+    if (m_solved)
+        emit noticeRequested(QStringLiteral("密码锁已解除。"));
+    else
+        Puzzle::interact(selectedItemId);
 }
 
 QString PasswordKeypadPuzzle::debugStateText() const
@@ -67,6 +80,7 @@ bool PasswordKeypadPuzzle::restoreState(const QJsonObject &state,
     if (errorMessage != nullptr)
         errorMessage->clear();
     m_solved = state.value(QStringLiteral("solved")).toBool(false);
+    m_input.clear();
     if (state.contains(QStringLiteral("solution"))) {
         const QJsonValue solution = state.value(QStringLiteral("solution"));
         if (!solution.isString()) {
@@ -85,7 +99,7 @@ void PasswordKeypadPuzzle::applyWorldAppearance(MeshActor *sprite)
         return;
     setWorldTexture(passwordPanelImage(m_keys, m_columns, QString(),
                                        m_clearKey, m_backspaceKey,
-                                       m_submitKey));
+                                       m_submitKey, m_solved ? m_solvedDisplay : QString()));
 }
 
 PuzzleView *PasswordKeypadPuzzle::createView(QWidget *parent)
@@ -107,12 +121,24 @@ PuzzleView *PasswordKeypadPuzzle::createView(QWidget *parent)
         });
     };
 
+    // m36 退出特写时清空输入，场景侧也恢复空屏。
+    if (!m_solvedDisplay.isEmpty()) {
+        m_input.clear();
+        connect(view, &QObject::destroyed, this, [this] {
+            if (!m_solved && !m_input.isEmpty()) {
+                m_input.clear();
+                refreshWorldState();
+            }
+        });
+    }
     setViewInput(m_input);
 
     auto completeSolved = [this] {
         if (m_solved)
             return;
         m_solved = true;
+        if (!m_solvedDisplay.isEmpty())
+            refreshWorldState();
         emit closeViewRequested();
         if (!m_event.isEmpty())
             emit eventPublished(m_event);
@@ -129,10 +155,9 @@ PuzzleView *PasswordKeypadPuzzle::createView(QWidget *parent)
             return;
         }
 
-        // 原版里这个密码器要先赢下扑克牌（re=true）才认 1860。
-        const bool gateOpen = m_requireEvent.isEmpty()
-            || (worldState() != nullptr
-                && worldState()->hasFact(QStringLiteral("event.") + m_requireEvent));
+        // 防蒙与输错共用反馈。二西要求扑克胜利，二东允许跨档觉醒或本局飞镖。
+        const bool gateOpen = m_requirement.isUndefined()
+            || (worldState() && Predicate::evaluate(m_requirement, *worldState()).value);
         if (gateOpen && m_input.compare(m_solution, Qt::CaseInsensitive) == 0) {
             setViewInput(m_input);
             view->syncAppearance();

@@ -16,6 +16,20 @@ class QLabel;
 class QTimer;
 class QToolButton;
 class RoomManager;
+class QVariantAnimation;
+
+class AutoSaveBanner final : public QWidget
+{
+public:
+    explicit AutoSaveBanner(QWidget *parent);
+    void play();
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+
+private:
+    QVariantAnimation *m_animation;
+};
 
 // 侧栏绘制用的背包快照：由 MainWindow 按 item id 从 ItemDatabase 解析后填入。
 struct InventorySlot {

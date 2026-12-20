@@ -1,47 +1,43 @@
 #include "keypadart.h"
 
-#include <QFont>
 #include <QPainter>
-#include <QPen>
 
-QImage keypadPuzzleImage()
+QRectF keypadKeyRect(int index)
 {
-    static const QImage image = [] {
-        constexpr int size = 356;
-        constexpr int margin = 18;
-        constexpr int spacing = 10;
-        constexpr int keySize = 100;
+    return {19.0 + 76 * (index % 3), 19.0 + 76 * (index / 3), 60, 60};
+}
 
-        QImage img(size, size, QImage::Format_ARGB32);
-        img.fill(QColor(48, 30, 23));
-
-        QPainter painter(&img);
-        painter.setRenderHint(QPainter::Antialiasing, true);
-
-        painter.setPen(QPen(QColor(0x7e, 0x5d, 0x4e), 2));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawRect(QRectF(1, 1, size - 2, size - 2));
-
-        QFont font(QStringLiteral("Times New Roman"));
-        font.setPixelSize(46);
-        font.setWeight(QFont::DemiBold);
-        painter.setFont(font);
-
-        for (int i = 0; i < 9; ++i) {
-            const int row = i / 3;
-            const int col = i % 3;
-            const QRectF rect(margin + col * (keySize + spacing),
-                              margin + row * (keySize + spacing),
-                              keySize, keySize);
-
-            painter.setPen(QPen(QColor(0xd8, 0xc8, 0xbe), 3));
-            painter.setBrush(QColor(0x5a, 0x40, 0x34));
-            painter.drawRect(rect);
-            painter.setPen(QColor(0xd8, 0xc7, 0xb6));
-            painter.drawText(rect, Qt::AlignCenter, QString::number(i + 1));
-        }
-
-        return img;
-    }();
+QImage keypadPuzzleImage(const QString &pressed, KeypadTheme theme)
+{
+    // 303、娱乐室和泳池共用底板、字形和两帧按键，泳池换成蓝色。
+    const bool blue = theme == KeypadTheme::Blue;
+    const QColor raised = blue ? QColor(0x3f, 0x5d, 0x71) : QColor(0x71, 0x53, 0x3f);
+    const QColor recessed = blue ? QColor(0x10, 0x2c, 0x3f) : QColor(0x3b, 0x22, 0x0b);
+    QImage image(KeypadSize * 2, KeypadSize * 2, QImage::Format_RGB32);
+    image.fill(blue ? QColor(0x25, 0x3a, 0x48) : QColor(0x43, 0x30, 0x22));
+    QPainter p(&image);
+    p.scale(2, 2);
+    const auto bevel = [&p](const QRectF &rect, bool down) {
+        const QColor light(204, 204, 204), dark(Qt::black);
+        p.setPen(QPen(down ? dark : light, 2));
+        p.drawLine(rect.bottomLeft(), rect.topLeft());
+        p.drawLine(rect.topLeft(), rect.topRight());
+        p.setPen(QPen(down ? light : dark, 2));
+        p.drawLine(rect.topRight(), rect.bottomRight());
+        p.drawLine(rect.bottomRight(), rect.bottomLeft());
+    };
+    bevel({1, 1, KeypadSize - 2, KeypadSize - 2}, false);
+    QFont font(QStringLiteral("Microsoft YaHei"));
+    font.setPixelSize(33);
+    p.setFont(font);
+    for (int i = 0; i < 9; ++i) {
+        const QRectF rect = keypadKeyRect(i);
+        const QString digit = QString::number(i + 1);
+        const bool down = pressed.contains(digit);
+        p.fillRect(rect, down ? recessed : raised);
+        bevel(rect, down);
+        p.setPen(QColor(153, 153, 153));
+        p.drawText(rect, Qt::AlignCenter, digit);
+    }
     return image;
 }

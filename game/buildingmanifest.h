@@ -24,6 +24,7 @@ struct RoomDef
     // 算成整栋楼的基础格尺寸。
     float span[3] = {1.0f, 1.0f, 1.0f};
     float yaw = 0.0f; // degrees，当前默认 0
+    bool flashlightOnly = false;
 };
 
 // 房间顶栏和地图 tooltip 共用的名字。label 为空时从 id 数字推导，
@@ -57,14 +58,14 @@ struct PortalDef
 
 // 楼梯/楼板开口等非 grid 直线关系的上下房间连接。
 // 渲染集合在任一端都会包含另一端；没有配置就完全不做垂直扩展。
-// 配了 enableEvent / disableEvent 的连接默认不通，收到 enableEvent 才参与
-// 渲染/碰撞集合（例如旋转后才对齐的楼梯）；两个都留空就是常驻连接。
+// 带开关事件的连接默认不通，初始对齐的楼梯可指定 initiallyActive。
 struct VerticalLinkDef
 {
     QString lower;
     QString upper;
     QString enableEvent;
     QString disableEvent;
+    bool initiallyActive = false;
 };
 
 // 门/窗锁配置放在 building.json，而不是每次重新导出的 markers JSON。
@@ -72,7 +73,7 @@ struct LockDef
 {
     QString room;
     QString marker;
-    QString type;   // "key" / "event"
+    QString type;   // "key" / "event"。仅配置 directRoom 时初始不锁，由剧情反锁。
     QString id;     // key_8 / silver_key；event 锁可留空
     QString label;  // 提示里显示的名字
     // 可选：只有站在这个房间里时，才能从“这一侧”直接打开反锁。
@@ -98,6 +99,7 @@ struct DoorStateDef
 {
     QString room;
     QString marker;
+    QString fromRoom; // 非空时只覆盖这一侧的交互，另一侧沿用普通锁。
     int state = 0;
     QString prompt;
     QString notice;
@@ -126,7 +128,7 @@ struct InteractionDef
     QString story;
 };
 
-// 事件/房间到剧情的连接表。例如 pickup.key_3 -> _5_MeetShadow:module_1。
+// 事件/房间到 JSON 剧情的连接表。例如 hexagram.board.opened -> Change:board。
 // room 非空时走房间条件检查；when 是结构化 predicate（all/any/not + 叶子）。
 // once 的"已触发"记录在 WorldState 事实里（trigger.<id>）。
 struct StoryTriggerDef
@@ -135,20 +137,9 @@ struct StoryTriggerDef
     QString event;
     QString story;
     QString room;
+    QString visibleMarker; // 指定时，玩家在本房间看见该贴图才触发。
     QJsonValue when;
     bool once = true;
-};
-
-// 程序化绘制的钟表：PH_SPR marker + 表盘参数。
-// prompt/notice 留空时使用“查看 时钟”和“时钟显示 HH:MM。”
-struct ClockDef
-{
-    QString room;
-    QString marker;
-    int hour = 12;
-    int minute = 0;
-    QString prompt;
-    QString notice;
 };
 
 // 程序化文字贴图：PH_SPR marker 没有导出 PNG 时，按参数画一张文字卡。
@@ -175,6 +166,8 @@ struct PickupDef
     QString room;
     QString marker;
     QString item;
+    QString requiresFact;
+    bool alignToSurface = false;
 };
 
 // Puzzle 挂载信息：只描述场景定位、机关类型和可选的原始 JSON 参数。
@@ -190,6 +183,7 @@ struct PuzzleDef
     float spriteSize[2] = {0.0f, 0.0f};
     float spriteOffset[3] = {0.0f, 0.0f, 0.0f};
     QJsonObject config;
+    QString assetDir; // building.json 所在目录，供机关加载附属模型。
 };
 
 // 楼层整体旋转（转动魔方机关）。RoomManager 监听 turnEvent / resetEvent，
@@ -229,7 +223,6 @@ struct BuildingDef
     QList<ConnectionDef> connections;
     QList<StoryTriggerDef> storyTriggers;
     QList<InteractionDef> interactions;
-    QList<ClockDef> clocks;
     QList<TextSpriteDef> textSprites;
     QList<PickupDef> pickups;
     QList<BlockerDef> blockers;

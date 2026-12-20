@@ -130,7 +130,9 @@ void Stage3D::paintEvent(QPaintEvent *evt){
     const QRect targetRect((width() - target.width()) / 2,
                            (height() - target.height()) / 2,
                            target.width(), target.height());
-    painter.drawImage(targetRect, frameBuffer);
+    painter.drawImage(targetRect.translated(0, qRound(frameOffsetY * target.height())), frameBuffer);
+    if (sceneTint.alpha() > 0)
+        painter.fillRect(targetRect, sceneTint);
 
     if(!reticleVisible) return;
 

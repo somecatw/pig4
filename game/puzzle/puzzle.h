@@ -1,6 +1,7 @@
 #ifndef PUZZLE_H
 #define PUZZLE_H
 
+#include <QHash>
 #include <QImage>
 #include <QJsonObject>
 #include <QObject>
@@ -12,9 +13,9 @@ class MeshActor;
 class WorldState;
 class PuzzleView;
 class QWidget;
+class Stage3D;
 
-// Puzzle 基类：场景里是一张二维 sprite，只提供统一的世界贴图同步、
-// 准星查询、按 F 交互入口和通用出站信号。
+// 一个逻辑实例可绑定多张 sprite。主 marker 仍是存档标识。
 // 每种机关的规则、提示、事件和道具交互全部由各自子类维护。
 class Puzzle : public QObject
 {
@@ -27,6 +28,11 @@ public:
     const QString &markerId() const { return m_markerId; }
     const QString &kind() const { return m_kind; }
     MeshActor *sprite() const { return m_sprite; }
+    MeshActor *sprite(const QString &marker) const { return m_surfaces.value(marker).actor; }
+    bool bindSprite(const QString &marker, MeshActor *actor);
+    // 所有 marker 绑定完毕后调用。新游戏会重建 Puzzle，场景网格则会复用。
+    virtual void prepareSurfaces(Stage3D *) {}
+    virtual void onRoomEntered(const QString &) {}
 
     // 机关查询世界事实/resolver 用；RoomManager 创建时注入。
     WorldState *worldState() const { return m_world; }
@@ -38,10 +44,13 @@ public:
 
     // 是否参与准星射线命中（展示物、解开且不再允许复查、或电视开机后返回 false）。
     virtual bool targetable() const { return !m_display; }
+    // 共用同一实例的多个入口可以分别失效。
+    virtual bool targetableAt(const QString &) const { return targetable(); }
     // 准星悬停时是否给世界 sprite 描高亮。
     virtual bool highlightsOnHover() const { return m_highlight; }
     // 准星提示文本（不含 "[F] " 前缀）；返回空串表示只高亮不提示按键。
     virtual QString promptText(const QString &selectedItemId) const;
+    virtual QString promptAt(const QString &, const QString &item) const { return promptText(item); }
     // 槽位类机关：当前是否持有某件道具（predicate 的 placed.* resolver 查这里）。
     virtual bool holdsItem(const QString &itemId) const
     {
@@ -53,6 +62,8 @@ public:
 
     // 玩家按 F 交互的统一入口；默认行为是请求打开全屏操作界面。
     virtual void interact(const QString &selectedItemId);
+    virtual void interactAt(const QString &marker, const QString &item);
+    void debugActivateAt(const QString &marker);
 
     // 供调试入口（PIG4_OPEN_PUZZLE）直接触发机关。展示物没有界面可开。
     virtual void debugActivate()
@@ -67,10 +78,12 @@ public:
         Q_UNUSED(parent);
         return nullptr;
     }
+    virtual PuzzleView *createView(QWidget *parent, const QString &) { return createView(parent); }
 
     // 同步 3D 世界里的 sprite 外观。
     virtual void applyWorldAppearance(MeshActor *sprite);
     void setWorldTexture(const QImage &image);
+    void setWorldTexture(const QString &marker, const QImage &image);
 
     // 读档后刷新世界外观/定时器；默认等同于 applyWorldAppearance()。
     virtual void refreshWorldState();
@@ -104,7 +117,7 @@ public:
     }
 
 signals:
-    void openViewRequested();
+    void openViewRequested(const QString &marker = {});
     void closeViewRequested();
     void eventPublished(const QString &event);
     void noticeRequested(const QString &text, int durationMs = 2200);
@@ -119,9 +132,16 @@ protected:
     WorldState *m_world = nullptr;
     bool m_highlight = true;
     bool m_display = false;
-    int m_worldMaterialID = -1;
+    void setWorldMaterial(const QString &marker, int materialId);
 
     void setDisplay(bool display) { m_display = display; }
+
+private:
+    struct Surface {
+        MeshActor *actor = nullptr;
+        int materialId = -1;
+    };
+    QHash<QString, Surface> m_surfaces;
 };
 
 // 没有导出 PNG 的 puzzle sprite 初始占位图，供 RoomManager 创建网格用。

@@ -4,8 +4,7 @@
 #include "gameobject.h"
 #include "puzzle.h"
 
-// 三楼外圈七个房间墙上的手印线索。每局把 0..7 八个高度档随机分给外圈八间房，
-// 七个能进的房间各占一档，剩下那一档属于进不去的北走廊。
+// 三楼外圈八间房各占一个高度档。北走廊沿用原先预留的第 7 号槽位。
 // 纯展示物：贴图由 initialHandprintImage() 在建网格时提供，这里只负责把
 // sprite 摆到该档对应的离地高度上。
 class HandprintPuzzle : public Puzzle

@@ -3,7 +3,7 @@
 
 #include <QPixmap>
 #include <QString>
-#include <QStringList>
+#include <QTextDocument>
 #include <QWidget>
 
 class QPushButton;
@@ -27,6 +27,7 @@ signals:
 
 protected:
     void paintEvent(QPaintEvent *evt) override;
+    void resizeEvent(QResizeEvent *evt) override;
     void keyPressEvent(QKeyEvent *evt) override;
 
 private:
@@ -34,7 +35,7 @@ private:
 
     QString m_castFilePath;
     QPixmap m_logo;
-    QStringList m_lines;
+    QTextDocument m_credits;
     QPushButton *m_skipButton = nullptr;
     QTimer *m_timer = nullptr;
     qreal m_spinAngle = 25.0;

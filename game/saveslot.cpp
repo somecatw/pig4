@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QSaveFile>
+#include <QSettings>
 #include <QSet>
 
 #include <algorithm>
@@ -75,6 +76,63 @@ QString SaveSlotStore::savesRoot()
 
     return QDir::cleanPath(QCoreApplication::applicationDirPath()
                            + QStringLiteral("/saves"));
+}
+
+bool SaveSlotStore::hasEnding(const QString &id)
+{
+    QSettings endings(savesRoot() + "/endings.ini", QSettings::IniFormat);
+    return endings.value(id, false).toBool();
+}
+
+EndingResult EndingResult::calculate(int minutes, int seconds, bool loaded)
+{
+    // 原作 Game.showScore。3D 版无地图自动移动，旧存档没有完整计时。
+    if (minutes == 0 || seconds < 0)
+        return {true};
+    const int bonus = minutes * 2;
+    const int base = 1000 + bonus;
+    const int top = base - bonus * 3 / 10;
+    int score = std::max(100, base - seconds / 30 - (seconds % 30 != 0));
+    QString grade;
+    if (score < 400) grade = "D";
+    else if (score < 700) grade = "C";
+    else if (score < 900) grade = "B";
+    else if (score < 1000) grade = "A";
+    else if (score < base - bonus * 6 / 10) grade = "S";
+    else if (score < top) grade = "SS";
+    else if (loaded) {
+        score = top;
+        grade = "SS";
+    } else {
+        grade = "SSS";
+    }
+    return {true, seconds, score, grade};
+}
+
+EndingResult SaveSlotStore::endingResult(const QString &id)
+{
+    QSettings endings(savesRoot() + "/endings.ini", QSettings::IniFormat);
+    if (!endings.value(id, false).toBool())
+        return {};
+    endings.beginGroup("best/" + id);
+    return {true, endings.value("seconds", -1).toInt(),
+            endings.value("score", 0).toInt(), endings.value("grade").toString()};
+}
+
+bool SaveSlotStore::recordEnding(const QString &id, const EndingResult &result)
+{
+    QSettings endings(savesRoot() + "/endings.ini", QSettings::IniFormat);
+    endings.setValue(id, true);
+    endings.beginGroup("best/" + id);
+    const int previous = endings.value("score", 0).toInt();
+    if (result.score > previous || (result.score == previous && result.score > 0
+            && result.seconds < endings.value("seconds").toInt())) {
+        endings.setValue("score", result.score);
+        endings.setValue("seconds", result.seconds);
+        endings.setValue("grade", result.grade);
+    }
+    endings.sync();
+    return endings.status() == QSettings::NoError;
 }
 
 QString SaveSlotStore::slotDirectory(const QString &slotId)

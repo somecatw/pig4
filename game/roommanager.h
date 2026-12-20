@@ -56,6 +56,9 @@ public:
     // portal 与房间源坐标转换：进入点按目标房间自己的 OBJ 坐标书写。
     const PortalDef *portalFor(const Room *room, const QString &marker) const;
     Vec3 roomSourceToWorld(const Room *room, const Vec3 &sourcePos) const;
+    // 仅在房间初始化期间使用，此时场景网格仍为 OBJ 坐标。
+    static float castRoomRay(const Room *room, const Vec3 &origin, const Vec3 &dir,
+                             float maxDist, Vec3 *hitNormal = nullptr);
     Room *roomAt(const Vec3 &worldPos) const;
 
     // L2：只提交当前房间、同层同 col/row 的房间，以及 verticalLinks 的
@@ -73,6 +76,7 @@ public:
 
     // 楼梯挡板等无动画 blocker。隐藏/启用不会删除对象，之后可以恢复。
     bool setBlockerEnabled(const QString &roomId, const QString &marker, bool enabled);
+    void syncEastStairs();
 
     // 双套烘焙房间的电光（*_lit 贴图）。没有登记材质对的房间返回 false。
     bool setRoomPowered(const QString &roomId, bool powered);
@@ -93,6 +97,7 @@ public:
     // 转动魔方：building.json 的 floorRotation 把这些楼层挂在同一个父节点上，
     // 整体绕楼层块的中心转 180°。旋转是瞬时的，碰撞体和 BVH 立刻重建。
     bool floorsRotated() const { return m_floorsRotated; }
+    bool eastPassageOpen() const;
     bool levelRotates(int level) const;
     void setFloorsRotated(bool rotated);
     // 世界空间里的旋转增量：旧世界坐标乘上它就是旋转后的坐标。
@@ -107,6 +112,7 @@ private:
 
     Room *loadRoomScene(const RoomDef &def);
     void createRoomObjects(Room *room);
+    void attachDoorSprites(Room *room, const RoomMarker &marker, Door *door);
     // adjustSprites=false 用于重建机关：spriteSize/spriteOffset 已在初次加载时
     // 应用过，重复叠加会把精灵推进模型里（offsetSpriteQuad 是增量的）。
     void createPuzzles(bool adjustSprites);
@@ -120,6 +126,7 @@ private:
                             const Vec3 &anchorMin);
     void bindConnections();
     void bindLinkEvents();
+    void resetVerticalLinks();
     void refreshRoomSets();
 
     struct BlockerRuntime {
@@ -144,6 +151,7 @@ private:
     QList<Room*> m_roomOrder;
     QString m_renderRoomId;
     QStringList m_renderRoomIds;
+    QSet<QString> m_prefetchRooms;
     QString m_collisionRoomId;
     QStringList m_collisionRoomIds;
     QElapsedTimer m_streamClock;

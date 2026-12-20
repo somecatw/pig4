@@ -15,10 +15,6 @@ newmtl Line001
 Kd 1.0 1.0 1.0
 map_Kd Line001_VRayCompleteMap.png
 
-newmtl Table_RoundLarge
-Kd 1.0 1.0 1.0
-map_Kd Table_RoundLarge_VRayCompleteMap.png
-
 newmtl Table_RoundLarge001
 Kd 1.0 1.0 1.0
 map_Kd Table_RoundLarge001_VRayCompleteMap.png
@@ -42,4 +38,8 @@ map_Kd celling_billard_VRayCompleteMap.png
 newmtl Couch_Medium004
 Kd 1.0 1.0 1.0
 map_Kd Couch_Medium004_VRayCompleteMap.png
+
+newmtl Table_RoundLarge006
+Kd 1.0 1.0 1.0
+map_Kd Table_RoundLarge006_VRayCompleteMap.png
 

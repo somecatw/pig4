@@ -19,10 +19,6 @@ newmtl celling_lobby001
 Kd 1.0 1.0 1.0
 map_Kd celling_lobby001_VRayCompleteMap.png
 
-newmtl Rectangle067
-Kd 1.0 1.0 1.0
-map_Kd Rectangle067_VRayCompleteMap.png
-
 newmtl kitchentable_sink_large002
 Kd 1.0 1.0 1.0
 map_Kd kitchentable_sink_large002_VRayCompleteMap.png
@@ -31,7 +27,7 @@ newmtl kitchentable_sink_large003
 Kd 1.0 1.0 1.0
 map_Kd kitchentable_sink_large003_VRayCompleteMap.png
 
-newmtl stove_multi001
+newmtl stove_multi002
 Kd 1.0 1.0 1.0
-map_Kd stove_multi001_VRayCompleteMap.png
+map_Kd stove_multi002_VRayCompleteMap.png
 

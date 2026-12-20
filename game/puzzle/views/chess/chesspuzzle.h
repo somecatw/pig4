@@ -6,7 +6,7 @@
 
 class ChessPuzzleView;
 
-// 一楼东走廊的井字棋机关：玩家先手执 X，机关执 O。
+// 一楼东走廊的井字棋机关，玩家先手执 O，机关执 X。
 // 机关优先自己连成三子，其次堵玩家，否则从非中心空格随机落子。
 class ChessPuzzle : public Puzzle
 {

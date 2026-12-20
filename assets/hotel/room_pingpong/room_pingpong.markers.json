@@ -1,0 +1,40 @@
+{
+  "room": "room_pingpong",
+  "markers": [
+    {
+      "name": "PH_SPR_item_purple_shard",
+      "type": "SPR",
+      "id": "item_purple_shard",
+      "position": [
+        114.00185,
+        13.75,
+        -693.8169
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        -0.939693,
+        0.342018,
+        0.0
+      ],
+      "basisZ": [
+        -0.342018,
+        -0.939693,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.000054
+      ],
+      "thickness": 1.000004,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "item_purple_shard",
+      "texture": "",
+      "billboard": false
+    }
+  ]
+}

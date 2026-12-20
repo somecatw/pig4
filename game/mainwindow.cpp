@@ -19,6 +19,7 @@
 #include "puzzle/views/keypad/keypadpuzzle.h"
 #include "titleview.h"
 #include "puzzle.h"
+#include "puzzle/views/gas/gaspuzzle.h"
 #include "puzzleui.h"
 #include "room.h"
 #include "roommanifest.h"
@@ -55,6 +56,14 @@
 
 namespace {
 
+// 短暂占用场景输入，避免搜索中跨门、切换背包或重复按 F。
+class RoomActionOverlay final : public OverlayContent
+{
+public:
+    using OverlayContent::OverlayContent;
+    bool blocksSidebar() const override { return true; }
+};
+
 const QList<InteractTarget> &emptyInteractTargets()
 {
     static const QList<InteractTarget> empty;
@@ -68,7 +77,8 @@ int fpsIntervalMs(int limit)
 }
 
 QString resolveAssetPath(const QString &rel)
-{    const QFileInfo direct(rel);
+{
+    const QFileInfo direct(rel);
     if (direct.isAbsolute() && direct.exists())
         return direct.absoluteFilePath();
 
@@ -142,6 +152,7 @@ MainWindow::MainWindow(QWidget *parent)
 {
     ui->setupUi(this);
     ui->centralwidget->setStyleSheet(QStringLiteral("QWidget#centralwidget { background-color: #000000; }"));
+    this->setWindowTitle("泞之翼 2");
     // 游戏页的鼠标捕获要吞掉所有 widget 的移动事件（再拨回画面中心）。
     qApp->installEventFilter(this);
 
@@ -450,7 +461,10 @@ MainWindow::MainWindow(QWidget *parent)
         return item != nullptr ? item->name() : id;
     };
     itemViewContext.consumeItem = [this](const QString &id) { removeItem(id); };
-    itemViewContext.grantItem = [this](const QString &id) { addItem(id); };
+    itemViewContext.grantItem = [this](const QString &id) {
+        addItem(id);
+        requestAutoSave();
+    };
     itemViewContext.showNotice = [this](const QString &text, int ms) {
         showGameNotice(text, ms);
     };
@@ -462,9 +476,17 @@ MainWindow::MainWindow(QWidget *parent)
     itemViewContext.closeView = [this] { closeItemDetail(); };
     itemDetailView->setContext(&itemViewContext);
 
+    worldState.registerResolver(QStringLiteral("completed"),
+        [](const QStringList &parts) {
+            return parts.size() == 2 && SaveSlotStore::hasEnding(parts.at(1));
+        });
     worldState.registerResolver(QStringLiteral("item"),
         [this](const QStringList &parts) {
             return parts.size() == 2 && inventory.contains(parts.at(1));
+        });
+    worldState.registerResolver(QStringLiteral("selected"),
+        [this](const QStringList &parts) {
+            return parts.size() == 2 && selectedItemId() == parts.at(1);
         });
     worldState.registerResolver(QStringLiteral("here"),
         [this](const QStringList &parts) {
@@ -475,6 +497,10 @@ MainWindow::MainWindow(QWidget *parent)
     });
 
     storyView = new StoryView(stage);
+    connect(storyView, &StoryView::shakeOffsetChanged, stage, [this](qreal offset) {
+        stage->frameOffsetY = offset;
+        stage->update();
+    });
     const QString charaDir = resolveAssetPath("assets/chara");
     if (!charaDir.isEmpty()) {
         storyView->setPortraitDirectory(charaDir);
@@ -500,6 +526,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     gameSettings = GameSettings::load();
     player.setLookSensitivity(float(gameSettings.mouseSensitivity));
+    debugOverlay->setVisible(gameSettings.debugInfo);
     qDebug() << "settings: sensitivity" << gameSettings.mouseSensitivity
              << "fps limit" << gameSettings.fpsLimit;
 
@@ -528,6 +555,12 @@ MainWindow::MainWindow(QWidget *parent)
             QString itemError;
             if (!itemDb.load(itemsPath, &itemError))
                 qWarning() << itemError;
+            if (Item *gun = itemDb.item("revolver")) {
+                gun->setDescriptionProvider([this, loaded = gun->description()] {
+                    return worldState.hasFact("event.story._5_MeetShadow:module_4.started")
+                        ? QStringLiteral("一把左轮手枪，里面没有子弹。") : loaded;
+                });
+            }
         } else {
             qWarning() << "items.json not found";
         }
@@ -538,7 +571,39 @@ MainWindow::MainWindow(QWidget *parent)
             roomManager->setItemDatabase(&itemDb);
             roomManager->setWorldState(&worldState);
             roomManager->events().setObserver([this](const QString &event) {
-                worldState.setFact(QStringLiteral("event.") + event);
+                const QString fact = QStringLiteral("event.") + event;
+                // 可重复的提示只记首次。危险门前的临时选择没有剧情进度。
+                if (event.startsWith("story.") && event.endsWith(".finished")
+                    && !event.startsWith("story._2_Door:") && !worldState.hasFact(fact))
+                    requestAutoSave();
+                worldState.setFact(fact);
+            });
+            for (const auto &ending : endingDefinitions()) {
+                for (const QString &story : ending.stories) {
+                    roomManager->events().on("story." + story + ".finished", [this, ending] {
+                        // 仅正常触发的结局写跨档记录，单独预览剧情不解锁。
+                        if (!worldState.hasFact(ending.requiredFact) || !titleView)
+                            return;
+                        const qint64 ms = runTimeMs();
+                        const auto result = EndingResult::calculate(
+                            ending.minutes, ms < 0 ? -1 : int(ms / 1000), runLoaded);
+                        if (!SaveSlotStore::recordEnding(ending.id, result)) {
+                            titleView->showNotice(QStringLiteral("结局记录保存失败。"));
+                            return;
+                        }
+                        // 有演职员表时标题页仍在后台，CastView 结束后才会显示。
+                        titleView->openEndings(ending.id);
+                    });
+                }
+            }
+            // 原作在暗线收尾后重新初始化世界。等选择和对白全部结束再重建机关，
+            // 沿用本局的时间线、计时和读档记录，不调用 beginNewGame。
+            roomManager->events().on("story._17_AnXian:module_7.finished", [this] {
+                if (!worldState.hasFact("flag.loop.restart"))
+                    return;
+                resetWorld(true);
+                storyDirector->startIntro();
+                requestAutoSave();
             });
             worldState.registerResolver(QStringLiteral("floors"),
                 [this](const QStringList &parts) {
@@ -633,6 +698,7 @@ MainWindow::MainWindow(QWidget *parent)
             return item != nullptr ? item->name() : id;
         };
         storyCtx.grantItem = [this](const QString &id) { addItem(id); };
+        storyCtx.consumeItem = [this](const QString &id) { removeItem(id); };
         storyCtx.teleportPlayer = [this](const Vec3 &pos, const std::optional<Vec3> &lookAt) {
             hasSavedStoryCamera = false;
             player.teleport(stage, camera, pos, lookAt);
@@ -653,6 +719,11 @@ MainWindow::MainWindow(QWidget *parent)
                 hasSavedStoryCamera = true;
             }
             player.teleport(stage, camera, pos, lookAt);
+            // 跨房间切镜仅切换可见场景，不触发到访、碰撞、单向门等入房逻辑。
+            if (roomManager) {
+                if (Room *shot = roomManager->roomAt(pos))
+                    roomManager->updateRenderRooms(shot->def.id);
+            }
             setHoveredTarget(-1);
         };
         storyCtx.resetStoryCamera = [this]() {
@@ -660,9 +731,12 @@ MainWindow::MainWindow(QWidget *parent)
                 return;
             hasSavedStoryCamera = false;
             player.applyWorldTransform(stage, camera, savedStoryCamera);
+            if (roomManager)
+                roomManager->updateRenderRooms(currentRoom);
             setHoveredTarget(-1);
         };
         storyCtx.showCast = [this]() {
+            autoSavePending = false;
             if (castView == nullptr || rootStack == nullptr)
                 return;
             rootStack->setCurrentWidget(castView);
@@ -670,6 +744,7 @@ MainWindow::MainWindow(QWidget *parent)
             castView->start();
         };
         storyCtx.returnToTitle = [this]() {
+            autoSavePending = false;
             if (rootStack != nullptr && titleView != nullptr)
                 rootStack->setCurrentWidget(titleView);
             updateMouseCapture();
@@ -677,13 +752,41 @@ MainWindow::MainWindow(QWidget *parent)
         storyCtx.clearInventory = [this]() {
             qDebug() << "story clear inventory:" << inventory.size();
             inventory.clear();
+            photos.clear();
             inventoryIndex = -1;
             inventoryPage = 0;
             activeItemId.clear();
             refreshInventoryUi();
         };
+        storyCtx.resetMap = [this]() {
+            for (const QString &room : mapState.visitedRooms())
+                worldState.setFact("visited." + room, false);
+            mapState.clear();
+        };
         storyCtx.playerEye = [this]() {
             return camera != nullptr ? camera->camInfo.pos : Vec3{};
+        };
+        storyCtx.markerVisible = [this](const QString &id) {
+            const auto *target = roomManager->findInteractableById(id);
+            if (!target || !target->room || target->room->def.id != currentRoom)
+                return false;
+            // 烘焙在房间内的图案只需要一个视线触发点，不必另外叠图。
+            const GameObject *point = target->sprite;
+            if (!point)
+                point = target->hotspot;
+            if (!point)
+                return false;
+            const auto &cam = camera->camInfo;
+            const Vec3 to = point->getGlobalTransform().translation - cam.pos;
+            const float depth = to.dot(cam.frame.axisZ);
+            // 原作切到特写机位。这里让字进入画面中部即可，不用准星点中。
+            if (depth <= 0
+                || std::abs(to.dot(cam.frame.axisX)) * cam.focalLength > 0.35f * cam.screenSize.x * depth
+                || std::abs(to.dot(cam.frame.axisY)) * cam.focalLength > 0.35f * cam.screenSize.y * depth)
+                return false;
+            const float distance = to.len();
+            const auto hit = stage->raytestStatic({cam.pos, to / distance});
+            return !hit.hit || hit.dis + 0.2f >= distance;
         };
         storyCtx.gameActive = [this]() {
             return rootStack == nullptr
@@ -892,7 +995,10 @@ void MainWindow::refreshHoveredPrompt()
     const QList<InteractTarget> &targets = roomManager != nullptr
         ? roomManager->interactables() : emptyInteractTargets();
     if (hoveredTarget < 0 || hoveredTarget >= targets.size()) {
-        stage->interactionPrompt.clear();
+        const auto action = selectedRoomAction();
+        stage->interactionPrompt = action.finish ? action.prompt : QString();
+        if (action.finish)
+            stage->interactionPrompt.prepend(QStringLiteral("[F] "));
         stage->interactionHover = false;
         return;
     }
@@ -900,7 +1006,7 @@ void MainWindow::refreshHoveredPrompt()
     const InteractTarget &target = targets[hoveredTarget];
     QString prompt;
     if (target.puzzle != nullptr) {
-        const QString text = target.puzzle->promptText(selectedItemId());
+        const QString text = target.puzzle->promptAt(target.id, selectedItemId());
         if (text.isEmpty()) {
             stage->interactionPrompt.clear();
             stage->interactionHover = true;
@@ -950,7 +1056,6 @@ void MainWindow::updateInteraction()
 
     const StaticRayHit staticHit = stage->raytestStatic(ray);
     float bestDis = staticHit.hit ? staticHit.dis : 1e30f;
-    constexpr float maxInteractDis = 900.0f;
     constexpr float surfaceTolerance = 0.2f;
 
     int best = -1;
@@ -959,10 +1064,10 @@ void MainWindow::updateInteraction()
             continue;
         if (!targetAvailable(targets[i]))
             continue;
-        if (targets[i].puzzle != nullptr && !targets[i].puzzle->targetable())
+        if (targets[i].puzzle != nullptr && !targets[i].puzzle->targetableAt(targets[i].id))
             continue;
         float dis = 0.0f;
-        if (raycastTarget(targets[i], ray, dis) && dis <= maxInteractDis
+        if (raycastTarget(targets[i], ray, dis) && dis <= targets[i].maxInteractDistance
             && dis <= bestDis + surfaceTolerance) {
             bestDis = std::min(bestDis, dis);
             best = i;
@@ -974,14 +1079,20 @@ void MainWindow::updateInteraction()
 
 bool MainWindow::targetAvailable(const InteractTarget &target) const
 {
+    if (target.hotspot && target.hotspot->objectName().startsWith("PH_TRIG_")
+        && target.story.isEmpty() && target.prompt.isEmpty() && target.pickupItem.isEmpty())
+        return false;
     if (target.room == nullptr)
         return true;
+    if (target.room->def.flashlightOnly && camera->camInfo.flashlightRange <= 0.0f
+        && !(currentRoom == QLatin1String("room_402") && target.id == QLatin1String("4N_402")))
+        return false;
     const QString &room = target.room->def.id;
     // 原版隐藏物品：日记第 2 页 -> 302 枕头下的金币；第 10 页 -> 401 衣服里的钥匙。
     if (room == QLatin1String("room_302") && target.id == QLatin1String("pillow"))
-        return worldState.hasFact(QStringLiteral("event.diary.page.2"));
+        return worldState.hasFact("event.diary.page.2") && !worldState.hasFact("got.coin");
     if (room == QLatin1String("room_401") && target.id == QLatin1String("dress"))
-        return worldState.hasFact(QStringLiteral("event.diary.page.10"));
+        return worldState.hasFact("event.diary.page.10") && !worldState.hasFact("got.key_4");
     return true;
 }
 
@@ -994,6 +1105,11 @@ QString MainWindow::selectedItemId() const
 
 void MainWindow::refreshInventoryUi()
 {
+    // 原作 m18 检查背包里的手电筒状态，与当前选中的物品无关。
+    if (camera && roomManager) {
+        camera->camInfo.flashlightRange = inventory.contains(QStringLiteral("flashlight_with_battery"))
+            ? 55.0f * roomManager->building().scale : 0.0f;
+    }
     if (sidebar == nullptr)
         return;
 
@@ -1108,18 +1224,40 @@ void MainWindow::showGameNotice(const QString &text, int durationMs)
         dialogueBar->showNotice(text, durationMs);
 }
 
-void MainWindow::updateRoomUi()
+void MainWindow::updateRoomUi(const QString &passageFrom)
 {
     if (!currentRoom.isEmpty())
         mapState.markVisited(currentRoom);
     if (roomManager != nullptr) {
         roomManager->updateRenderRooms(currentRoom);
         roomManager->updateCollisionRooms(currentRoom);
-        if (DoorSystem *ds = roomManager->doorSystem())
+        for (Puzzle *puzzle : roomManager->puzzles())
+            puzzle->onRoomEntered(currentRoom);
+        if (DoorSystem *ds = roomManager->doorSystem()) {
             ds->onRoomEntered(currentRoom);
+            // 两扇门的模型分属不同房间，站在明亮的客房里看自己的门时才用烘焙光。
+            auto lightDoor = [this](Door *door, const QString &bedroom) {
+                if (!door)
+                    return;
+                const bool dark = currentRoom != bedroom;
+                door->forEach([dark](MeshActor *actor) {
+                    if (dark)
+                        actor->shaderConfigOverride |= ShaderConfig::FlashlightSurface;
+                    else
+                        actor->shaderConfigOverride &= ~ShaderConfig::FlashlightSurface;
+                });
+            };
+            lightDoor(ds->findDoor(QStringLiteral("room_401"), QStringLiteral("4n")),
+                      QStringLiteral("room_401"));
+            lightDoor(ds->findDoor(QStringLiteral("room_4ncorridor"), QStringLiteral("4N_402")),
+                      QStringLiteral("room_402"));
+        }
     }
-    if (storyDirector != nullptr)
+    if (storyDirector != nullptr) {
+        if (!passageFrom.isEmpty() && passageFrom != currentRoom)
+            storyDirector->onRoomCrossed(passageFrom, currentRoom);
         storyDirector->checkRoomTriggers();
+    }
     if (roomLabel == nullptr)
         return;
     if (currentRoom.isEmpty()) {
@@ -1154,27 +1292,64 @@ void MainWindow::updateRoomUi()
     roomLabel->setText(floorName + QStringLiteral("楼·") + digits + QStringLiteral("房"));
 }
 
+ItemRoomAction MainWindow::selectedRoomAction() const
+{
+    if (!roomManager || !roomManager->room(currentRoom) || player.inPortalTransition()
+        || !stageOverlay || stageOverlay->hasContent() || (metaOverlay && metaOverlay->hasContent()))
+        return {};
+    const Item *item = itemDb.item(selectedItemId());
+    return item ? item->roomAction() : ItemRoomAction{};
+}
+
+void MainWindow::useItemInRoom()
+{
+    const auto action = selectedRoomAction();
+    if (!action.finish)
+        return;
+    auto *overlay = new RoomActionOverlay(stageOverlay);
+    showOverlay(overlay);
+    showGameNotice(action.progress, action.durationMs);
+    QTimer::singleShot(action.durationMs, Qt::PreciseTimer, overlay,
+        [this, overlay, action, room = currentRoom, id = selectedItemId()] {
+            overlay->deleteLater();
+            if (stageOverlay->content() != overlay)
+                return;
+            hideOverlay(overlay);
+            if (currentRoom == room && selectedItemId() == id)
+                action.finish(room, worldState, itemViewContext);
+            refreshHoveredPrompt();
+        });
+}
+
 void MainWindow::interactHovered()
 {
     if (roomManager == nullptr)
         return;
+    if (hoveredTarget < 0) {
+        useItemInRoom();
+        return;
+    }
     QList<InteractTarget> &targets = roomManager->interactables();
-    if (hoveredTarget < 0 || hoveredTarget >= targets.size())
+    if (hoveredTarget >= targets.size())
         return;
     InteractTarget &target = targets[hoveredTarget];
     if (target.collected)
         return;
 
     if (target.puzzle != nullptr) {
-        if (!target.puzzle->targetable())
+        if (!target.puzzle->targetableAt(target.id))
             return;
-        target.puzzle->interact(selectedItemId());
-        if (!target.puzzle->targetable())
+        target.puzzle->interactAt(target.id, selectedItemId());
+        if (!target.puzzle->targetableAt(target.id))
             setHoveredTarget(-1);
         return;
     }
 
     if (target.door != nullptr && roomManager->doorSystem() != nullptr) {
+        // 解锁仍是独立的一步，只有真正准备推开门窗时才询问。
+        if (storyDirector && !target.door->isLocked() && !target.door->isOpen()
+            && storyDirector->confirmDangerousDoor(target.door))
+            return;
         QString notice;
         const auto action = roomManager->doorSystem()->interact(
             target.door, selectedItemId(), currentRoom, &notice);
@@ -1183,6 +1358,9 @@ void MainWindow::interactHovered()
             return;
         }
         if (action == DoorSystem::Action::Unlock) {
+            // d70 使用的是研究室的 49 号卡，和泳池的 20 号卡不能互换。
+            if (target.door->lockId() == "loop_keycard" && currentRoom != target.door->lockDirectRoom())
+                removeItem("loop_keycard");
             showGameNotice(QStringLiteral("门锁解除"));
             if (roomManager != nullptr) {
                 const QString roomId = target.room != nullptr
@@ -1190,6 +1368,8 @@ void MainWindow::interactHovered()
                 roomManager->events().publish(
                     QStringLiteral("door.unlocked.") + roomId
                     + QLatin1Char('.') + target.id);
+                if (storyDirector)
+                    storyDirector->checkRoomTriggers();
             }
             return;
         }
@@ -1209,6 +1389,14 @@ void MainWindow::interactHovered()
     }
 
     if (!target.pickupItem.isEmpty()) {
+        // 原作 Item.getItem 单独检查水中取物。绝缘靴只保护踩水，不保护手。
+        if (target.pickupItem == "key_7" && target.room && target.room->def.id == "room_locker"
+            && !worldState.hasFact("event.puzzle_electro.solved")) {
+            showGameNotice(worldState.hasFact("flag.known.ruxin")
+                ? "水里带电，如心不敢触碰水里的东西。"
+                : "水里带电，丹不敢触碰水里的东西。");
+            return;
+        }
         const Item *item = itemDb.item(target.pickupItem);
         const QString name = item != nullptr ? item->name() : target.pickupItem;
         addItem(target.pickupItem);
@@ -1557,8 +1745,13 @@ void MainWindow::bindPuzzles()
         return;
 
     for (Puzzle *puzzle : roomManager->puzzles()) {
-        connect(puzzle, &Puzzle::openViewRequested, this, [this, puzzle] {
-            openPuzzle(puzzle);
+        if (auto *rack = dynamic_cast<GasPuzzle *>(puzzle)) {
+            auto *doors = roomManager->doorSystem();
+            rack->bindEntrances(doors->findDoor("room_4ncorridor", "4N_402"),
+                                doors->findDoor("room_402", "window_1"));
+        }
+        connect(puzzle, &Puzzle::openViewRequested, this, [this, puzzle](const QString &marker) {
+            openPuzzle(puzzle, marker);
         });
         connect(puzzle, &Puzzle::closeViewRequested, this, [this, puzzle] {
             if (activePuzzle == puzzle)
@@ -1566,8 +1759,10 @@ void MainWindow::bindPuzzles()
         });
         connect(puzzle, &Puzzle::eventPublished, this,
                 [this](const QString &event) {
-            if (roomManager != nullptr && !event.isEmpty())
+            if (roomManager != nullptr && !event.isEmpty()) {
+                requestAutoSave();
                 roomManager->events().publish(event);
+            }
         });
         connect(puzzle, &Puzzle::noticeRequested, this,
                 [this](const QString &text, int durationMs) {
@@ -1575,25 +1770,29 @@ void MainWindow::bindPuzzles()
                 showGameNotice(text, durationMs);
         });
         connect(puzzle, &Puzzle::itemGranted, this,
-                [this](const QString &id) { addItem(id); });
+                [this](const QString &id) {
+            requestAutoSave();
+            addItem(id);
+        });
         connect(puzzle, &Puzzle::itemConsumed, this,
                 [this](const QString &id) {
-            removeItem(id);
+            if (removeItem(id))
+                requestAutoSave();
         });
     }
 }
 
-void MainWindow::openPuzzle(Puzzle *puzzle)
+void MainWindow::openPuzzle(Puzzle *puzzle, const QString &marker)
 {
-    if (puzzle == nullptr || stageOverlay == nullptr || puzzle->isDisplay()
-        || !puzzle->targetable())
+    if (puzzle == nullptr || stageOverlay == nullptr || puzzle->isDisplay())
         return;
-    if (stageOverlay->hasContent())
+    const QString source = marker.isEmpty() ? puzzle->markerId() : marker;
+    if (!puzzle->targetableAt(source) || stageOverlay->hasContent())
         return;
     if (elevatorSystem != nullptr && !elevatorSystem->canOpenPuzzle(puzzle))
         return;
 
-    PuzzleView *view = puzzle->createView(stageOverlay);
+    PuzzleView *view = puzzle->createView(stageOverlay, source);
     if (view == nullptr) {
         showGameNotice(QStringLiteral("这个机关还没有实现。"));
         return;
@@ -1605,12 +1804,11 @@ void MainWindow::openPuzzle(Puzzle *puzzle)
         elevatorSystem->attachOpenPanel(puzzle, view);
 
     connect(view, &PuzzleView::closeRequested, this, &MainWindow::closePuzzle);
-    connect(view, &PuzzleView::appearanceChanged,
-            puzzle, &Puzzle::setWorldTexture);
-
+    connect(view, &PuzzleView::appearanceChanged, puzzle,
+            [puzzle, source](const QImage &image) { puzzle->setWorldTexture(source, image); });
     view->syncAppearance();
     showOverlay(view);
-    qDebug() << "puzzle open:" << puzzle->markerId();
+    qDebug() << "puzzle open:" << source;
 }
 
 void MainWindow::closePuzzle()
@@ -1666,6 +1864,9 @@ void MainWindow::openOptionsMenu()
 
     optionsOverlay = new OptionsOverlay(gameSettings.mouseSensitivity,
                                         gameSettings.fpsLimit, this);
+    optionsOverlay->setDebugInfoChecked(!debugOverlay->isHidden());
+    connect(optionsOverlay, &OptionsOverlay::debugInfoChanged,
+            this, &MainWindow::setDebugInfoEnabled);
     connect(optionsOverlay, &OverlayContent::closeRequested,
             this, &MainWindow::closeOptionsMenu);
     connect(optionsOverlay, &OptionsOverlay::timelineRequested, this, [this] {
@@ -1772,6 +1973,21 @@ void MainWindow::playStoryRequest(const QString &request)
         storyDirector->playRequest(request);
 }
 
+void MainWindow::setDebugInfoEnabled(bool enabled)
+{
+    gameSettings.debugInfo = enabled;
+    if (optionsOverlay)
+        optionsOverlay->setDebugInfoChecked(enabled);
+    debugOverlay->setVisible(enabled);
+    if (enabled) {
+        lastDebugUpdateMs = 0;
+        updateDebugOverlay();
+        // Keep modal content above the HUD, including the options checkbox.
+        if (!stageOverlay->hasContent() && !metaOverlay->hasContent())
+            debugOverlay->raise();
+    }
+}
+
 void MainWindow::maybeRefreshDebugOverlay()
 {
     if (debugOverlay == nullptr || !debugOverlay->isVisible())
@@ -1825,7 +2041,8 @@ bool MainWindow::mouseCaptureDesired() const
         || rootStack->currentWidget() == castView) {
         return false;
     }
-    if (stageOverlay != nullptr && stageOverlay->hasContent())
+    if (stageOverlay != nullptr && stageOverlay->hasContent()
+        && !(activePuzzleView && activePuzzleView->usesMouseLook()))
         return false;
     if (metaOverlay != nullptr && metaOverlay->hasContent())
         return false;
@@ -1850,6 +2067,7 @@ void MainWindow::updateMouseCapture()
     }
     qDebug() << "mouse capture:" << (want ? "on" : "off");
 }
+
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
@@ -1915,8 +2133,23 @@ void MainWindow::updateFrame()
         std::min(float(frameNs) / 1e9f, 0.1f);
     const float frameScale = frameSeconds / 0.016f;
 
-    // 实际交付帧率：每 500ms 用墙钟结算一次。
+    // 游戏循环频率。Qt 可能合并多个 update()，实际窗口重绘次数另计。
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    // 原作 jingBao（元件 734）在场景上循环叠加暗红色，立绘和字幕不染色。
+    if (worldState.hasFact(QStringLiteral("got.energy_source"))
+        && !worldState.hasFact(QStringLiteral("ending.escape"))
+        && !worldState.hasFact(QStringLiteral("ending.explosion"))) {
+        if (!alarmClock.isValid())
+            alarmClock.start();
+        static constexpr int alpha[] = {
+            7,15,22,29,36,44,51,58,66,73,80,87,95,102,95,
+            88,82,75,68,61,54,48,41,34,27,20,14,7,0,0
+        };
+        stage->sceneTint = QColor(153, 0, 0, alpha[(alarmClock.elapsed() % 1000) * 30 / 1000]);
+    } else {
+        alarmClock.invalidate();
+        stage->sceneTint = Qt::transparent;
+    }
     if (fpsWindowStartMs == 0)
         fpsWindowStartMs = nowMs;
     ++fpsWindowFrames;
@@ -1929,6 +2162,11 @@ void MainWindow::updateFrame()
 
     if ((metaOverlay != nullptr && metaOverlay->hasContent())
         || (stageOverlay != nullptr && stageOverlay->hasContent())) {
+        if (activePuzzleView && activePuzzleView->usesMouseLook()) {
+            activePuzzleView->stepMouseLook(player);
+            if (!activePuzzleView || !activePuzzleView->usesMouseLook())
+                updateMouseCapture();
+        }
         stage->updateFrame();
         DevHooks::updateOverlay(*this);
         return;
@@ -1938,8 +2176,9 @@ void MainWindow::updateFrame()
         QString arrivedRoom;
         player.stepPortalTransition(camera, &arrivedRoom);
         if (!arrivedRoom.isEmpty()) {
+            const QString from = currentRoom;
             currentRoom = arrivedRoom;
-            updateRoomUi();
+            updateRoomUi(from);
         }
         stage->updateFrame();
         maybeRefreshDebugOverlay();
@@ -1952,13 +2191,16 @@ void MainWindow::updateFrame()
     if (roomManager != nullptr) {
         if (Room *r = roomManager->roomAt(camera->camInfo.pos);
             r != nullptr && r->def.id != currentRoom) {
+            const QString from = currentRoom;
             currentRoom = r->def.id;
-            updateRoomUi();
+            updateRoomUi(player.flyMode() ? QString() : from);
         }
         roomManager->tickTextureStreaming();
     }
     if (storyDirector != nullptr)
-        storyDirector->checkHazards();
+        storyDirector->checkPlayerTriggers();
+    if (autoSavePending)
+        flushAutoSave();
     updateInteraction();
     if (sidebar != nullptr)
         sidebar->refreshMiniMap();
@@ -1976,15 +2218,8 @@ void MainWindow::keyPressEvent(QKeyEvent *evt)
     }
 
     if (evt->key() == Qt::Key_F3) {
-        if (!evt->isAutoRepeat() && debugOverlay != nullptr) {
-            const bool show = !debugOverlay->isVisible();
-            debugOverlay->setVisible(show);
-            if (show) {
-                lastDebugUpdateMs = 0;
-                updateDebugOverlay();
-                debugOverlay->raise();
-            }
-        }
+        if (!evt->isAutoRepeat())
+            setDebugInfoEnabled(debugOverlay->isHidden());
         return;
     }
 
@@ -2043,7 +2278,7 @@ void MainWindow::keyPressEvent(QKeyEvent *evt)
         cycleInventory(-1);
     else if (evt->key() == Qt::Key_E)
         cycleInventory(1);
-    else if (evt->key() == Qt::Key_F)
+    else if (evt->key() == Qt::Key_F && !evt->isAutoRepeat())
         interactHovered();
 }
 
@@ -2102,17 +2337,6 @@ bool MainWindow::enterGame(GameEntry entry, const QString &slotId, int nodeId,
 {
     if (entry == GameEntry::NewGame) {
         resetWorld();
-        // 固定出生点；在 beginNewGame() 记录新游戏根之前应用。
-        if (stage != nullptr && camera != nullptr && roomManager != nullptr) {
-            player.applyWorldTransform(stage, camera, newGameSpawnTransform());
-            setHoveredTarget(-1);
-            if (Room *spawnRoom = roomManager->roomAt(camera->camInfo.pos))
-                currentRoom = spawnRoom->def.id;
-            updateRoomUi();
-            qDebug() << "new game spawn:"
-                     << camera->camInfo.pos.to_string().c_str()
-                     << "room" << currentRoom;
-        }
         beginNewGame();
         if (rootStack != nullptr)
             rootStack->setCurrentIndex(0);
@@ -2131,9 +2355,18 @@ bool MainWindow::enterGame(GameEntry entry, const QString &slotId, int nodeId,
     return true;
 }
 
-void MainWindow::resetWorld()
+void MainWindow::resetWorld(bool nextLoop)
 {
+    autoSavePending = false;
+    if (!nextLoop) {
+        runClock.invalidate();
+        savedRunMs = 0;
+        runLoaded = false;
+    }
+    const int previousLoop = worldState.loopCount();
     worldState.restoreState(QJsonObject());
+    if (nextLoop)
+        worldState.setCounter("loop.count", previousLoop);
 
     inventory.clear();
     inventoryIndex = -1;
@@ -2152,6 +2385,7 @@ void MainWindow::resetWorld()
             roomManager->blockerStates();
         for (const RoomManager::BlockerState &blocker : blockers)
             roomManager->setBlockerEnabled(blocker.room, blocker.marker, true);
+        roomManager->syncEastStairs();
         if (DoorSystem *doorSystem = roomManager->doorSystem()) {
             for (Door *door : doorSystem->doors()) {
                 const bool locked = !door->lockType().isEmpty();
@@ -2172,10 +2406,27 @@ void MainWindow::resetWorld()
     player.stopMotion();
     setHoveredTarget(-1);
     refreshInventoryUi();
+    if (stage && camera && roomManager) {
+        if (nextLoop)
+            roomManager->events().publish("loop.advanced");
+        player.applyWorldTransform(stage, camera, newGameSpawnTransform());
+        if (Room *spawnRoom = roomManager->roomAt(camera->camInfo.pos))
+            currentRoom = spawnRoom->def.id;
+        updateRoomUi();
+    }
+}
+
+qint64 MainWindow::runTimeMs() const
+{
+    if (savedRunMs < 0)
+        return -1;
+    return savedRunMs + (runClock.isValid() ? runClock.elapsed() : 0);
 }
 
 void MainWindow::beginNewGame()
 {
+    if (!runClock.isValid())
+        runClock.start();
     activeSlotId.clear();
     hasNewGameRoot = false;
     newGameRootState = QJsonObject();
@@ -2237,7 +2488,37 @@ void MainWindow::closeSaveTimeline()
     view->deleteLater();
 }
 
-bool MainWindow::saveToTimeline(QString *errorMessage)
+void MainWindow::requestAutoSave()
+{
+    // 读档会重放 cube.reset / cube.turned 来恢复楼层，不能因此产生新节点。
+    if (restoringSave || !runClock.isValid() || !rootStack || rootStack->currentIndex() != 0
+        || qEnvironmentVariableIsSet("PIG4_STORY") || qEnvironmentVariableIsSet("PIG4_ROOM_SHOT")
+        || qEnvironmentVariableIsSet("PIG4_OPEN_PUZZLE"))
+        return;
+    autoSavePending = true;
+}
+
+void MainWindow::flushAutoSave()
+{
+    // 事件发布时门锁、背包和后续剧情可能还未处理完。回到实景后合并保存，
+    // 让缩略图和实际玩家机位一致，避免把过场中的位置写入时间线。
+    if (rootStack->currentIndex() != 0 || player.inPortalTransition()
+        || (stageOverlay && stageOverlay->hasContent())
+        || (metaOverlay && metaOverlay->hasContent()))
+        return;
+    autoSavePending = false;
+    QString error;
+    if (!saveToTimeline(&error, SaveKind::Auto)) {
+        showGameNotice(QStringLiteral("自动存档失败。") + error, 3000);
+        qWarning() << "Auto save failed:" << error;
+        return;
+    }
+    if (!autoSaveBanner)
+        autoSaveBanner = new AutoSaveBanner(stage);
+    autoSaveBanner->play();
+}
+
+bool MainWindow::saveToTimeline(QString *errorMessage, SaveKind kind)
 {
     if (stageOverlay != nullptr && stageOverlay->hasContent()) {
         if (errorMessage != nullptr)
@@ -2256,6 +2537,7 @@ bool MainWindow::saveToTimeline(QString *errorMessage)
     }
 
     const QJsonObject state = saveController->captureState();
+    const int seconds = int(std::max<qint64>(0, runTimeMs()) / 1000);
     QImage thumbnail;
     if (!stage->frameBuffer.isNull()) {
         const QImage scaled = stage->frameBuffer.scaled(
@@ -2272,34 +2554,29 @@ bool MainWindow::saveToTimeline(QString *errorMessage)
     }
 
     SaveSlotStore store;
+    const QString nodeKind = kind == SaveKind::Auto ? QStringLiteral("auto") : QStringLiteral("manual");
     if (activeSlotId.isEmpty()) {
         SaveSlotInfo created;
-        if (hasNewGameRoot) {
-            const QString rootRoom = newGameRootRoom.isEmpty()
-                ? currentRoom : newGameRootRoom;
-            if (!store.createSlot(newGameRootState, rootRoom,
-                                  QStringLiteral("新建游戏"), 0, QImage(),
-                                  &created, errorMessage, newGameStartedAt)) {
-                return false;
-            }
-            activeSlotId = created.id;
-            hasNewGameRoot = false;
-            movePendingNotesToSlot(created.id);
-            return store.appendNode(activeSlotId, state, QStringLiteral("manual"),
-                                    currentRoom, label, 0, thumbnail, nullptr,
-                                    errorMessage);
-        }
-        if (!store.createSlot(state, currentRoom, label, 0, thumbnail,
-                              &created, errorMessage)) {
+        const bool createdSlot = hasNewGameRoot
+            ? store.createSlot(newGameRootState, newGameRootRoom.isEmpty() ? currentRoom : newGameRootRoom,
+                               QStringLiteral("新建游戏"), 0, QImage(), &created, errorMessage, newGameStartedAt)
+            : store.createSlot(state, currentRoom, label, seconds, thumbnail, &created, errorMessage);
+        if (!createdSlot)
             return false;
-        }
         activeSlotId = created.id;
         movePendingNotesToSlot(created.id);
-    } else if (!store.appendNode(activeSlotId, state, QStringLiteral("manual"),
-                                 currentRoom, label, 0, thumbnail, nullptr,
-                                 errorMessage)) {
+        if (!hasNewGameRoot) {
+            // 独立存档导入时，当前状态本身就是根节点。
+            autoSavePending = false;
+            return true;
+        }
+        hasNewGameRoot = false;
+    }
+    if (!store.appendNode(activeSlotId, state, nodeKind, currentRoom, label,
+                          seconds, thumbnail, nullptr, errorMessage)) {
         return false;
     }
+    autoSavePending = false;
     return true;
 }
 

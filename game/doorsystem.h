@@ -53,7 +53,7 @@ private:
     static void (Door::*actionFor(const QString &name))();
     static Action actionTypeFor(const QString &name);
     static QString stateKey(const QString &room, const QString &marker);
-    const DoorStateDef *stateRule(const Door *door, int state) const;
+    const DoorStateDef *stateRule(const Door *door, int state, const QString &fromRoom = {}) const;
 
     Stage3D *m_stage = nullptr;
     QList<Door*> m_doors;

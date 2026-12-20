@@ -6,9 +6,9 @@
       "type": "DOOR",
       "id": "5N_secret",
       "position": [
-        530.0759,
+        529.9272,
         15.0,
-        -121.4089
+        -119.0014
       ],
       "basisX": [
         0.0,
@@ -32,17 +32,17 @@
       "thickness": 4.0,
       "side": "",
       "openAngle": 1.57,
-      "style": "default",
-      "asset": "../shared/props/door_9_engine.obj"
+      "style": "5N_secret",
+      "asset": "../shared/props/door_green_engine.obj"
     },
     {
       "name": "PH_DOOR_5N_office",
       "type": "DOOR",
       "id": "5N_office",
       "position": [
-        455.4587,
+        455.31,
         15.0,
-        -173.679
+        -171.2715
       ],
       "basisX": [
         1.0,
@@ -64,9 +64,9 @@
         30.0
       ],
       "thickness": 4.0,
-      "side": "",
+      "side": "R",
       "openAngle": 1.57,
-      "style": "default",
+      "style": "9",
       "asset": "../shared/props/door_9_engine.obj"
     },
     {
@@ -74,9 +74,9 @@
       "type": "SPR",
       "id": "puzzle_5N",
       "position": [
-        470.1134,
+        469.9647,
         18.4641,
-        -172.0578
+        -169.6503
       ],
       "basisX": [
         1.0,

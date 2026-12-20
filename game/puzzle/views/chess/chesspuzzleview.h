@@ -13,7 +13,7 @@ class ChessBoardCanvas;
 // 井字棋 view 的事件表：
 //   out: cell { index }
 //   in:  setBoard { board: [0|1|2, ...] }, feedback { text, durationMs }
-// 0=空，1=玩家 X，2=机关 O。棋盘状态由 ChessPuzzle 持有。
+// 0=空，1=玩家 O，2=机关 X。棋盘状态由 ChessPuzzle 持有。
 namespace ChessViewEvents
 {
 inline constexpr auto Cell = "cell";

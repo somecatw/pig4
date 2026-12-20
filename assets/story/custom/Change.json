@@ -1,0 +1,25 @@
+{
+  "plots": [{
+    "id": "Change",
+    "modules": [
+      {
+        "name": "board",
+        "steps": [
+          { "type": "narration", "text": "……" },
+          { "type": "command", "name": "setCamera", "args": [732.98, 24, 35.02, 763.98, 25.845, 35.02, "room_5wcorridor"] },
+          { "type": "narration", "text": "某处机关发生了改变。" },
+          { "type": "command", "name": "resetCamera", "args": [] }
+        ]
+      },
+      {
+        "name": "photo",
+        "steps": [
+          { "type": "narration", "text": "……" },
+          { "type": "command", "name": "setCamera", "args": [78, 22, -268.94, 49, 23.6, -268.94, "room_304"] },
+          { "type": "narration", "text": "某处机关发生了改变。" },
+          { "type": "command", "name": "resetCamera", "args": [] }
+        ]
+      }
+    ]
+  }]
+}

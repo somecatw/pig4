@@ -1,0 +1,144 @@
+{
+  "room": "room_5ecorridor",
+  "markers": [
+    {
+      "name": "PH_DOOR_5e_deathsong",
+      "type": "DOOR",
+      "id": "5e_deathsong",
+      "position": [
+        664.4099,
+        15.0,
+        -221.37
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14.6,
+        30.0
+      ],
+      "thickness": 4.0,
+      "side": "R",
+      "openAngle": 1.57,
+      "style": "1",
+      "asset": "../shared/door_1_engine.obj"
+    },
+    {
+      "name": "PH_SPR_5E_painting",
+      "type": "SPR",
+      "id": "5E_painting",
+      "position": [
+        762.4723,
+        24.3202,
+        -276.791
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "5E_painting",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_puzzle_billard_lock",
+      "type": "SPR",
+      "id": "puzzle_billard_lock",
+      "position": [
+        700.1152,
+        16.4738,
+        -198.6993
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "puzzle_billard_lock",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_5e_cardscan",
+      "type": "SPR",
+      "id": "5e_cardscan",
+      "position": [
+        666.6146,
+        16.4738,
+        -235.6094
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "5e_cardscan",
+      "texture": "",
+      "billboard": false
+    }
+  ]
+}

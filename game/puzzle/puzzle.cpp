@@ -6,13 +6,25 @@
 #include "2w_rlud/rludpuzzle.h"
 #include "4wcolor/fourcolorpuzzle.h"
 #include "4wmoon/moonpuzzle.h"
+#include "smileboy/smileboy.h"
+#include "mahjong/mahjong.h"
+#include "stairbattery/stairbattery.h"
+#include "computer/computer.h"
+#include "loopcount/loopcount.h"
+#include "gas/gaspuzzle.h"
+#include "hexagram/hexagram.h"
+#include "portraits/portraits.h"
+#include "deathsong/deathsong.h"
+#include "eyechart/eyechart.h"
 #include "billard/billardpuzzle.h"
+#include "dartboard/dartboard.h"
 #include "chess/chesspuzzle.h"
 #include "cube/cubepuzzle.h"
 #include "gym/gympuzzle.h"
 #include "handprint/handprintpuzzle.h"
 #include "6wcolor/colorboardpuzzle.h"
 #include "study/studypuzzle.h"
+#include "jiuqiao/jiuqiao.h"
 #include "elevator/elevatorpuzzle.h"
 #include "electro/electroart.h"
 #include "electro/electropuzzle.h"
@@ -54,6 +66,32 @@ Puzzle::Puzzle(const PuzzleDef &def, MeshActor *sprite, QObject *parent)
     , m_highlight(def.config.value("highlight").toBool(true))
     , m_display(def.config.value("display").toBool(false))
 {
+    bindSprite(def.marker, sprite);
+}
+
+bool Puzzle::bindSprite(const QString &marker, MeshActor *actor)
+{
+    if (marker.isEmpty() || !actor || m_surfaces.contains(marker))
+        return false;
+    // createSpriteActor 已经为每张 SPR 建立了独立的可写材质。
+    m_surfaces.insert(marker, {actor, int(actor->mesh.materialID)});
+    return true;
+}
+
+void Puzzle::interactAt(const QString &marker, const QString &item)
+{
+    if (marker == m_markerId)
+        interact(item);
+    else if (targetableAt(marker) && m_surfaces.contains(marker))
+        emit openViewRequested(marker);
+}
+
+void Puzzle::debugActivateAt(const QString &marker)
+{
+    if (marker == m_markerId)
+        debugActivate();
+    else
+        interactAt(marker, {});
 }
 
 QString Puzzle::promptText(const QString &) const
@@ -81,33 +119,50 @@ void Puzzle::refreshWorldState()
 
 void Puzzle::setWorldTexture(const QImage &image)
 {
-    if (m_sprite == nullptr || image.isNull())
-        return;
+    setWorldTexture(m_markerId, image);
+}
 
-    // 2D 截图通常是预乘 alpha；纹理采样按普通 ARGB 处理，统一转一下。
-    const QImage normalized = image.convertToFormat(QImage::Format_ARGB32);
-
+void Puzzle::setWorldTexture(const QString &marker, const QImage &image)
+{
+    const int id = m_surfaces.value(marker).materialId;
     auto &materials = assetManager.getMaterials();
-    if (m_worldMaterialID >= 0 && m_worldMaterialID < int(materials.size())) {
-        materials[m_worldMaterialID].img = normalized;
-        materials[m_worldMaterialID].updateImage();
-    } else {
-        m_worldMaterialID = assetManager.addMaterial(normalized, true);
-        if (m_worldMaterialID < 0)
-            return;
-    }
-
-    auto &meshes = assetManager.getMeshes();
-    if (m_sprite->meshID >= meshes.size())
+    if (image.isNull() || id < 0 || id >= int(materials.size()))
         return;
 
-    meshes[m_sprite->meshID].materialID = ushort(m_worldMaterialID);
-    m_sprite->mesh.materialID = ushort(m_worldMaterialID);
+    materials[id].img = image.convertToFormat(QImage::Format_ARGB32);
+    materials[id].updateImage();
+    setWorldMaterial(marker, id);
+}
+
+void Puzzle::setWorldMaterial(const QString &marker, int materialId)
+{
+    MeshActor *actor = sprite(marker);
+    auto &meshes = assetManager.getMeshes();
+    if (!actor || actor->meshID >= meshes.size() || materialId < 0)
+        return;
+    meshes[actor->meshID].materialID = ushort(materialId);
+    actor->mesh.materialID = ushort(materialId);
 }
 
 QImage initialPuzzleSpriteImage(const PuzzleDef &def)
 {
     const QString &kind = def.kind;
+    if (kind == "dartboard")
+        return initialDartboardImage();
+    if (kind == "loop_count")
+        return initialLoopCountImage();
+    if (kind == QLatin1String("eyechart"))
+        return initialEyeChartImage(def.marker);
+    if (kind == QLatin1String("portrait_order"))
+        return initialPortraitImage(def.marker);
+    if (kind == "death_song")
+        return initialDeathSongImage(def.marker);
+    if (kind == QLatin1String("hexagram"))
+        return initialHexagramImage(def.marker);
+    if (kind == QLatin1String("stair_battery"))
+        return initialStairBatteryImage(def);
+    if (kind == "computer")
+        return initialComputerImage();
     if (kind.compare(QStringLiteral("keypad"), Qt::CaseInsensitive) == 0)
         return keypadPuzzleImage();
     if (kind.compare(QStringLiteral("lab"), Qt::CaseInsensitive) == 0)
@@ -124,6 +179,8 @@ QImage initialPuzzleSpriteImage(const PuzzleDef &def)
         return initialBillardImage();
     if (kind.compare(QStringLiteral("study"), Qt::CaseInsensitive) == 0)
         return initialStudyImage();
+    if (kind.compare(QStringLiteral("jiuqiao"), Qt::CaseInsensitive) == 0)
+        return initialJiuqiaoImage();
     if (kind.compare(QStringLiteral("gym"), Qt::CaseInsensitive) == 0)
         return initialGymImage();
     if (kind.compare(QStringLiteral("6wcolor"), Qt::CaseInsensitive) == 0)
@@ -134,6 +191,12 @@ QImage initialPuzzleSpriteImage(const PuzzleDef &def)
         return initialRludImage();
     if (kind.compare(QStringLiteral("4wmoon"), Qt::CaseInsensitive) == 0)
         return initialMoonImage();
+    if (kind.compare(QStringLiteral("smileboy"), Qt::CaseInsensitive) == 0)
+        return initialSmileBoyImage();
+    if (kind.compare(QStringLiteral("mahjong"), Qt::CaseInsensitive) == 0)
+        return initialMahjongImage();
+    if (kind.compare(QStringLiteral("gas_rack"), Qt::CaseInsensitive) == 0)
+        return GasPuzzle::rackImage(QStringLiteral("shotgun"));
     if (isPasswordKeypadKind(kind))
         return initialPasswordKeypadImage(def);
     if (kind.compare(QStringLiteral("elevator_panel"), Qt::CaseInsensitive) == 0)
@@ -159,6 +222,22 @@ QImage initialPuzzleSpriteImage(const PuzzleDef &def)
 
 Puzzle *createPuzzle(const PuzzleDef &def, MeshActor *sprite)
 {
+    if (def.kind == "dartboard")
+        return createDartboardPuzzle(def, sprite);
+    if (def.kind == "loop_count")
+        return createLoopCountPuzzle(def, sprite);
+    if (def.kind == QLatin1String("eyechart"))
+        return createEyeChartPuzzle(def, sprite);
+    if (def.kind == QLatin1String("portrait_order"))
+        return createPortraitPuzzle(def, sprite);
+    if (def.kind == "death_song")
+        return createDeathSongPuzzle(def, sprite);
+    if (def.kind == QLatin1String("hexagram"))
+        return createHexagramPuzzle(def, sprite);
+    if (def.kind == QLatin1String("stair_battery"))
+        return createStairBatteryPuzzle(def, sprite);
+    if (def.kind == "computer")
+        return createComputerPuzzle(def, sprite);
     if (!def.config.value("interactive").toBool(true)
         || def.kind.compare(QStringLiteral("clue"), Qt::CaseInsensitive) == 0) {
         return new CluePuzzle(def, sprite);
@@ -180,6 +259,8 @@ Puzzle *createPuzzle(const PuzzleDef &def, MeshActor *sprite)
         return createBillardPuzzle(def, sprite);
     if (kind.compare(QStringLiteral("study"), Qt::CaseInsensitive) == 0)
         return createStudyPuzzle(def, sprite);
+    if (kind.compare(QStringLiteral("jiuqiao"), Qt::CaseInsensitive) == 0)
+        return createJiuqiaoPuzzle(def, sprite);
     if (kind.compare(QStringLiteral("gym"), Qt::CaseInsensitive) == 0)
         return createGymPuzzle(def, sprite);
     if (kind.compare(QStringLiteral("6wcolor"), Qt::CaseInsensitive) == 0)
@@ -190,6 +271,12 @@ Puzzle *createPuzzle(const PuzzleDef &def, MeshActor *sprite)
         return createRludPuzzle(def, sprite);
     if (kind.compare(QStringLiteral("4wmoon"), Qt::CaseInsensitive) == 0)
         return createMoonPuzzle(def, sprite);
+    if (kind.compare(QStringLiteral("smileboy"), Qt::CaseInsensitive) == 0)
+        return createSmileBoyPuzzle(def, sprite);
+    if (kind.compare(QStringLiteral("mahjong"), Qt::CaseInsensitive) == 0)
+        return createMahjongPuzzle(def, sprite);
+    if (kind.compare(QStringLiteral("gas_rack"), Qt::CaseInsensitive) == 0)
+        return new GasPuzzle(def, sprite);
     if (isPasswordKeypadKind(kind))
         return createPasswordKeypadPuzzle(def, sprite);
     if (kind.compare(QStringLiteral("elevator_panel"), Qt::CaseInsensitive) == 0)

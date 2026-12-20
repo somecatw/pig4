@@ -1,5 +1,41 @@
 {
   "items": {
+    "revolver": {
+      "name": "手枪",
+      "description": "一把左轮手枪，含有6发子弹。",
+      "icon": { "kind": "image", "file": "revolver.png" }
+    },
+    "blood_paper": {
+      "name": "带血的纸片",
+      "type": "blood_paper",
+      "description": "一张带血的纸片。",
+      "icon": "blood_paper.png"
+    },
+    "dart_red": { "name": "红色飞镖", "description": "一只红色的吸盘飞镖。", "icon": "dart_red.png" },
+    "dart_green": { "name": "绿色飞镖", "description": "一只绿色的吸盘飞镖。", "icon": "dart_green.png" },
+    "dart_blue": { "name": "蓝色飞镖", "description": "一只蓝色的吸盘飞镖。", "icon": "dart_blue.png" },
+    "dart_yellow": { "name": "黄色飞镖", "description": "一只黄色的吸盘飞镖。", "icon": "dart_yellow.png" },
+    "magnifier": {
+      "name": "放大镜",
+      "type": "magnifier",
+      "description": "一副放大镜，在线索已知的情况下，可帮助发现一些场景中不易被发现的道具。",
+      "icon": { "kind": "image", "file": "magnifier.png" }
+    },
+    "walkie_talkie": {
+      "name": "对讲机",
+      "description": "一部对讲机，可以远程通话。",
+      "icon": { "kind": "image", "file": "walkie_talkie.png" }
+    },
+    "shotgun": {
+      "name": "霰弹枪",
+      "description": "一把霰弹枪，里面没有子弹。",
+      "icon": { "kind": "image", "file": "shotgun.png" }
+    },
+    "clothes_fork": {
+      "name": "晾衣叉",
+      "description": "一把铁制晾衣叉。",
+      "icon": { "kind": "image", "file": "clothes_fork.png" }
+    },
     "silver_key": {
       "name": "银质小钥匙",
       "description": "一把银质小钥匙。",
@@ -29,6 +65,11 @@
       "description": "一枚金币。",
       "icon": { "kind": "coin" }
     },
+    "energy_source": {
+      "name": "能量源",
+      "description": "炼狱空间的能量源，基于如心的记忆包装而成，外形酷似朱雀之钻。",
+      "icon": { "kind": "image", "file": "energy_source.png" }
+    },
     "shard_pink": { "name": "粉色碎片", "description": "一块粉色的月亮碎片。", "icon": { "kind": "shard", "color": "pink" } },
     "shard_orange": { "name": "橙色碎片", "description": "一块橙色的月亮碎片。", "icon": { "kind": "shard", "color": "orange" } },
     "shard_cyan": { "name": "青色碎片", "description": "一块青色的月亮碎片。", "icon": { "kind": "shard", "color": "cyan" } },
@@ -37,10 +78,42 @@
     "shard_yellow": { "name": "黄色碎片", "description": "一块黄色的月亮碎片。", "icon": { "kind": "shard", "color": "yellow" } },
     "shard_purple": { "name": "紫色碎片", "description": "一块紫色的月亮碎片。", "icon": { "kind": "shard", "color": "purple" } },
     "shard_green": { "name": "绿色碎片", "description": "一块绿色的月亮碎片。", "icon": { "kind": "shard", "color": "green" } },
+    "shard_sky_blue": { "name": "天蓝色碎片", "description": "一块天蓝色碎片。", "icon": { "kind": "shard", "color": "sky_blue" } },
+    "big_battery": {
+      "name": "大号干电池",
+      "description": "一颗大号干电池。",
+      "icon": { "kind": "image", "file": "big_battery.png" }
+    },
     "battery": {
       "name": "电池",
       "description": "一节电池。",
+      "icon": { "kind": "image", "file": "battery1.png" },
+      "combines": [
+        { "with": "flashlight", "result": "flashlight_with_battery", "notice": "装上电池后，手电筒亮了。" }
+      ]
+    },
+    "battery_2": {
+      "name": "干电池",
+      "description": "一节干电池。",
       "icon": { "kind": "image", "file": "battery1.png" }
+    },
+    "flashlight": {
+      "name": "手电筒",
+      "description": "一个手电筒，但不能工作……",
+      "icon": { "kind": "image", "file": "flashlight.png" },
+      "combines": [
+        { "with": "battery", "result": "flashlight_with_battery", "notice": "装上电池后，手电筒亮了。" }
+      ]
+    },
+    "flashlight_with_battery": {
+      "name": "恢复电力的手电筒",
+      "description": "在黑暗的地方可以用它照明。",
+      "icon": { "kind": "image", "file": "flashlight_on.png" }
+    },
+    "shoes": {
+      "name": "绝缘靴",
+      "description": "一双可以防止触电的靴子。",
+      "icon": { "kind": "shoes" }
     },
     "remote": {
       "name": "遥控器",
@@ -66,6 +139,12 @@
       "icon": { "kind": "image", "file": "door_card.png" }
     },
     "idcard": {
+      "name": "临时门禁卡",
+      "type": "door_card",
+      "description": "一张临时门禁卡，只能使用一次。",
+      "icon": { "kind": "image", "file": "idcard.png" }
+    },
+    "loop_keycard": {
       "name": "临时门禁卡",
       "type": "door_card",
       "description": "一张临时门禁卡，只能使用一次。",

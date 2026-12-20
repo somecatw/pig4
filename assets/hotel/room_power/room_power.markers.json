@@ -32,8 +32,8 @@
       "thickness": 4.0,
       "side": "",
       "openAngle": 1.57,
-      "style": "default",
-      "asset": "../shared/props/door_9_engine.obj"
+      "style": "power_3n",
+      "asset": "../shared/props/door_iron_engine.obj"
     },
     {
       "name": "PH_SPR_puzzle_cube",

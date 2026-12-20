@@ -18,8 +18,11 @@ public:
     explicit StudyPuzzle(const PuzzleDef &def, MeshActor *sprite,
                          QObject *parent = nullptr);
 
-    bool targetable() const override { return !m_solved; }
-    QString promptText(const QString &) const override { return m_prompt; }
+    QString promptText(const QString &) const override;
+    bool holdsItem(const QString &itemId) const override
+    {
+        return !itemId.isEmpty() && m_slots.contains(itemId);
+    }
     QString debugStateText() const override;
 
     // 生成并发布 ZN 密码（study_zn），同时订阅娱乐室的 billard_words 四色顺序。

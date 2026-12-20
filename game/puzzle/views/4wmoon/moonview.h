@@ -9,13 +9,17 @@ class MoonPanel;
 //   out: place     { itemId }      把月亮积木拖进凹槽
 //        increment { index }       点一下第 index 位数字，0→1→…→9→0
 //        takeKey   { }             取走暗格里的 5 号钥匙
-//   in:  setState  { moonInserted, solved, keyTaken, digits: QVariantList,
+//        takeBattery { }           取走第二层的电池
+//   in:  setState  { moonInserted, solved, keyTaken, secondOpen, batteryTaken, digits: QVariantList,
 //                    code5: QString, moonItem: QString }
 namespace MoonViewEvents
 {
 inline constexpr auto Place = "place";
 inline constexpr auto Increment = "increment";
 inline constexpr auto TakeKey = "takeKey";
+inline constexpr auto TakeBattery = "takeBattery";
+inline constexpr auto SecondOpen = "secondOpen";
+inline constexpr auto BatteryTaken = "batteryTaken";
 inline constexpr auto SetState = "setState";
 inline constexpr auto ItemId = "itemId";
 inline constexpr auto Index = "index";

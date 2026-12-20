@@ -1,6 +1,8 @@
 #ifndef SAVESLOT_H
 #define SAVESLOT_H
 
+#include "endings.h"
+
 #include <QDateTime>
 #include <QImage>
 #include <QJsonObject>
@@ -17,7 +19,7 @@
 //   saves/slots/<slotId>/thumbs/<nodeId>.jpg
 //
 // slot.json 里是一棵树：每个节点记自己的 parent（root 为 -1），head 指向
-// 当前所在节点；手动保存挂在 head 下面。缩略图是旁挂文件，不放 base64。
+// 当前所在节点；手动和自动存档都挂在 head 下面。缩略图是旁挂文件，不放 base64。
 struct SaveNodeInfo
 {
     int id = 0;
@@ -51,6 +53,10 @@ public:
 
     // 根目录：PIG4_SAVE_DIR > macOS .app 同级的 saves/ > exe 同级的 saves/。
     static QString savesRoot();
+    // 结局记录独立于各槽位的时间线，回溯和新游戏都保留。
+    static bool hasEnding(const QString &id);
+    static EndingResult endingResult(const QString &id);
+    static bool recordEnding(const QString &id, const EndingResult &result = {});
     static QString slotDirectory(const QString &slotId);
     static QString slotFilePath(const QString &slotId);
 

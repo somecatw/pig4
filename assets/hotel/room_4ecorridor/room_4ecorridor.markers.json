@@ -6,9 +6,9 @@
       "type": "DOOR",
       "id": "4e_404",
       "position": [
-        680.8182,
+        681.0382,
         15.0,
-        -689.6716
+        -686.8093
       ],
       "basisX": [
         0.0,
@@ -30,10 +30,10 @@
         30.0
       ],
       "thickness": 4.0,
-      "side": "",
+      "side": "R",
       "openAngle": 1.57,
-      "style": "default",
-      "asset": "../shared/props/door_9_engine.obj"
+      "style": "6",
+      "asset": "../shared/door_6_engine.obj"
     },
     {
       "name": "PH_SPR_puzzle_4e",
@@ -42,7 +42,7 @@
       "position": [
         683.0244,
         18.3772,
-        -740.7886
+        -737.9263
       ],
       "basisX": [
         0.0,
@@ -77,7 +77,7 @@
       "position": [
         699.8674,
         40.0696,
-        -757.0289
+        -754.1666
       ],
       "basisX": [
         0.0,

@@ -14,7 +14,8 @@ QImage passwordPanelImage(const QStringList &keys, int columns,
                           const QString &input,
                           const QString &clearKey = QString(),
                           const QString &backspaceKey = QString(),
-                          const QString &submitKey = QString());
+                          const QString &submitKey = QString(),
+                          const QString &displayText = QString());
 QSize passwordPanelSize();
 QRectF passwordDisplayRect(const QSizeF &panelSize);
 QRectF passwordKeyRect(int index, int columns, int keyCount,

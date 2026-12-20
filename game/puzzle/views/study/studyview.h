@@ -12,7 +12,7 @@ class StudyPanel;
 //        take      { slot }
 //        increment { index }
 //        submit    {}
-//   in:  setState  { slots: QStringList, digits: QVariantList }
+//   in:  setState  { slots: QStringList, digits: QVariantList, solved: bool }
 //        feedback  { text, durationMs }
 namespace StudyViewEvents
 {
@@ -27,6 +27,7 @@ inline constexpr auto ItemId = "itemId";
 inline constexpr auto Index = "index";
 inline constexpr auto Slots = "slots";
 inline constexpr auto Digits = "digits";
+inline constexpr auto Solved = "solved";
 inline constexpr auto Text = "text";
 inline constexpr auto DurationMs = "durationMs";
 }
@@ -49,6 +50,7 @@ private:
     void setFeedback(const QString &text, int durationMs = 1200);
 
     StudyPanel *m_panel = nullptr;
+    bool m_solved = false;
     QLabel *m_feedback = nullptr;
     QTimer *m_feedbackTimer = nullptr;
     QTimer *m_confirmTimer = nullptr;

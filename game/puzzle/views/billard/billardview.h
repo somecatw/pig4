@@ -6,19 +6,20 @@
 #include <QStringList>
 
 class BillardPanel;
+class QLabel;
 class QTimer;
 
-// 台球室 4×4 单词面板的事件表：
-//   out: click { row, col, letter }
-//   in:  setWords { words: QStringList }
+// m9 只把点击位置交给机关，字母及防蒙判定由机关处理。
 namespace BillardViewEvents
 {
 inline constexpr auto Click = "click";
-inline constexpr auto SetWords = "setWords";
+inline constexpr auto Open = "open";
+inline constexpr auto Collect = "collect";
+inline constexpr auto SetState = "setState";
+inline constexpr auto Wrong = "wrong";
 inline constexpr auto Words = "words";
 inline constexpr auto Row = "row";
 inline constexpr auto Col = "col";
-inline constexpr auto Letter = "letter";
 }
 
 class BillardPuzzleView : public PuzzleView
@@ -28,6 +29,7 @@ public:
     explicit BillardPuzzleView(QWidget *parent = nullptr);
 
     QWidget *appearanceWidget() const override;
+    int backdropOpacity() const override { return 155; }
 
 public slots:
     void applyEvent(const PuzzleViewEvent &event) override;
@@ -37,6 +39,7 @@ protected:
 
 private:
     BillardPanel *m_panel = nullptr;
+    QLabel *m_feedback = nullptr;
     QTimer *m_flashTimer = nullptr;
 };
 

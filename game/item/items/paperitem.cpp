@@ -11,6 +11,51 @@
 
 namespace {
 
+// 道具 48，按原作元件 460 的图层合成。正面的迷宫和四色数字保留原方向。
+class BloodPaperContent final : public ItemViewContent
+{
+public:
+    explicit BloodPaperContent(QWidget *parent) : ItemViewContent(parent)
+    {
+        setFixedSize(554, 388);
+        setCursor(Qt::PointingHandCursor);
+    }
+
+    void setItemView(Item *item) override
+    {
+        m_front = item->icon();
+        m_flipped = false;
+        update();
+    }
+
+    QString caption() const override
+    {
+        return m_flipped ? QStringLiteral("纸片的背面。") : QStringLiteral("一张带血的纸片。");
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawImage(rect(), m_flipped ? m_back : m_front);
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() != Qt::LeftButton)
+            return;
+        m_flipped = !m_flipped;
+        update();
+        emit captionChanged(caption());
+    }
+
+private:
+    QImage m_front;
+    const QImage m_back = ItemIcons::imageIcon("blood_paper_back.png");
+    bool m_flipped = false;
+};
+
 // 纸团：初始 fold，点一下展开；展开后叠上沾水前/沾水后的红色图案。
 class PaperItemContent : public ItemViewContent
 {
@@ -199,6 +244,11 @@ private:
 };
 
 } // namespace
+
+ItemViewContent *BloodPaperItem::createView(ItemViewContext &, QWidget *parent)
+{
+    return new BloodPaperContent(parent);
+}
 
 PaperItem::PaperItem(QString id, QString name, QString description, QImage icon,
                      bool wet)

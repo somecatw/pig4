@@ -1,0 +1,75 @@
+{
+  "room": "room_404",
+  "markers": [
+    {
+      "name": "PH_SPR_hexagram404",
+      "type": "SPR",
+      "id": "hexagram404",
+      "position": [
+        658.9292,
+        18.8071,
+        -734.7386
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "hexagram404",
+      "texture": "",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_shotgun",
+      "type": "SPR",
+      "id": "shotgun",
+      "position": [
+        562.4418,
+        18.8071,
+        -725.0482
+      ],
+      "basisX": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisY": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "basisZ": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        5.0
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "shotgun",
+      "texture": "",
+      "billboard": false
+    }
+  ]
+}

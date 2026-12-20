@@ -13,24 +13,34 @@ Somecat
 3D 美术
 
 Somecat
+  古法手搓了整个酒店
 
 Seedance v5.5 pro
+  修复了“一片丹心”演唱会海报
+
+GPT 6.3 Astra
+  建模了绿门和铁门
+
+Chaos V-Ray 6
+  没有你我怎么活啊
 
 
 
 引擎
 
-Somecat（古法编程）
+Somecat
+  古法编程
 
 Gemini 4 Carbon
+  哈基米
 
 Gemini 4 Neon
 
 Hy4 Flash
 
 DeepSeek V4.1 Flash 1017
+  大肥鱼
 
-klii0314
 
 
 
@@ -41,6 +51,23 @@ DeepSeek V4.1 Flash 1017
 Gemini 4 Neon
 
 Minimax M4
+
+GPT 6.3 Astra
+
+
+
+部分 3D 资源来自网络
+
+  "Easel" (https://skfb.ly/6RytF) by Olivercharlton11 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+  "Electric Keyboard" (https://skfb.ly/pyuDR) by Kitsu is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+  "Classical Guitar - PS1 Low Poly" (https://skfb.ly/oFGB8) by Wersaus33 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+  "Hand Microphone" (https://skfb.ly/pD8X9) by dr-breezy is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+  "Classic guitar" (https://skfb.ly/G6uL) by Oleksandr Zymohliad is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+  "Rak Server" (https://skfb.ly/o68O6) by katashofi is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+  "shower Lowpoly(Vray)" (https://skfb.ly/oINWH) by mama619 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+  "School Locker Row" (https://skfb.ly/oyNqJ) by Blackoutgfx is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+  "MacBook Laptop" (https://skfb.ly/oWSpq) by Issac Ghazanfar is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+  "Asset Sport PingPong" (https://skfb.ly/6CBDy) by Konstantin is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
 
 
 

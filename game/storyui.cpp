@@ -1,13 +1,16 @@
 #include "storyui.h"
+#include "cgsequence.h"
 #include "dialoguepanel.h"
 
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
+#include <QElapsedTimer>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
@@ -21,6 +24,70 @@
 #include <functional>
 
 namespace {
+
+// KuaiJin (元件 579) 在 50×30 黑底上将三角形推向固定的竖线，再退回。
+class FastForwardButton final : public QPushButton
+{
+public:
+    explicit FastForwardButton(QWidget *parent) : QPushButton(parent)
+    {
+        setObjectName(QStringLiteral("storyFastForward"));
+        setFixedSize(65, 39);
+        setCursor(Qt::PointingHandCursor);
+        setFocusPolicy(Qt::NoFocus);
+        setCheckable(true);
+        m_timer.setTimerType(Qt::PreciseTimer);
+        connect(&m_timer, &QTimer::timeout, this, [this] { update(); });
+    }
+
+protected:
+    void showEvent(QShowEvent *event) override
+    {
+        QPushButton::showEvent(event);
+        m_clock.start();
+        m_timer.start(33);
+    }
+
+    void hideEvent(QHideEvent *event) override
+    {
+        m_timer.stop();
+        QPushButton::hideEvent(event);
+    }
+
+    void paintEvent(QPaintEvent *) override
+    {
+        static constexpr qreal offsets[] = {
+            0, 1.1, 2.2, 3.35, 4.45, 5.55, 6.65, 7.8, 8.9, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0
+        };
+        const int frame = m_clock.isValid() ? int((m_clock.elapsed() * 30 / 1000) % 20) : 0;
+        QPainter p(this);
+        p.fillRect(rect(), Qt::black);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.scale(width() / 50.0, height() / 30.0);
+        p.translate(6, 3);
+        p.setPen(Qt::NoPen);
+        const int green = 195 + qRound(6 * offsets[frame]);
+        p.setBrush(isDown() ? QColor("#00a000") : underMouse() ? QColor("#aaffaa")
+                                                            : QColor(0, green, 0));
+        p.drawRect(QRectF(30, 0, 4, 23));
+        if (isChecked()) {
+            p.translate(offsets[frame] * 0.2, 0);
+            p.scale(0.68, 1);
+        } else {
+            p.translate(offsets[frame], 0);
+        }
+        const QPolygonF arrow{QPointF(0, 0), QPointF(20, 11.6), QPointF(0, 23.1)};
+        p.drawPolygon(arrow);
+        if (isChecked()) {
+            p.translate(20, 0);
+            p.drawPolygon(arrow);
+        }
+    }
+
+private:
+    QTimer m_timer;
+    QElapsedTimer m_clock;
+};
 
 QString canonicalPortraitBase(const QString &name)
 {
@@ -56,6 +123,10 @@ public:
         setAttribute(Qt::WA_TransparentForMouseEvents, true);
         setAttribute(Qt::WA_NoSystemBackground, true);
         setFocusPolicy(Qt::NoFocus);
+        m_sequence.display = [this](const QPixmap &frame) {
+            m_pixmap = frame;
+            update();
+        };
     }
 
     void setCgDirectory(const QString &directory)
@@ -66,9 +137,14 @@ public:
 
     void setBackground(const QString &name)
     {
+        m_sequence.stop();
         m_pixmap = {};
         m_active = true;
-        if (name == QStringLiteral("黑屏") || name == QStringLiteral("black")) {
+        if (name.endsWith(".json")) {
+            m_mode = Mode::Image;
+            if (!m_sequence.loop(m_directory, name.chopped(5)))
+                qWarning() << "Invalid background sequence" << name;
+        } else if (name == QStringLiteral("黑屏") || name == QStringLiteral("black")) {
             m_mode = Mode::SolidColor;
             m_solidColor = Qt::black;
         } else if (name == QStringLiteral("白屏")
@@ -84,6 +160,7 @@ public:
 
     void clearBackground()
     {
+        m_sequence.stop();
         if (!m_active)
             return;
         m_active = false;
@@ -144,6 +221,7 @@ private:
 
     enum class Mode { Image, SolidColor };
 
+    CgSequence m_sequence;
     QString m_directory;
     QHash<QString, QPixmap> m_cache;
     QPixmap m_pixmap;
@@ -165,7 +243,27 @@ public:
         m_timer = new QTimer(this);
         m_timer->setInterval(30);
         connect(m_timer, &QTimer::timeout, this, &StoryCgLayer::stepFade);
+        m_sequence.display = [this](const QPixmap &frame) {
+            m_sequenceFrame = true;
+            m_fade = Fade::Default;
+            m_backdrop = {};
+            m_pixmap = frame;
+            m_active = !frame.isNull();
+            m_mode = Mode::Image;
+            m_removing = false;
+            m_alpha = m_targetAlpha = m_active ? 1.0 : 0.0;
+            update();
+        };
+        m_sequence.finished = [this] { m_onFinished(); };
     }
+
+    bool playSequence(const QString &name, int first, int last, bool fast)
+    {
+        m_timer->stop();
+        return m_sequence.play(m_directory, name, first, last, fast ? 8 : 1);
+    }
+
+    void setSequenceSpeed(int speed) { m_sequence.setSpeed(speed); }
 
     void setCgDirectory(const QString &directory)
     {
@@ -175,21 +273,26 @@ public:
 
     bool isAnimating() const
     {
-        return m_timer != nullptr && m_timer->isActive();
+        return m_timer->isActive() || m_sequence.playing();
     }
 
-    void setOnFadeFinished(std::function<void()> callback)
+    void setOnFinished(std::function<void()> callback)
     {
-        m_onFadeFinished = std::move(callback);
+        m_onFinished = std::move(callback);
     }
 
-    void showCg(const QString &name, const QString &transition)
+    void showCg(const QString &name, const QString &transition, const QJsonObject &frame)
     {
+        m_sequence.stop();
+        m_sequenceFrame = false;
         if (name.isEmpty() || name == QStringLiteral("clear")) {
             clearCg(isImmediate(transition));
             return;
         }
 
+        // Flash 的外层黑白幕盖在上一张图上，内层黑白幕则从新图上揭开。
+        const bool cover = transition == QStringLiteral("覆盖");
+        m_backdrop = cover && m_active && m_mode == Mode::Image ? m_pixmap : QPixmap();
         m_active = true;
         m_removing = false;
         m_pixmap = {};
@@ -203,20 +306,74 @@ public:
             m_mode = Mode::Image;
             m_solidColor = Qt::black;
             m_pixmap = loadPixmap(name);
+            if (!frame.isEmpty() && !m_pixmap.isNull()) {
+                // 元件矩阵以原作 600×400 舞台为基准，缓存保留未裁切的位图。
+                QPixmap scene(600, 400);
+                scene.fill(Qt::black);
+                QPainter p(&scene);
+                p.setRenderHint(QPainter::SmoothPixmapTransform);
+                p.setOpacity(qBound(0., frame.value("brightness").toDouble(1), 1.));
+                p.translate(frame.value("x").toDouble(), frame.value("y").toDouble());
+                const qreal scale = frame.value("scale").toDouble(1);
+                p.scale(scale, scale);
+                if (frame.value("mirrorX").toBool()) {
+                    p.translate(m_pixmap.width(), 0);
+                    p.scale(-1, 1);
+                }
+                p.drawPixmap(0, 0, m_pixmap);
+                const auto drawLayer = [&](const QJsonObject &layer) {
+                    const auto matrix = layer.value("matrix").toArray();
+                    if (matrix.size() != 6)
+                        return;
+                    QPixmap overlay = loadPixmap(layer.value("overlay").toString());
+                    const qreal brightness = qBound(0., layer.value("brightnessOverlay").toDouble(1), 1.);
+                    if (!overlay.isNull() && brightness < 1) {
+                        QPainter shade(&overlay);
+                        shade.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+                        shade.fillRect(overlay.rect(), QColor::fromRgbF(0, 0, 0, 1 - brightness));
+                    }
+                    p.save();
+                    p.setTransform(QTransform(matrix.at(0).toDouble(), matrix.at(1).toDouble(),
+                                              matrix.at(2).toDouble(), matrix.at(3).toDouble(),
+                                              matrix.at(4).toDouble(), matrix.at(5).toDouble()), true);
+                    p.drawPixmap(0, 0, overlay);
+                    p.restore();
+                };
+                if (frame.contains("overlay"))
+                    drawLayer(frame);
+                // 同帧的多个元件共享底图坐标，各自应用独立矩阵。
+                for (const auto &layer : frame.value("layers").toArray())
+                    drawLayer(layer.toObject());
+                if (frame.contains("tint")) {
+                    p.resetTransform();
+                    p.setOpacity(1);
+                    p.setCompositionMode(QPainter::CompositionMode_Multiply);
+                    p.fillRect(scene.rect(), QColor(frame.value("tint").toString()));
+                }
+                p.end();
+                m_pixmap = scene;
+            }
         }
 
         const bool immediate = isImmediate(transition);
+        m_fade = cover ? Fade::Cover
+            : transition == QStringLiteral("白屏") ? Fade::FromWhite
+            : transition == QStringLiteral("黑底") ? Fade::FromBlack : Fade::Default;
         m_targetAlpha = 1.0;
         m_alpha = immediate ? 1.0 : 0.0;
         if (immediate)
             m_timer->stop();
         else
-            m_timer->start();
+            m_timer->start(m_fade == Fade::Default ? 30 : 50);
         update();
     }
 
     void clearCg(bool immediate)
     {
+        m_sequence.stop();
+        m_fade = Fade::Default;
+        m_backdrop = {};
+        m_timer->setInterval(30);
         if (!m_active && m_alpha <= 0.001)
             return;
         if (immediate) {
@@ -238,38 +395,59 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override
     {
-        if (!m_active || m_alpha <= 0.001)
+        if (!m_active || (m_fade == Fade::Default && m_alpha <= 0.001))
             return;
 
         QPainter painter(this);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
-        painter.setOpacity(m_alpha);
+        // Flash pic(..., "白屏") 在整张 CG 上覆盖白色，20 次定时器逐步揭开。
+        if (!m_backdrop.isNull()) {
+            painter.fillRect(rect(), Qt::black);
+            QRect target(QPoint(), m_backdrop.size().scaled(size(), Qt::KeepAspectRatio));
+            target.moveCenter(rect().center());
+            painter.drawPixmap(target, m_backdrop);
+        }
+        const bool reveal = m_fade == Fade::FromWhite || m_fade == Fade::FromBlack;
+        painter.setOpacity(reveal ? 1.0 : m_alpha);
 
         if (m_mode == Mode::SolidColor) {
             painter.fillRect(rect(), m_solidColor);
             return;
         }
 
+        // 透明序列帧用于从实时场景渐隐到黑屏。
+        if (m_sequenceFrame && m_pixmap.hasAlphaChannel()) {
+            painter.drawPixmap(rect(), m_pixmap);
+            return;
+        }
         // 图片 CG：黑底铺满，保持原图比例居中完整显示。
         painter.fillRect(rect(), Qt::black);
         if (m_pixmap.isNull())
             return;
 
+        // 给右下角快进键留出黑边，片名右下角的署名也能完整显示。
+        const int availableHeight = m_sequenceFrame ? qMax(1, height() - 60) : height();
         const QSizeF src = m_pixmap.size();
         const qreal scale = std::min(width() / std::max<qreal>(1.0, src.width()),
-                                     height() / std::max<qreal>(1.0, src.height()));
+                                     availableHeight / std::max<qreal>(1.0, src.height()));
         const qreal drawW = src.width() * scale;
         const qreal drawH = src.height() * scale;
         const QRectF target((width() - drawW) * 0.5,
-                            (height() - drawH) * 0.5,
+                            (availableHeight - drawH) * 0.5,
                             drawW,
                             drawH);
         painter.drawPixmap(target, m_pixmap,
                            QRectF(0.0, 0.0, src.width(), src.height()));
+        if (reveal && m_alpha < 1.0) {
+            QColor mask(m_fade == Fade::FromWhite ? Qt::white : Qt::black);
+            mask.setAlphaF(1 - m_alpha);
+            painter.fillRect(rect(), mask);
+        }
     }
 
 private:
     enum class Mode { SolidColor, Image };
+    enum class Fade { Default, FromWhite, FromBlack, Cover };
 
     static bool isImmediate(const QString &transition)
     {
@@ -280,7 +458,7 @@ private:
 
     void stepFade()
     {
-        constexpr qreal step = 0.04;
+        const qreal step = m_fade == Fade::Default ? 0.04 : 0.05;
         if (m_alpha < m_targetAlpha) {
             m_alpha = std::min(m_targetAlpha, m_alpha + step);
         } else if (m_alpha > m_targetAlpha) {
@@ -296,8 +474,8 @@ private:
                 m_pixmap = {};
             }
             update();
-            if (m_onFadeFinished)
-                m_onFadeFinished();
+            if (m_onFinished)
+                m_onFinished();
             return;
         }
         update();
@@ -342,7 +520,11 @@ private:
     qreal m_alpha = 0.0;
     qreal m_targetAlpha = 0.0;
     QTimer *m_timer = nullptr;
-    std::function<void()> m_onFadeFinished;
+    std::function<void()> m_onFinished;
+    CgSequence m_sequence;
+    bool m_sequenceFrame = false;
+    Fade m_fade = Fade::Default;
+    QPixmap m_backdrop;
 };
 
 class StoryPortraitLayer : public QWidget
@@ -387,6 +569,32 @@ public:
             slot.speaker = spec.speaker;
             slot.imageKey = spec.imageKey;
             slot.pixmap = loadPixmap(spec.imageKey);
+            if (!slot.pixmap.isNull() && !spec.overlay.isEmpty()) {
+                QPainter p(&slot.pixmap);
+                p.drawPixmap(0, 0, loadPixmap(spec.overlay));
+            }
+            if (spec.mirrorX)
+                slot.pixmap = slot.pixmap.transformed(QTransform::fromScale(-1, 1));
+            if (!slot.pixmap.isNull() && !spec.tint.isEmpty()) {
+                // 用直通道乘色，避开透明像素，保留原始 alpha。
+                const QColor tint(spec.tint);
+                QImage image = slot.pixmap.toImage().convertToFormat(QImage::Format_ARGB32);
+                for (int y = 0; y < image.height(); ++y) {
+                    auto *row = reinterpret_cast<QRgb *>(image.scanLine(y));
+                    for (int x = 0; x < image.width(); ++x) {
+                        const QRgb c = row[x];
+                        row[x] = qRgba(qRed(c) * tint.red() / 255, qGreen(c) * tint.green() / 255,
+                                       qBlue(c) * tint.blue() / 255, qAlpha(c));
+                    }
+                }
+                slot.pixmap = QPixmap::fromImage(std::move(image));
+            }
+            if (!slot.pixmap.isNull() && spec.brightness < 1.0) {
+                // 只调暗角色，保留透明边缘和缓存中的原图。
+                QPainter painter(&slot.pixmap);
+                painter.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+                painter.fillRect(slot.pixmap.rect(), QColor::fromRgbF(0, 0, 0, 1 - spec.brightness));
+            }
 
             bool kept = false;
             if (!spec.speaker.isEmpty()) {
@@ -609,16 +817,6 @@ StoryView::StoryView(QWidget *parent)
     setAttribute(Qt::WA_StyledBackground, true);
     setStyleSheet(
         "QWidget#storyView { background: transparent; }"
-        "QPushButton#storyFastForward {"
-        "  background-color: rgba(18, 18, 22, 200);"
-        "  color: #e8e8ee;"
-        "  border: 1px solid rgba(255, 255, 255, 70);"
-        "  border-radius: 4px;"
-        "  padding: 6px 16px;"
-        "  font-size: 13px;"
-        "}"
-        "QPushButton#storyFastForward:hover { background-color: rgba(46, 46, 54, 230); }"
-        "QPushButton#storyFastForward:pressed { background-color: rgba(70, 70, 80, 240); }"
         "QPushButton#storyChoice {"
         "  background-color: rgba(10, 12, 10, 230);"
         "  color: #f2f2f2;"
@@ -633,6 +831,15 @@ StoryView::StoryView(QWidget *parent)
         "}");
 
     auto *outer = new QGridLayout(this);
+    m_shakeTimer = new QTimer(this);
+    connect(m_shakeTimer, &QTimer::timeout, this, [this] {
+        const int offsets[] = {1, 0, -1, 0};
+        emit shakeOffsetChanged(offsets[m_shakeStep++] * m_shakeAmplitude);
+        if (m_shakeStep == 4) {
+            m_shakeTimer->stop();
+            continueAfterCg();
+        }
+    });
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
 
@@ -643,7 +850,7 @@ StoryView::StoryView(QWidget *parent)
 
     m_cgLayer = new StoryCgLayer(this);
     m_cgLayer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    m_cgLayer->setOnFadeFinished([this] { continueAfterCgFade(); });
+    m_cgLayer->setOnFinished([this] { continueAfterCg(); });
     outer->addWidget(m_cgLayer, 0, 0);
 
     // 立绘层铺满整个 StoryView，位于对话框和快进按钮下方。
@@ -659,20 +866,14 @@ StoryView::StoryView(QWidget *parent)
     root->setContentsMargins(36, 26, 36, 14);
     root->setSpacing(0);
 
-    auto *topRow = new QHBoxLayout();
-    topRow->setContentsMargins(0, 0, 0, 0);
-    topRow->addStretch(1);
+    root->addStretch(1);
 
-    m_fastForwardButton = new QPushButton(QStringLiteral("快进"), foreground);
-    m_fastForwardButton->setObjectName(QStringLiteral("storyFastForward"));
-    m_fastForwardButton->setCursor(Qt::PointingHandCursor);
-    // 不抢 StoryView 的键盘焦点，点击后仍然可以用空格继续（如果需要）。
-    m_fastForwardButton->setFocusPolicy(Qt::NoFocus);
-    m_fastForwardButton->setToolTip(QStringLiteral("8 倍速快进（Esc）"));
-    connect(m_fastForwardButton, &QPushButton::clicked,
-            this, &StoryView::toggleFastForward);
-    topRow->addWidget(m_fastForwardButton, 0, Qt::AlignBottom | Qt::AlignRight);
-    root->addLayout(topRow, 1);
+    m_sequenceHint = new QLabel(QStringLiteral("点击 / 空格 / F 继续"), foreground);
+    m_sequenceHint->setAttribute(Qt::WA_TransparentForMouseEvents);
+    m_sequenceHint->setStyleSheet("color: #b8b8c0; background: rgba(8,8,11,170);"
+                                 "font-size: 12px; padding: 4px 10px; border-radius: 4px;");
+    m_sequenceHint->hide();
+    root->addWidget(m_sequenceHint, 0, Qt::AlignHCenter);
 
     // select 选项条：在对话框正上方居中，平时隐藏。
     m_choiceLayer = new QWidget(foreground);
@@ -683,6 +884,7 @@ StoryView::StoryView(QWidget *parent)
     root->addWidget(m_choiceLayer, 0, Qt::AlignHCenter);
 
     m_panel = new DialoguePanel(foreground);
+    m_panel->setContentsMargins(0, 0, 60, 0);
     m_panel->setFixedHeight(166);
     m_panel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
@@ -690,6 +892,14 @@ StoryView::StoryView(QWidget *parent)
 
     outer->addWidget(foreground, 0, 0);
     foreground->raise();
+
+    auto *controls = new QHBoxLayout();
+    controls->setContentsMargins(0, 0, 44, 21);
+    controls->addStretch(1);
+    m_fastForwardButton = new FastForwardButton(this);
+    connect(m_fastForwardButton, &QPushButton::clicked, this, &StoryView::toggleFastForward);
+    controls->addWidget(m_fastForwardButton, 0, Qt::AlignRight | Qt::AlignBottom);
+    outer->addLayout(controls, 0, 0);
 
     m_typeTimer = new QTimer(this);
     m_typeTimer->setInterval(35);
@@ -741,23 +951,50 @@ void StoryView::clearBackground()
         m_backgroundLayer->clearBackground();
 }
 
-void StoryView::showCg(const QString &name, const QString &transition)
+void StoryView::shake(qreal amplitude, int interval)
+{
+    if (m_skipping || interval <= 0)
+        return;
+    m_afterCg = AfterCg::Advance;
+    m_shakeAmplitude = amplitude;
+    m_shakeStep = 0;
+    m_shakeTimer->start(interval);
+}
+
+void StoryView::showCg(const QString &name, const QString &transition, const QJsonObject &frame)
 {
     // 与原作 pic 行为一致：显示 CG 时清掉人物立绘。
     if (!name.isEmpty() && name != QStringLiteral("clear"))
         clearPortraits(true);
+    if (transition == "黑底" || transition == "覆盖" || transition == "白屏") {
+        m_panel->clearLine();
+        m_panel->hide();
+        m_afterCg = AfterCg::Prompt;
+    }
     if (m_cgLayer != nullptr)
-        m_cgLayer->showCg(name, transition);
+        m_cgLayer->showCg(name, m_skipping ? QStringLiteral("迅速") : transition, frame);
+}
+
+void StoryView::playCgSequence(const QString &name, int first, int last, bool waitForInput)
+{
+    // 同步跳过仍分发所有命令，但无需加载即将被清掉的动画。
+    if (m_skipping || !m_cgLayer->playSequence(name, first, last, m_fastForwarding))
+        return;
+    clearPortraits(true);
+    m_panel->clearLine();
+    m_panel->hide();
+    m_afterCg = waitForInput ? AfterCg::Prompt : AfterCg::Advance;
 }
 
 void StoryView::clearCg(bool immediate)
 {
     if (m_cgLayer != nullptr)
-        m_cgLayer->clearCg(immediate);
+        m_cgLayer->clearCg(immediate || m_skipping);
 }
 
 void StoryView::setScript(const StoryScript &script)
 {
+    m_panel->show();
     m_steps = script.steps;
     m_storyKey = script.key;
     m_index = -1;
@@ -786,6 +1023,11 @@ void StoryView::setScript(const StoryScript &script)
 
 void StoryView::clearScript()
 {
+    if (m_shakeTimer->isActive()) {
+        m_shakeTimer->stop();
+        emit shakeOffsetChanged(0);
+    }
+    m_sequenceHint->hide();
     m_steps.clear();
     m_storyKey.clear();
     m_index = -1;
@@ -806,11 +1048,18 @@ void StoryView::clearScript()
 
 bool StoryView::advanceToNextLine()
 {
+    m_sequenceHint->hide();
     m_waitingForCg = false;
     while (++m_index < m_steps.size()) {
         const StoryStep &step = m_steps.at(m_index);
-        if (step.kind == StoryStep::Line)
+        if (step.kind == StoryStep::Line) {
+            // 同步快进停在 select 时，保留紧邻选项的提问。
+            if (m_skipping) {
+                m_currentSpeaker = step.line.speaker;
+                m_currentFullText = step.line.text;
+            }
             return true;
+        }
         if (step.kind == StoryStep::Command && !step.command.name.isEmpty()) {
             if (step.command.name == QLatin1String("select")) {
                 QStringList options;
@@ -818,19 +1067,16 @@ bool StoryView::advanceToNextLine()
                     if (value.isString())
                         options.append(value.toString());
                 }
-                if (m_fastForwarding) {
-                    // 快进时自动选第一项，不让界面卡住。
-                    emit choiceSelected(0, options.value(0), m_storyKey);
-                    continue;
-                }
                 if (!options.isEmpty()) {
+                    setFastForwarding(false);
                     showChoice(options);
                     return false;
                 }
                 continue;
             }
+            m_afterCg = AfterCg::Hold;
             emit commandRequested(step.command, m_storyKey);
-            if (m_cgLayer != nullptr && m_cgLayer->isAnimating()) {
+            if (!m_skipping && (m_shakeTimer->isActive() || m_cgLayer->isAnimating())) {
                 m_waitingForCg = true;
                 return false;
             }
@@ -856,6 +1102,7 @@ void StoryView::showChoice(const QStringList &options)
     m_autoAdvanceTimer->stop();
     if (m_panel != nullptr) {
         // 等待选择时收掉“点击继续”提示，避免误导。
+        m_panel->show();
         m_panel->setLine(m_currentSpeaker, m_currentFullText, QString());
     }
 
@@ -886,6 +1133,9 @@ void StoryView::chooseOption(int index)
     if (!m_waitingForChoice || index < 0 || index >= m_choiceOptions.size())
         return;
     const QString option = m_choiceOptions.at(index);
+    const auto branch = m_steps.at(m_index).branches.value(index);
+    for (int i = 0; i < branch.size(); ++i)
+        m_steps.insert(m_index + 1 + i, branch.at(i));
     hideChoice();
     emit choiceSelected(index, option, m_storyKey);
 
@@ -898,11 +1148,17 @@ void StoryView::chooseOption(int index)
     showCurrentLine();
 }
 
-void StoryView::continueAfterCgFade()
+void StoryView::continueAfterCg()
 {
     if (m_finished || !m_waitingForCg)
         return;
     m_waitingForCg = false;
+    if (m_afterCg == AfterCg::Advance) {
+        advance();
+        return;
+    }
+    if (m_afterCg == AfterCg::Prompt && !m_fastForwarding)
+        m_sequenceHint->show();
     // CG 淡入/淡出完成后停住，等待玩家点击/按键推进；快进模式下自动继续。
     if (m_fastForwarding)
         m_autoAdvanceTimer->start(120);
@@ -911,7 +1167,7 @@ void StoryView::continueAfterCgFade()
 bool StoryView::nextLineExists() const
 {
     for (int i = m_index + 1; i < m_steps.size(); ++i) {
-        if (m_steps.at(i).kind == StoryStep::Line)
+        if (m_steps.at(i).kind == StoryStep::Line || m_steps.at(i).command.name == "select")
             return true;
     }
     return false;
@@ -929,6 +1185,7 @@ void StoryView::showCurrentLine()
     m_autoAdvanceTimer->stop();
     m_currentSpeaker = step.line.speaker;
     m_currentFullText = step.line.text;
+    m_panel->show();
 
     if (m_portraitLayer != nullptr)
         m_portraitLayer->setActiveSpeaker(m_currentSpeaker);
@@ -994,13 +1251,16 @@ void StoryView::finishTypingCurrentLine()
 void StoryView::setFastForwarding(bool enabled)
 {
     m_fastForwarding = enabled;
+    m_cgLayer->setSequenceSpeed(enabled ? 8 : 1);
     const qreal mult = enabled ? 8.0 : 1.0;
     // CG 淡入淡出不被快进加速，保持原节奏；立绘和打字机提速 8×。
     if (m_portraitLayer != nullptr)
         m_portraitLayer->setSpeedMultiplier(mult);
     if (m_fastForwardButton != nullptr) {
-        m_fastForwardButton->setText(
-            enabled ? QStringLiteral("快进中 ×8") : QStringLiteral("快进"));
+        const QString action = enabled ? QStringLiteral("退出快进") : QStringLiteral("8 倍速快进");
+        m_fastForwardButton->setChecked(enabled);
+        m_fastForwardButton->setAccessibleName(action);
+        m_fastForwardButton->setToolTip(action + QStringLiteral("（Esc）"));
     }
     if (!enabled)
         m_autoAdvanceTimer->stop();
@@ -1008,7 +1268,7 @@ void StoryView::setFastForwarding(bool enabled)
 
 void StoryView::toggleFastForward()
 {
-    if (m_finished)
+    if (m_finished || m_waitingForChoice)
         return;
     setFastForwarding(!m_fastForwarding);
     if (m_fastForwarding && !m_typeTimer->isActive())
@@ -1034,30 +1294,20 @@ void StoryView::advance()
 
 void StoryView::fastForward()
 {
-    if (m_finished)
+    if (m_finished || m_waitingForChoice)
         return;
 
     setFastForwarding(false);
     m_typeTimer->stop();
     m_autoAdvanceTimer->stop();
 
-    // 同步快进接口（供无界面测试使用）：按原顺序执行剩余命令后结束。
-    while (++m_index < m_steps.size()) {
-        const StoryStep &step = m_steps.at(m_index);
-        if (step.kind != StoryStep::Command || step.command.name.isEmpty())
-            continue;
-        if (step.command.name == QLatin1String("select")) {
-            QStringList options;
-            for (const QJsonValue &value : step.command.args) {
-                if (value.isString())
-                    options.append(value.toString());
-            }
-            emit choiceSelected(0, options.value(0), m_storyKey);
-            continue;
-        }
-        emit commandRequested(step.command, m_storyKey);
+    // 同步快进也走同一条命令路径，只跳过文字和动画，保留玩家选择。
+    m_skipping = true;
+    while (advanceToNextLine()) {
     }
-    finishStory();
+    m_skipping = false;
+    if (!m_waitingForChoice)
+        finishStory();
 }
 
 void StoryView::finishStory()
@@ -1065,6 +1315,7 @@ void StoryView::finishStory()
     if (m_finished)
         return;
     m_finished = true;
+    m_sequenceHint->hide();
     setFastForwarding(false);
     m_typeTimer->stop();
     m_autoAdvanceTimer->stop();

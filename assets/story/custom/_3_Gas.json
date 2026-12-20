@@ -1,0 +1,27 @@
+{
+  "plots": [
+    {
+      "id": "_3_Gas",
+      "modules": [
+        {
+          "name": "module_1",
+          "steps": [
+            { "type": "line", "speaker": "丹", "text": "……" },
+            { "type": "line", "speaker": "丹", "text": "这……这是什么气味……" },
+            { "type": "command", "name": "setCamera", "args": [520, 18.86, -694, 520, 18, -663, "room_402"] },
+            { "type": "line", "speaker": "丹", "text": "！" },
+            { "type": "line", "speaker": "丹", "text": "这是……毒气！" },
+            { "type": "command", "name": "resetCamera", "args": [] },
+            { "type": "line", "speaker": "丹", "text": "不行！我要赶紧离开这里……" },
+            { "type": "line", "speaker": "丹", "text": "可……可是……好难受……谁来救救我……" },
+            { "type": "command", "name": "showCg", "args": ["黑屏", "立即"] },
+            { "type": "narration", "text": "……" },
+            { "type": "narration", "text": "【随着毒气充斥整个房间，丹的意识也渐渐远去……】" },
+            { "type": "narration", "text": "“毒气结局”达成！" },
+            { "type": "command", "name": "returnToTitle", "args": [] }
+          ]
+        }
+      ]
+    }
+  ]
+}

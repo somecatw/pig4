@@ -65,9 +65,9 @@
         30.0
       ],
       "thickness": 4.0,
-      "side": "",
+      "side": "R",
       "openAngle": 1.57,
-      "style": "default",
+      "style": "9",
       "asset": "../shared/props/door_9_engine.obj"
     },
     {
@@ -99,10 +99,80 @@
         30.0
       ],
       "thickness": 4.0,
-      "side": "",
+      "side": "R",
       "openAngle": 1.57,
-      "style": "default",
+      "style": "9",
       "asset": "../shared/props/door_9_engine.obj"
+    },
+    {
+      "name": "PH_SPR_papers2",
+      "type": "DECAL",
+      "id": "papers2",
+      "position": [
+        193.4664,
+        3.0361,
+        -573.871
+      ],
+      "basisX": [
+        -0.224951,
+        0.0,
+        0.97437
+      ],
+      "basisY": [
+        -0.97437,
+        -0.0,
+        -0.224951
+      ],
+      "basisZ": [
+        0.0,
+        -1.0,
+        0.0
+      ],
+      "size": [
+        32,
+        32
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "papers2",
+      "texture": "../../images/papers.png",
+      "billboard": false
+    },
+    {
+      "name": "PH_SPR_papers1",
+      "type": "DECAL",
+      "id": "papers1",
+      "position": [
+        193.5761,
+        3.0361,
+        -620.6454
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "basisZ": [
+        0.0,
+        -1.0,
+        0.0
+      ],
+      "size": [
+        32,
+        32
+      ],
+      "thickness": 1.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "papers1",
+      "texture": "../../images/papers.png",
+      "billboard": false
     }
   ]
 }

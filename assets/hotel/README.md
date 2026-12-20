@@ -75,9 +75,18 @@ The lifesong room's east-wall opening lines up with the corridor's
 Current 6F north wing: `room_6ncorridor` is cell `[0, -1, 3]`,
 `room_lab` is cell `[1, -1, 3]` (east of the corridor, through `6N_lab`),
 and `room_doc` is cell `[2, -1, 3]` (east of the lab, through `lab_doc`).
-The archive's west wall is the open connection to the lab; its marked
-`doc_6W` / `doc_6E` doors point north/south and stay as event locks until
-those corridors exist.
+The archive's west wall opens into the lab. Unlock `doc_6E` directly inside
+the archive or with key 4 from the sixth-floor east corridor.
+
+The conference room at `[0, -2, 3]` has an empty marker manifest. The north
+corridor owns both `6N_conference` and the portrait panel `puzzle_6N`.
+The floor (`Rectangle259`), walls (`Rectangle260`) and ceiling (`Rectangle269`)
+share the same footprint in the source OBJ.
+
+The upper east corridors occupy `[2, -2, 2]` and `[2, -2, 3]`. Their stairs
+connect both ways. The fifth-floor entrance from the billiard room unlocks on
+`pickup.key_3`. The sixth-floor side door retains the exported marker name
+`4e_406` for the future table tennis room.
 
 ### Render room set
 
@@ -211,6 +220,11 @@ custom state, generic `connections` actions are ignored; use the story command
 `setDoorState room marker state` to enter or leave it. The physical lock still
 exists underneath, so scripts normally lock the door first and then set state 2.
 
+Optional `fromRoom` limits the prompt and action to the player's side of the
+door. The other side uses the underlying lock. For example, room 301's escape
+routes warn the player in the north corridor or in room 303, while the inside
+of room 301 still uses the original keys.
+
 ## Blockers
 
 A marker exported as `PH_DOOR_*` is not always a door. Stair blockers and other
@@ -240,6 +254,18 @@ for example the stair blockers that open up once the cube is rotated:
 { "event": "cube.turned", "room": "room_manager", "marker": "manager_stairblock", "action": "disable" },
 { "event": "cube.reset",  "room": "room_manager", "marker": "manager_stairblock", "action": "enable" }
 ```
+
+Doors, windows and blockers share a separate scene node per room. It follows
+the same floor transform as the room and remains visible when an adjacent
+room is rendered. Export each opening only once. To check this from 5E,
+use the 6E render set. The billiard room and 4E interiors are culled, but
+the billiard door and the closed stair cover should still be visible.
+
+The 4E stair opening uses `4E_stairblock` for both floors. At load time,
+the engine copies the aligned opening to the stationary 5E floor. No second
+marker is needed. `RoomManager::syncEastStairs()` derives both covers from
+the current floor rotation and `event.puzzle_4e.solved` after activation,
+rotation, load and reset.
 
 ## Story triggers
 
@@ -300,24 +326,45 @@ sticks out toward the room, otherwise static geometry is hit first. The
 `INTERACT_` path uses a small surface tolerance instead because the prop's own
 mesh is in the static BVH.
 
-## Procedural clocks
+## Surface decals
 
-Wall clocks that need to show different puzzle times can stay as `PH_SPR_*`
-markers without PNGs. Add a `clocks` entry in `building.json`:
+Use a `PH_SPR_<id>` and a matching `decals` entry in `styles.json` for a
+non-interactive image on a static floor or wall. The manifest builder resolves
+`image` under `assets/images`, applies the optional `size` in model units and
+`rotate` in degrees, and emits a `DECAL` marker. The renderer fits the image
+inside that size and snaps to a surface within 2.5 units of the PH center.
+Keep the PH normal perpendicular to the surface.
 
-```json
-"clocks": [
-  { "room": "room_lobby", "marker": "lobby_C1", "hour": 12, "minute": 0 },
-  { "room": "room_lobby", "marker": "lobby_C2", "hour": 3, "minute": 0 }
-]
-```
+The archive's `papers1` and `papers2` share `papers.png`. The study's
+`5_eq_10.png` comes from Flash shape 1541. For a puzzle sprite with a
+slightly tilted PH, set `alignToSurface` in `building.json` to align the
+quad to the hit triangle, as on the fourth floor at `char_4n`.
 
-`hour` accepts 0–23 (or 1–12), `minute` 0–59. `game/clockart.cpp` draws a
-256×256 clock face at load time from these parameters, so changing the time
-does not require a texture re-export. Optional `prompt` / `notice` override the
-defaults `查看 时钟` and `时钟显示 HH:MM。`; the clock is a normal interact
-target and `F` shows the notice. The current 12:00 / 3:00 / 6:00 / 9:00 values
-in `building.json` are placeholders for the lobby puzzle.
+## Door and window clues
+
+Use a unique puzzle marker ID without a separate PH. Set `attachToDoor`
+to a door or window marker in the same room and specify `spriteSize`.
+`leafOffset` gives the center in source units along the closed marker's
+X, Y and Z axes. Set Z just outside the leaf. Negative Z selects the
+back face and reverses the horizontal axis to keep text readable.
+
+The m34 clues on `lab_doc`, `6N_conference` and the 303 side of
+`room_301/window_1` move with their leaves. Their `sharedWith` owner is
+`eyechart` at `room_pool/char_pool`. The saved `glyphs` string follows
+the Flash room order SWIM, COOK, SOFA, DARK, BEAR, DEAD, WOOD, IRON, BATH.
+Digits 1 through 9 select 一、八、川、六、工、土、天、王、正 respectively from
+symbol 808, frames 2 through 10.
+
+## Eye chart and clocks
+
+The four lobby clocks (`lobby_C1` through `lobby_C4`) share the same m34
+instance as the nine glyphs, the wall chart in 401 and the sixth-floor panel.
+`ClockArt` draws 1, 2, 6 and 12 o'clock. Press F for the corresponding
+time zone. Only the panel opens a view. The chart and glyphs are read
+directly in the world.
+
+The east corridor owns the ping-pong room door (`4e_406`). The only marker
+in `room_pingpong` is `item_purple_shard` on the table near the entrance.
 
 ## Text sprites and pickups
 
@@ -328,8 +375,8 @@ are swapped); text wraps anywhere so long strings fit.
 ```json
 "textSprites": [
   { "room": "room_lobby", "marker": "lobby_timeclue",
-    "text": "ABC...VWXABC...VWX=day*2", "font": "Consolas",
-    "pixelSize": 44, "width": 512, "height": 512, "rotate": 90 }
+    "text": "ABC...VWX\nABC...VWX\n=day*2", "font": "Consolas",
+    "pixelSize": 64, "width": 512, "height": 512, "rotate": 90 }
 ]
 ```
 
@@ -373,7 +420,7 @@ must follow two fixed conventions:
 Puzzle-target sprites are placed against the wall using a short ray from the
 marker in the outward direction: the sprite snaps to the first wall surface and
 is lifted by a very small offset (1.4 world units at the default scale) to
-avoid z-fighting. Other sprites (items, clocks, text cards, paintings) keep the
+avoid z-fighting. Other sprites (items, text cards, paintings) keep the
 old marker-thickness offset.
 
 A `PH_SPR_*` marker is often only a placeholder and its box may be smaller than
@@ -550,6 +597,13 @@ PH_HOT_<id>                     # OBB hotspot; same id as a sprite merges target
 A room-number prefix is tolerated for older exports: `PH_DOOR_301_9L` is parsed as
 style `9`, and `PH_WIN_301_L` (no explicit style) uses the style table's
 `windows.default`. Unknown door styles also fall back to `doors.default`.
+
+The green doors use `5N_secret` and `study_gym`. The steel doors use
+`power_3n`, `6N_lab` and `lab_doc`. Run `python -I tools/build_special_doors.py`
+to rebuild both meshes, materials and baked textures in `shared/props`.
+For a different wooden door, add its marker ID as a key under `doors`
+and regenerate the affected room manifest. Keep the marker ID unchanged
+so door events and saved states continue to work.
 
 `styles.json`:
 

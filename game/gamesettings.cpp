@@ -28,6 +28,7 @@ GameSettings GameSettings::load()
         0.2, root.value(QStringLiteral("mouseSensitivity")).toDouble(1.0), 3.0);
     const int fps = root.value(QStringLiteral("fpsLimit")).toInt(60);
     settings.fpsLimit = (fps == 0 || fps == 60 || fps == 120) ? fps : 60;
+    settings.debugInfo = root.value(QStringLiteral("debugInfo")).toBool(false);
     return settings;
 }
 
@@ -40,6 +41,7 @@ bool GameSettings::save() const
     QJsonObject root;
     root.insert(QStringLiteral("mouseSensitivity"), mouseSensitivity);
     root.insert(QStringLiteral("fpsLimit"), fpsLimit);
+    root.insert(QStringLiteral("debugInfo"), debugInfo);
 
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text))

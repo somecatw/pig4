@@ -1,4 +1,5 @@
 #include "billardart.h"
+#include "itemicons.h"
 
 #include <QFont>
 #include <QLinearGradient>
@@ -8,53 +9,59 @@ namespace BillardArt
 {
 QRectF cellRect(int row, int col, const QRectF &panelRect)
 {
-    const qreal padX = panelRect.width() * 0.125;
-    const qreal padTop = panelRect.height() * 0.088;
-    const qreal padBottom = panelRect.height() * 0.078;
-    const qreal gapX = panelRect.width() * 0.016;
-    const qreal gapY = panelRect.height() * 0.022;
-
-    const qreal availW = panelRect.width() - padX * 2.0 - gapX * (GridSize - 1);
-    const qreal availH = panelRect.height() - padTop - padBottom - gapY * (GridSize - 1);
-    const qreal cellW = availW / GridSize;
-    const qreal cellH = availH / GridSize;
-
-    const qreal x = panelRect.left() + padX + col * (cellW + gapX);
-    const qreal y = panelRect.top() + padTop + row * (cellH + gapY);
-    return QRectF(x, y, cellW, cellH);
+    // 元件 1502 的四列按纵向读，按钮原始尺寸 50×50，整组缩放到 95%。
+    constexpr qreal rows[] = {0, 58, 116, 173};
+    const qreal scale = panelRect.width() / 250.;
+    return {panelRect.left() + scale * (30.05 + 47.5 * col),
+            panelRect.top() + scale * (21.65 + 0.95 * rows[row]),
+            47.5 * scale, 47.5 * scale};
 }
 
-void paintPanel(QPainter &painter, const QRectF &panelRect,
-                const QStringList &words,
+QRectF coverRect(const QRectF &bounds, qreal progress)
+{
+    const qreal side = bounds.width();
+    return {bounds.left(), bounds.top() + progress * (bounds.height() - side), side, side};
+}
+
+QRectF magnifierRect(const QRectF &bounds)
+{
+    const qreal scale = bounds.width() / 250.;
+    return {bounds.left() + 85.9 * scale, bounds.top() + 12 * scale,
+            72 * scale, 112 * scale};
+}
+
+void paintPanel(QPainter &painter, const QRectF &bounds,
+                const QStringList &words, qreal progress, bool taken,
                 int flashRow, int flashCol,
                 int hoverRow, int hoverCol)
 {
     painter.save();
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setRenderHint(QPainter::TextAntialiasing, true);
-
-    // 1. 橙棕色金属/木纹纵向渐变背景
-    QLinearGradient bg(panelRect.topLeft(), panelRect.bottomLeft());
-    bg.setColorAt(0.00, QColor(0x8c, 0x45, 0x05));
-    bg.setColorAt(0.28, QColor(0xe0, 0x72, 0x00));
-    bg.setColorAt(0.55, QColor(0x9a, 0x48, 0x03));
-    bg.setColorAt(0.82, QColor(0x5a, 0x2a, 0x02));
-    bg.setColorAt(1.00, QColor(0x28, 0x12, 0x01));
-    painter.fillRect(panelRect, bg);
-
-    // 细腻纵向拉丝纹理
-    painter.save();
-    painter.setClipRect(panelRect);
-    const int stripes = 48;
-    const qreal stripeW = panelRect.width() / stripes;
-    for (int i = 0; i < stripes; ++i) {
-        const int alpha = (i % 3 == 0) ? 18 : ((i % 2 == 0) ? 10 : 6);
-        const QColor c = (i % 2 == 0) ? QColor(255, 190, 90, alpha)
-                                      : QColor(20, 8, 0, alpha + 8);
-        painter.fillRect(QRectF(panelRect.left() + i * stripeW, panelRect.top(),
-                                stripeW * 0.65, panelRect.height()), c);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::TextAntialiasing);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    const auto panelRect = coverRect(bounds, progress);
+    if (progress > 0) {
+        const QRectF recess(panelRect.left(), bounds.top(), panelRect.width(), panelRect.width());
+        painter.fillRect(recess, QColor(51, 51, 51));
+        painter.setPen(QPen(QColor(255, 153, 51), 3));
+        painter.drawLine(recess.topLeft(), recess.topRight());
+        painter.drawLine(recess.topLeft(), recess.bottomLeft());
+        if (!taken) {
+            static const QImage lens = ItemIcons::imageIcon("magnifier.png");
+            painter.drawImage(magnifierRect(bounds), lens);
+        }
     }
-    painter.restore();
+
+    // 原作 820 和九巧板共用 Bitmap 819，m9 将绿色通道减半、蓝色清零。
+    static const QImage metal = [] {
+        QImage img = ItemIcons::imageIcon("jiuqiao_metal.jpg").convertToFormat(QImage::Format_RGB32);
+        QPainter tint(&img);
+        tint.setCompositionMode(QPainter::CompositionMode_Multiply);
+        tint.fillRect(img.rect(), QColor(255, 128, 0));
+        tint.end();
+        return img;
+    }();
+    painter.drawImage(panelRect, metal);
 
     // 外边框（亮橙色细框）
     const qreal borderW = qMax<qreal>(2.0, panelRect.width() * 0.009);
@@ -118,12 +125,12 @@ void paintPanel(QPainter &painter, const QRectF &panelRect,
     painter.restore();
 }
 
-QImage panelImage(const QStringList &words, int flashRow, int flashCol)
+QImage panelImage(const QStringList &words, bool open, bool taken)
 {
-    QImage img(PanelSize, PanelSize, QImage::Format_ARGB32_Premultiplied);
+    QImage img(PanelSize, PanelHeight, QImage::Format_ARGB32_Premultiplied);
     img.fill(Qt::transparent);
     QPainter p(&img);
-    paintPanel(p, QRectF(0, 0, PanelSize, PanelSize), words, flashRow, flashCol);
+    paintPanel(p, img.rect(), words, open ? 1. : 0., taken);
     return img;
 }
 }
