@@ -108,6 +108,7 @@ class TaskDispatcher{
         std::vector<TaskType> bucket;
         std::atomic<int> head{0};
         int tail{0};
+        uint32_t rnd;
     };
 
     void runParallelForWorker(int workerIdx){
@@ -131,8 +132,11 @@ class TaskDispatcher{
 
 public:
     TaskDispatcher(int _threadCount):finishedCount(0), threadCount(_threadCount){
+        controls.resize(_threadCount);
         for(int i=0;i<threadCount;i++){
-            controls.push_back(new WorkerControl());
+            controls[i] = new WorkerControl();
+            controls[i] -> rnd = i;
+
             workers.emplace_back([this, i] {
                 auto* ctrl = controls[i];
                 while (true) {
@@ -149,8 +153,6 @@ public:
                             pfRemaining.notify_one();
                         continue;
                     }
-                    ctrl->head = 0;
-                    ctrl->tail = int(ctrl->bucket.size()) - 1;
 
                     while(ctrl->head <= ctrl->tail) {
                         int chead = ctrl->head;
@@ -173,7 +175,8 @@ public:
                             if(cxk->head <= cxk ->tail) ids.push_back(id);
 
                         if(!ids.size()) continue;
-                        int id = ids[rand()%ids.size()];
+                        ctrl->rnd = 1664525u * ctrl->rnd + 1013904223u;
+                        int id = ids[ctrl->rnd % ids.size()];
 
                         int chead = controls[id]->head;
                         int ctail = controls[id]->tail;
@@ -246,11 +249,16 @@ public:
 
         workDone = std::make_unique<std::latch>(threadCount);
 
-        for (int i = 0; i < threadCount; ++i) {
-            controls[i]->bucket = std::move(buckets[i]);
-            controls[i]->state.store(1, std::memory_order_release);
-            controls[i]->state.notify_one();
+        for(auto [i, ctrl]: enumerate(controls)){
+            ctrl -> bucket = std::move(buckets[i]);
+            ctrl -> head = 0;
+            ctrl -> tail = int(ctrl->bucket.size()) - 1;
         }
+        for (auto ctrl: controls) {
+            ctrl->state.store(1, std::memory_order_release);
+            ctrl->state.notify_one();
+        }
+
         workDone->wait();
 
         for (int i = 0; i < threadCount; ++i) {
