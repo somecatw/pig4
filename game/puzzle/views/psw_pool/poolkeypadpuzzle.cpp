@@ -55,6 +55,7 @@ bool PoolKeypadPuzzle::tryUnlock(PuzzleView *view, const QString &input)
     qDebug() << "pool keypad: unlocked";
     m_unlocked = true;
     m_hiddenSolved = hidden;
+    emit eventPublished(QStringLiteral("puzzle_pool.solved"));
     if (m_hiddenSolved)
         emit eventPublished(QStringLiteral("pool.hidden"));
     applyWorldAppearance(sprite());

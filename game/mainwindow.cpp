@@ -56,6 +56,20 @@
 
 namespace {
 
+bool isProgressEvent(const QString &event)
+{
+    // 危险门前的临时选择没有剧情进度。
+    if (event.startsWith("story."))
+        return event.endsWith(".finished") && !event.startsWith("story._2_Door:");
+
+    // 除通用解谜事件外，还包括分段密码、解锁后续线索和首次改变楼层布局。
+    return event.endsWith(".solved")
+        || event == "majiang.unlocked" || event == "majiang.released" || event == "majiang.opened"
+        || event == "puzzle_4wmoon.opened"
+        || event == "hexagram.board.opened" || event == "hexagram.photo.opened"
+        || event == "dartboard.revealed" || event == "tv.on" || event == "cube.turned";
+}
+
 // 短暂占用场景输入，避免搜索中跨门、切换背包或重复按 F。
 class RoomActionOverlay final : public OverlayContent
 {
@@ -461,10 +475,7 @@ MainWindow::MainWindow(QWidget *parent)
         return item != nullptr ? item->name() : id;
     };
     itemViewContext.consumeItem = [this](const QString &id) { removeItem(id); };
-    itemViewContext.grantItem = [this](const QString &id) {
-        addItem(id);
-        requestAutoSave();
-    };
+    itemViewContext.grantItem = [this](const QString &id) { addItem(id); };
     itemViewContext.showNotice = [this](const QString &text, int ms) {
         showGameNotice(text, ms);
     };
@@ -573,9 +584,7 @@ MainWindow::MainWindow(QWidget *parent)
             roomManager->setWorldState(&worldState);
             roomManager->events().setObserver([this](const QString &event) {
                 const QString fact = QStringLiteral("event.") + event;
-                // 可重复的提示只记首次。危险门前的临时选择没有剧情进度。
-                if (event.startsWith("story.") && event.endsWith(".finished")
-                    && !event.startsWith("story._2_Door:") && !worldState.hasFact(fact))
+                if (isProgressEvent(event) && !worldState.hasFact(fact))
                     requestAutoSave();
                 worldState.setFact(fact);
             });
@@ -604,6 +613,7 @@ MainWindow::MainWindow(QWidget *parent)
                     return;
                 resetWorld(true);
                 storyDirector->startIntro();
+                // resetWorld 清空了本段剧情结束时的待存档请求。
                 requestAutoSave();
             });
             worldState.registerResolver(QStringLiteral("floors"),
@@ -1155,7 +1165,11 @@ void MainWindow::addItem(const QString &id)
             qWarning() << "addItem: unknown item id" << id;
         inventory.push_back(id);
     }
-    worldState.setFact(QStringLiteral("got.") + id);
+    // 取回临时放入机关的道具不算新奖励。
+    const QString fact = QStringLiteral("got.") + id;
+    if (!worldState.hasFact(fact))
+        requestAutoSave();
+    worldState.setFact(fact);
     inventoryIndex = inventory.indexOf(id);
     refreshInventoryUi();
     if (storyDirector != nullptr)
@@ -1763,26 +1777,16 @@ void MainWindow::bindPuzzles()
         });
         connect(puzzle, &Puzzle::eventPublished, this,
                 [this](const QString &event) {
-            if (roomManager != nullptr && !event.isEmpty()) {
-                requestAutoSave();
+            if (roomManager != nullptr && !event.isEmpty())
                 roomManager->events().publish(event);
-            }
         });
         connect(puzzle, &Puzzle::noticeRequested, this,
                 [this](const QString &text, int durationMs) {
             if (!text.isEmpty())
                 showGameNotice(text, durationMs);
         });
-        connect(puzzle, &Puzzle::itemGranted, this,
-                [this](const QString &id) {
-            requestAutoSave();
-            addItem(id);
-        });
-        connect(puzzle, &Puzzle::itemConsumed, this,
-                [this](const QString &id) {
-            if (removeItem(id))
-                requestAutoSave();
-        });
+        connect(puzzle, &Puzzle::itemGranted, this, &MainWindow::addItem);
+        connect(puzzle, &Puzzle::itemConsumed, this, &MainWindow::removeItem);
     }
 }
 
@@ -2514,7 +2518,7 @@ void MainWindow::closeSaveTimeline()
 
 void MainWindow::requestAutoSave()
 {
-    // 读档会重放 cube.reset / cube.turned 来恢复楼层，不能因此产生新节点。
+    // 读档恢复和调试预览不写入时间线。
     if (restoringSave || !runClock.isValid() || !rootStack || rootStack->currentIndex() != 0
         || qEnvironmentVariableIsSet("PIG4_STORY") || qEnvironmentVariableIsSet("PIG4_ROOM_SHOT")
         || qEnvironmentVariableIsSet("PIG4_OPEN_PUZZLE"))
