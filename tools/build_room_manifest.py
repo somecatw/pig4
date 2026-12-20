@@ -9,9 +9,12 @@ Naming:
   PH_WIN_<style>_L|_R     e.g. PH_WIN_1_L
   Room prefix is optional: PH_DOOR_301_9L is parsed as style 9.
   If the style is missing/unknown, the style table's "default" is used.
+  Ordinary doors pick a stable default variant from the room and marker IDs.
+  A style's hinge ("L"/"R" in model X) supplies the side when the PH omits it.
 
 Placeholder geometry:
   * SPR: a plane; center/size/orientation are taken from the quad.
+    Entries in styles.decals turn SPRs into non-interactive surface decals.
   * DOOR/WIN: a thin box whose closed leaf is the marker; _L/_R picks the hinge edge.
   * HOT/TRIG: a box; AABB is used.
 
@@ -43,6 +46,7 @@ import json
 import os
 import re
 import sys
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -161,6 +165,27 @@ def has_placeholders(path: Path) -> bool:
     return False
 
 
+# 旧西走廊模型的尾缀 L 已不属于门 ID。沿用已有清单的门名，
+# 铰链仍由门资产指定，避免重新导出后锁和剧情找不到门。
+LEGACY_DOOR_NAMES = {
+    "PH_DOOR_1W_lobbyL": "PH_DOOR_1W_lobby",
+    "PH_DOOR_1W_loungeL": "PH_DOOR_1W_lounge",
+    "PH_DOOR_5W_billardL": "PH_DOOR_5W_billard",
+    "PH_DOOR_5W_lifesongL": "PH_DOOR_5W_lifesong",
+}
+
+
+def door_style(table, room, mid, style):
+    if style in table and style != "default":
+        return style
+    # Sliding elevators and stair blockers have their own geometry at runtime.
+    variants = table.get("default", {}).get("variants", [])
+    if not variants or "elevator" in mid.lower() or mid.lower().endswith("_stairblock"):
+        return "default"
+    index = zlib.crc32(f"{room}:{mid}".encode("utf-8")) % len(variants)
+    return variants[index]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build pig4 room manifest from PH_* placeholders.")
     ap.add_argument("room", type=Path, help="room OBJ (PH_* objects may live here)")
@@ -209,13 +234,18 @@ def main() -> int:
         if marker_path != room:
             marker_files.append(marker_path)
 
+    # 补充独立手工定位的 PH，重导房间时优先使用模型内同名标记。
+    extra = room.with_name(base_stem + "_extra.obj")
+    if extra.exists() and extra not in marker_files:
+        marker_files.append(extra)
+
     markers = []
     seen = set()
 
     for path in marker_files:
         verts, objects = parse_obj(path)
         for obj in objects:
-            name = obj["name"]
+            name = LEGACY_DOOR_NAMES.get(obj["name"], obj["name"])
             if not name.startswith("PH_"):
                 continue
             if name in seen:
@@ -281,7 +311,19 @@ def main() -> int:
 
             if typ == "SPR":
                 # 道具图统一放在 assets/images/<id>.png；场景和背包共用同一张图。
-                shared = building_root.parent / "images" / f"{mid}.png"
+                decal = styles.get("decals", {}).get(mid)
+                image = f"{mid}.png"
+                if decal is not None:
+                    marker["type"] = "DECAL"
+                    image = decal["image"]
+                    marker["size"] = decal.get("size", marker["size"])
+                    if angle := decal.get("rotate"):
+                        rad = np.deg2rad(angle)
+                        x = np.cos(rad) * width + np.sin(rad) * height
+                        y = -np.sin(rad) * width + np.cos(rad) * height
+                        marker["basisX"] = x.round(6).tolist()
+                        marker["basisY"] = y.round(6).tolist()
+                shared = building_root.parent / "images" / image
                 if shared.exists():
                     tex = os.path.relpath(shared.resolve(), root).replace(os.sep, "/")
                 else:
@@ -296,6 +338,8 @@ def main() -> int:
                 if not isinstance(style_table, dict):
                     style_table = {}
                 resolved_style = style if style in style_table else "default"
+                if typ == "DOOR":
+                    resolved_style = door_style(style_table, base_stem, mid, style)
                 entry = style_table.get(resolved_style)
                 asset = None
                 if isinstance(entry, dict):
@@ -305,6 +349,8 @@ def main() -> int:
                         if scene_abs.exists():
                             asset = os.path.relpath(scene_abs, root).replace(os.sep, "/")
                             marker["style"] = resolved_style
+                            if not side and entry.get("hinge") in ("L", "R"):
+                                marker["side"] = entry["hinge"]
                             if "openAngle" in entry:
                                 marker["openAngle"] = float(entry["openAngle"])
                         else:

@@ -6,6 +6,7 @@ Default mode (--prefer complete):
   * use <object>_VRayCompleteMap.png directly when it exists
   * otherwise merge <object>_VRayDiffuseFilterMap.png and
     <object>_VRayRawTotalLightingMap.png
+  * accept a standalone <object>_VRayRawDiffuseFilterMap.png for runtime lighting
   * otherwise create a checker fallback
 
 It writes an MTL that binds every object to its texture and a derived OBJ
@@ -49,6 +50,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 DIFFUSE_SUFFIX = "_VRayDiffuseFilterMap"
+RAW_DIFFUSE_SUFFIX = "_VRayRawDiffuseFilterMap"
 LIGHTING_SUFFIX = "_VRayRawTotalLightingMap"
 # 新版 V-Ray 导出省略了 Total；两种 lighting pass 都接受。
 LIGHTING_SUFFIXES = (LIGHTING_SUFFIX, "_VRayRawLightingMap")
@@ -355,6 +357,7 @@ def main() -> int:
             lighting = None
         ao = find_map(root, obj, AO_SUFFIX)
         complete = find_map(root, obj, COMPLETE_SUFFIX)
+        raw_diffuse = find_map(root, obj, RAW_DIFFUSE_SUFFIX)
 
         use_complete = complete is not None and (
             args.prefer == "complete" or diffuse is None or lighting is None
@@ -362,6 +365,16 @@ def main() -> int:
 
         tex_path: Path | None = None
         tex_size = 0
+
+        if raw_diffuse and not complete and not diffuse and not lighting:
+            tex_size = args.size or native_square_size(raw_diffuse)
+            with Image.open(raw_diffuse) as im:
+                if im.size == (tex_size, tex_size):
+                    tex_path = raw_diffuse
+                else:
+                    tex_path = root / f"{safe}_Albedo.png"
+                    im.resize((tex_size, tex_size), Image.LANCZOS).save(tex_path)
+            status_lines.append(f"  albedo    {obj:24s} {tex_path.name}")
 
         if use_complete:
             try:
