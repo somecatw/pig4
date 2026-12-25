@@ -1,6 +1,7 @@
 #ifndef UTILS_H
 #define UTILS_H
 
+#include <algorithm>
 #include <functional>
 #include <future>
 #include <iterator>
@@ -11,6 +12,9 @@
 #include <latch>
 #include <memory>
 #include <thread>
+#ifdef __ANDROID__
+#include <pthread.h>
+#endif
 
 template <typename Container>
 concept is_forward_iterable = requires(Container c) {
@@ -209,6 +213,17 @@ public:
         }
         for (auto& t : workers) t.join();
     }
+
+#ifdef __ANDROID__
+    // Only active workers belong in the ADPF session and affinity mask.
+    std::vector<pid_t> workerThreadIds() {
+        std::vector<pid_t> ids;
+        ids.reserve(threadCount);
+        for (int i = 0; i < threadCount; ++i)
+            ids.push_back(pthread_gettid_np(workers[i].native_handle()));
+        return ids;
+    }
+#endif
 
     // 复用现有 worker 线程执行 [0, count) 的并行循环，主线程同时参与执行。
     // chunkSize == 0 时静态均匀切块；chunkSize > 0 时按 chunk 动态领取。

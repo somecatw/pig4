@@ -501,7 +501,7 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     m_window.setHoveredTarget(-1);
     m_window.roomManager->updateRenderRooms(m_window.currentRoom);
     m_window.roomManager->updateCollisionRooms(m_window.currentRoom);
-    m_window.stage->updateFrame();
+    m_window.stage->renderSceneFrame();
     m_window.refreshInventoryUi();
     m_window.updateRoomUi();
     m_window.updateInteraction();

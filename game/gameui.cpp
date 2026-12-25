@@ -212,6 +212,9 @@ GameSidebar::GameSidebar(QWidget *parent)
     mapLayout->setContentsMargins(1, 1, 1, 1);
     mapLayout->setSpacing(0);
     m_miniMap = new MiniMapWidget(map);
+#ifdef Q_OS_ANDROID
+    m_miniMap->installEventFilter(this);
+#endif
     mapLayout->addWidget(m_miniMap);
     root->addWidget(map);
 
@@ -265,12 +268,23 @@ GameSidebar::GameSidebar(QWidget *parent)
     }
     root->addWidget(gridWidget);
 
+#ifdef Q_OS_ANDROID
+    auto *hint = new QToolButton(this);
+    hint->setText(QStringLiteral("查看物品"));
+    hint->setFocusPolicy(Qt::NoFocus);
+    hint->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    hint->setFixedHeight(32);
+    hint->setStyleSheet("QToolButton { color: #ededf4; background: #292932; border-radius: 4px; }"
+                        "QToolButton:pressed { background: #474757; }");
+    connect(hint, &QToolButton::clicked, this, &GameSidebar::inspectRequested);
+#else
     auto *hint = new QLabel(QStringLiteral("Q/E 切换 · 1–5 翻页\nR 查看"), this);
     hint->setObjectName("invHint");
     hint->setTextFormat(Qt::PlainText);
     hint->setWordWrap(true);
     hint->setAlignment(Qt::AlignCenter);
     hint->setFixedHeight(32);
+#endif
     root->addWidget(hint);
 
     root->addStretch(1);
@@ -279,6 +293,18 @@ GameSidebar::GameSidebar(QWidget *parent)
 
 bool GameSidebar::eventFilter(QObject *watched, QEvent *event)
 {
+#ifdef Q_OS_ANDROID
+    if (watched == m_miniMap) {
+        if (event->type() == QEvent::MouseButtonPress)
+            return true;
+        if (event->type() == QEvent::MouseButtonRelease) {
+            auto *mouse = static_cast<QMouseEvent *>(event);
+            if (mouse->button() == Qt::LeftButton && m_miniMap->rect().contains(mouse->pos()))
+                emit mapRequested();
+            return true;
+        }
+    }
+#endif
     for (int i = 0; i < PageCount; ++i) {
         if (m_pageTabs[i] == watched) {
             if (event->type() == QEvent::MouseButtonPress) {

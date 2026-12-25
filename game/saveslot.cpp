@@ -13,6 +13,7 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QSet>
+#include <QStandardPaths>
 
 #include <algorithm>
 
@@ -66,7 +67,10 @@ QString SaveSlotStore::savesRoot()
             return QDir::cleanPath(dir.absolutePath());
     }
 
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_ANDROID
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+           + QStringLiteral("/saves");
+#elif defined(Q_OS_MACOS)
     // 绿色模式：saves 放在 .app 同级，而不是只读的 bundle 内部。
     const QString appDir = QDir::cleanPath(QCoreApplication::applicationDirPath());
     if (appDir.endsWith(QStringLiteral("/Contents/MacOS"))) {

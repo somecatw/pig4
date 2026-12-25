@@ -5,6 +5,9 @@
 #include <QDir>
 #include <QFile>
 #include <QTextEdit>
+#ifdef Q_OS_ANDROID
+#include <QScroller>
+#endif
 #include <QTextBlockFormat>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -151,7 +154,7 @@ void TitleView::openAbout()
         return;
 
     // 每次打开都重读，方便直接修改发行目录里的正文。
-    QFile file(QDir(m_cgDirectory).filePath(QStringLiteral("../story/about.txt")));
+    QFile file(QDir::cleanPath(QDir(m_cgDirectory).filePath(QStringLiteral("../story/about.txt"))));
     if (m_cgDirectory.isEmpty() || !file.open(QIODevice::ReadOnly | QIODevice::Text)) {
         showNotice(QStringLiteral("无法读取改编说明。"));
         return;
@@ -171,6 +174,9 @@ void TitleView::openAbout()
 
     auto *text = new QTextEdit(m_about);
     text->setReadOnly(true);
+#ifdef Q_OS_ANDROID
+    QScroller::grabGesture(text->viewport(), QScroller::TouchGesture);
+#endif
     text->setPlainText(QString::fromUtf8(file.readAll()));
     QTextCursor cursor(text->document());
     cursor.select(QTextCursor::Document);

@@ -7,6 +7,7 @@
 #include "assetmanager.h"
 #include "gameobject.h"
 #include "raytest.h"
+#include <memory>
 #include <set>
 
 struct SceneRayHit{
@@ -37,6 +38,7 @@ class Stage3D : public QWidget
     Q_OBJECT
 public:
     explicit Stage3D(QWidget *parent = nullptr);
+    ~Stage3D() override;
 
     QImage frameBuffer;
     QColor sceneTint = Qt::transparent;
@@ -54,6 +56,10 @@ public:
     double avgRenderTime;
 
     void updateFrame();
+    // 异步流水线程已渲染出的最新画面；无流水线帧时回退到同步 frameBuffer。
+    const QImage &presentedFrame() const;
+    // 同步渲染/改渲染线程数前调用，确保后台 drawFrame 已完全结束。
+    void waitForRenderIdle();
     // 基准测试专用入口：推进场景动画 / 单独执行一帧纯渲染（跳过 QWidget::update 等开销）。
     void advanceSceneAnimations(float dt);
     void renderSceneFrame(uint64_t *submitNs = nullptr, uint64_t *drawNs = nullptr);
@@ -94,6 +100,11 @@ public:
 protected:
     void paintEvent(QPaintEvent *evt) override;
 private:
+    void updateFrameSync();
+    void updateFramePipelined();
+
+    struct Pipeline;
+    std::unique_ptr<Pipeline> m_pipeline;
     std::vector<double> frameTimes;
     void updateAnimations(GameObject *rt, float dt) const;
     void updateObjects(GameObject *rt, const Transform &c, bool ignoreFlag=false) const;

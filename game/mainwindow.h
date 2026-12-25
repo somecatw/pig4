@@ -8,6 +8,7 @@
 #include <QMainWindow>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <memory>
 #include "gameui.h"
 #include "gamesettings.h"
 #include "item.h"
@@ -18,6 +19,10 @@
 #include "playercontroller.h"
 #include "roommanager.h"
 #include "stage3d.h"
+#ifdef Q_OS_ANDROID
+#include "androidcpuaffinity.h"
+#include "androidframehints.h"
+#endif
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -37,12 +42,14 @@ class StoryView;
 class SaveController;
 class MapView;
 class OptionsOverlay;
+class AndroidVsync;
 class QStackedWidget;
 class QCloseEvent;
 class CastView;
 class TitleView;
 class SaveTimelineView;
 class DevHooks;
+class TouchControls;
 
 class MainWindow : public QMainWindow
 {
@@ -57,6 +64,9 @@ public:
     bool loadGame(const QString &path, QString *errorMessage = nullptr);
 
 protected:
+#ifdef Q_OS_ANDROID
+    bool event(QEvent *event) override;
+#endif
     bool eventFilter(QObject *watched, QEvent *event) override;
     void closeEvent(QCloseEvent *evt) override;
     void keyPressEvent(QKeyEvent *evt) override;
@@ -71,12 +81,21 @@ private:
 
     Ui::MainWindow *ui = nullptr;
     QTimer *timer = nullptr;
+#ifdef Q_OS_ANDROID
+    std::unique_ptr<AndroidVsync> vsync;
+    double mainCpuMs = 0.0;
+#endif
     QElapsedTimer alarmClock;
     QElapsedTimer cubeShakeClock;
     qreal storyOffsetY = 0;
     void updateSceneShake();
 
     Stage3D *stage = nullptr;
+#ifdef Q_OS_ANDROID
+    AndroidCpuAffinity cpuAffinity;
+    AndroidFrameHints frameHints;
+    TouchControls *touchControls = nullptr;
+#endif
     Camera *camera = nullptr;
     GameSidebar *sidebar = nullptr;
     DialogueBar *dialogueBar = nullptr;

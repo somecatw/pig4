@@ -4,7 +4,10 @@
 #include <QDateTime>
 #include <QHash>
 #include <QList>
+#include <QPointer>
 #include <QString>
+
+#include <functional>
 
 #include "overlayui.h"
 #include "saveslot.h"
@@ -47,6 +50,7 @@ signals:
 
 protected:
     bool handleContentKey(QKeyEvent *evt) override;
+    void resizeEvent(QResizeEvent *evt) override;
 
 private:
     void reloadSlots();
@@ -58,6 +62,10 @@ private:
     void requestLoad();
     void deleteSelectedNode();
     void deleteShownSlot();
+    void askConfirm(const QString &title, const QString &text,
+                    std::function<void()> onAccept);
+    void showMessage(const QString &title, const QString &text);
+    void finishConfirm(bool accepted);
     QString slotDisplayName(const SaveSlotInfo &info) const;
 
     SaveSlotStore m_store;
@@ -85,6 +93,8 @@ private:
     QPushButton *m_deleteNodeButton = nullptr;
     QPushButton *m_deleteSlotButton = nullptr;
     int m_selectedNode = -1;
+    QPointer<QWidget> m_confirmPanel;
+    std::function<void()> m_confirmAction;
 };
 
 #endif // SAVETIMELINE_H

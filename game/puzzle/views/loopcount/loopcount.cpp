@@ -1,6 +1,7 @@
 #include "loopcount.h"
 #include "worldstate.h"
 
+#include <QFile>
 #include <QPainter>
 #include <QPainterPath>
 #include <QRawFont>
@@ -19,7 +20,9 @@ QImage wallNumbers(int count)
     painter.scale(scale, scale);
     const QColor ink(0x99, 0, 0);
 
-    QRawFont font(QStringLiteral("assets/fonts/loop_digits.ttf"), 29, QFont::PreferNoHinting);
+    const QString path = QStringLiteral("assets/fonts/loop_digits.ttf");
+    const QString resource = QStringLiteral(":/") + path;
+    QRawFont font(QFile::exists(resource) ? resource : path, 29, QFont::PreferNoHinting);
     if (!font.isValid()) {
         QFont fallback(QStringLiteral("Comic Sans MS"));
         fallback.setPixelSize(18);

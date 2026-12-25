@@ -2,6 +2,9 @@
 #define OPTIONSUI_H
 
 #include "overlayui.h"
+#ifdef Q_OS_ANDROID
+#include "cpuaffinityplan.h"
+#endif
 
 class QCheckBox;
 class QComboBox;
@@ -18,6 +21,9 @@ public:
     OptionsOverlay(double mouseSensitivity, int fpsLimit, int renderThreads,
                    QWidget *parent = nullptr);
     void setDebugInfoChecked(bool enabled);
+#ifdef Q_OS_ANDROID
+    void setCpuMode(CpuMode mode);
+#endif
 
 signals:
     void timelineRequested();
@@ -26,6 +32,9 @@ signals:
     void fpsLimitChanged(int fpsLimit);
     void renderThreadsChanged(int count);
     void debugInfoChanged(bool enabled);
+#ifdef Q_OS_ANDROID
+    void cpuModeChanged(CpuMode mode);
+#endif
 
 protected:
     bool blocksSidebar() const override { return true; }
@@ -36,6 +45,10 @@ private:
     QSlider *m_sensitivitySlider = nullptr;
     QLabel *m_sensitivityValue = nullptr;
     QComboBox *m_fpsCombo = nullptr;
+#ifdef Q_OS_ANDROID
+    QPushButton *m_cpuButton = nullptr;
+    CpuMode m_cpuMode = CpuMode::System;
+#endif
 };
 
 #endif // OPTIONSUI_H

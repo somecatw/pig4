@@ -1,12 +1,14 @@
 cmake_minimum_required(VERSION 3.16)
 
+project(pig4 VERSION 0.1 LANGUAGES CXX)
+
 # MSVC + Ninja 的 /showIncludes 前缀是本地化的，编码取决于当前控制台代码页：
 #   chcp 936   -> GBK 字节
 #   chcp 65001 -> UTF-8 字节
 # 从终端和 Qt Creator 构建时代码页可能不同，Ninja 只记一种前缀，于是其中一边
 # 会静默丢掉头文件依赖（改 .h 不触发重编）。用 launcher 把编译器输出规范成
 # 固定 ASCII 前缀，避免依赖具体代码页。
-if(WIN32 AND NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER)
+if(MSVC AND NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER)
     find_program(PIG4_PYTHON NAMES python python3)
     if(PIG4_PYTHON AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/tools/msvc_deps_wrapper.py")
         set(CMAKE_CXX_COMPILER_LAUNCHER
@@ -14,8 +16,6 @@ if(WIN32 AND NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER)
         message(STATUS "MSVC deps wrapper: ${PIG4_PYTHON}")
     endif()
 endif()
-
-project(pig4 VERSION 0.1 LANGUAGES CXX)
 
 option(PIG4_DISABLE_CHEATS "Disable Z noclip and X door unlock shortcuts" OFF)
 option(PIG4_WINDOWS_CONSOLE "Show a console alongside the Windows game window" ON)
@@ -216,6 +216,51 @@ target_include_directories(pig4 PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/game/puzzle/views
 )
 target_link_libraries(pig4 PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
+option(PIG4_FRAME_PROBE "Benchmark room 301 and write frame timings instead of playing" OFF)
+if(PIG4_FRAME_PROBE)
+    set_property(SOURCE game/main.cpp game/mainwindow.cpp engine/stage3d.cpp
+                 APPEND PROPERTY COMPILE_DEFINITIONS PIG4_FRAME_PROBE)
+endif()
+if(ANDROID)
+    target_sources(pig4 PRIVATE game/touchcontrols.h game/touchcontrols.cpp
+                                game/cpuaffinityplan.h game/androidcpuaffinity.h game/androidcpuaffinity.cpp
+                                game/androidframehints.h game/androidframehints.cpp
+                                game/androidvsync.h game/androidvsync.cpp)
+    # NDK performance hints require API 33. Keep minSdk 28 and check availability at runtime.
+    set_source_files_properties(game/androidframehints.cpp PROPERTIES
+        COMPILE_DEFINITIONS __ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__
+        COMPILE_OPTIONS -Werror=unguarded-availability)
+    target_link_libraries(pig4 PRIVATE android)
+    qt_policy(SET QTP0002 NEW)
+    # Use Qt's own activity and deployment metadata, but keep the game in landscape.
+    set(manifest "${Qt6_DIR}/../../../src/android/templates/AndroidManifest.xml")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${manifest}")
+    file(READ "${manifest}" manifest_xml)
+    # The test build only reads embedded assets and writes private app data.
+    string(REPLACE "<!-- %%INSERT_PERMISSIONS -->" "" manifest_xml "${manifest_xml}")
+    string(REPLACE "<application" "<application android:appCategory=\"game\""
+                   manifest_xml "${manifest_xml}")
+    string(REPLACE "android:screenOrientation=\"unspecified\""
+                   "android:screenOrientation=\"sensorLandscape\"" manifest_xml "${manifest_xml}")
+    set(package_dir "${CMAKE_CURRENT_BINARY_DIR}/android-package")
+    file(CONFIGURE OUTPUT "${package_dir}/AndroidManifest.xml" CONTENT "${manifest_xml}" @ONLY)
+    set_target_properties(pig4 PROPERTIES
+        QT_ANDROID_PACKAGE_NAME "org.pig4.armtest"
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${package_dir}"
+        QT_ANDROID_MIN_SDK_VERSION 28
+    )
+    if(PIG4_FRAME_PROBE)
+        set_target_properties(pig4 PROPERTIES QT_ANDROID_PACKAGE_NAME "org.pig4.frameprobe")
+    endif()
+
+    # Preserve relative OBJ/MTL and story paths in Qt's read-only file system.
+    file(GLOB_RECURSE game_assets CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
+        assets/cg/* assets/chara/* assets/fonts/* assets/images/* assets/story/*
+        assets/items.json assets/hotel/*.json assets/hotel/*.png
+        assets/hotel/*_engine.obj assets/hotel/*_engine.mtl assets/hotel/shared/dart.obj)
+    list(FILTER game_assets EXCLUDE REGEX "^assets/hotel/dev/")
+    qt_add_resources(pig4 game_assets BIG_RESOURCES PREFIX "/" FILES ${game_assets})
+endif()
 if(PIG4_DISABLE_CHEATS)
     target_compile_definitions(pig4 PRIVATE PIG4_DISABLE_CHEATS)
 endif()

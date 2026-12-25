@@ -12,6 +12,10 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#ifdef Q_OS_ANDROID
+#include <QGridLayout>
+#include <QToolButton>
+#endif
 #include <array>
 #include <cmath>
 #include <memory>
@@ -279,6 +283,31 @@ public:
     DartView(Dartboard &p, QWidget *parent)
         : PuzzleView(parent), board(p), stage(p.stage)
     {
+#ifdef Q_OS_ANDROID
+        auto *layout = new QGridLayout(this);
+        layout->setContentsMargins(20, 20, 20, 20);
+        auto button = [this, layout](const QString &text, int row, int col) {
+            auto *b = new QToolButton(this);
+            b->setText(text);
+            b->setFixedSize(96, 54);
+            b->setStyleSheet("QToolButton { background: rgba(0,0,0,155); color:white;"
+                             "border: 1px solid #aaa; border-radius: 12px; font-size:18px; }"
+                             "QToolButton:pressed { background: #555; }");
+            layout->addWidget(b, row, col);
+            return b;
+        };
+        layout->setRowStretch(1, 1);
+        layout->setColumnStretch(1, 1);
+        connect(button(QStringLiteral("退出"), 0, 2), &QToolButton::clicked,
+                this, &OverlayContent::closeRequested);
+        recallButton = button(QStringLiteral("收回"), 2, 0);
+        throwButton = button(QStringLiteral("投掷"), 2, 2);
+        connect(recallButton, &QToolButton::clicked, this, [this] {
+            board.recall();
+            ready();
+        });
+        connect(throwButton, &QToolButton::clicked, this, &DartView::throwDart);
+#endif
     }
 
     QWidget *appearanceWidget() const override { return nullptr; }
@@ -319,6 +348,10 @@ public:
 
     void stepMouseLook(PlayerController &player) override
     {
+#ifdef Q_OS_ANDROID
+        player.addLookDelta(lookDelta.x(), lookDelta.y());
+        lookDelta = {};
+#endif
         player.stepLook(camera);
         if (flying)
             stepFlight();
@@ -351,14 +384,32 @@ protected:
                 || (board.phase() == Open && std::abs(p.x) < 46*Unit && std::abs(p.y - 41*Unit) < 29*Unit))
                 interact();
         } else {
+#ifdef Q_OS_ANDROID
+            lastAim = (e->position() * .3).toPoint();
+#else
             throwDart();
+#endif
         }
     }
 
+#ifdef Q_OS_ANDROID
+    void mouseMoveEvent(QMouseEvent *e) override
+    {
+        if (usesMouseLook() && !flying && (e->buttons() & Qt::LeftButton)) {
+            const QPoint aim = (e->position() * .3).toPoint();
+            lookDelta += aim - lastAim;
+            lastAim = aim;
+        }
+    }
+#endif
 
     void paintEvent(QPaintEvent *) override;
 
 private:
+#ifdef Q_OS_ANDROID
+    QToolButton *recallButton, *throwButton;
+    QPoint lastAim, lookDelta;
+#endif
     void throwDart()
     {
         if (flying || !usesMouseLook() || current < 0)
@@ -425,6 +476,10 @@ private:
 
     void ready()
     {
+#ifdef Q_OS_ANDROID
+        recallButton->setVisible(usesMouseLook());
+        throwButton->setVisible(usesMouseLook());
+#endif
         flying = false;
         current = -1;
         if (usesMouseLook()) {
@@ -505,7 +560,11 @@ void DartView::paintEvent(QPaintEvent *)
     font.setBold(true);
     p.setFont(font);
     QString hint;
+#ifdef Q_OS_ANDROID
+    const QString action = QStringLiteral("点击");
+#else
     const QString action = QStringLiteral("[F] ");
+#endif
     if (phase == Solved)
         hint = action + QStringLiteral("拉开飞镖盘");
     else if (phase == Open)
@@ -528,12 +587,19 @@ void DartView::paintEvent(QPaintEvent *)
         }
         if (current < 0 && !thrown)
             hint = QStringLiteral("还没有找到飞镖。");
+#ifdef Q_OS_ANDROID
+        else
+            hint = current < 0 ? QStringLiteral("点击收回飞镖") : QStringLiteral("滑动瞄准");
+#else
         else if (current < 0)
             hint = QStringLiteral("[R] 收回飞镖");
         else
             hint = QStringLiteral("[左键] 投掷    [R] 收回");
+#endif
     }
+#ifndef Q_OS_ANDROID
     hint += hint.isEmpty() ? QStringLiteral("[Esc] 退出") : QStringLiteral("    [Esc] 退出");
+#endif
     if (hint.isEmpty())
         return;
     const qreal w = p.fontMetrics().horizontalAdvance(hint) + 38*u;

@@ -27,6 +27,10 @@ struct DebugOverlaySnapshot
     QString selectedItem;
     WorldState *world = nullptr;
     double actualFps = 0.0;   // 主循环实际交付帧率（墙钟统计）
+#ifdef Q_OS_ANDROID
+    QString adpf;
+    double mainCpuMs = 0.0;
+#endif
     std::function<bool(const InteractTarget &, const Ray &, float &)> raycastTarget;
 };
 

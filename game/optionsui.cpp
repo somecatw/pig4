@@ -176,6 +176,7 @@ OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit, int render
         emit fpsLimitChanged(m_fpsCombo->itemData(index).toInt());
     });
 
+#ifndef Q_OS_ANDROID
     auto *threadsRow = addSettingRow(QStringLiteral("渲染线程数"));
     auto *threads = new QComboBox(card);
     threads->setObjectName(QStringLiteral("renderThreads"));
@@ -198,6 +199,25 @@ OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit, int render
     threadsRow->addWidget(threads);
     threadsRow->addStretch(1);
     mainLayout->addLayout(threadsRow);
+
+#else
+    Q_UNUSED(renderThreads);
+    auto *cpuRow = addSettingRow(QStringLiteral("绑核"));
+    m_cpuButton = new QPushButton(card);
+    m_cpuButton->setFixedSize(180, 36);
+    m_cpuButton->setFocusPolicy(Qt::NoFocus);
+    m_cpuButton->setStyleSheet(QStringLiteral(
+        "QPushButton { background: #181818; color: #f0f0f0; border: 1px solid #555; font-size: 16px; }"
+        "QPushButton:pressed { background: #364836; }"));
+    setCpuMode(CpuMode::System);
+    cpuRow->addWidget(m_cpuButton);
+    cpuRow->addStretch(1);
+    mainLayout->addLayout(cpuRow);
+    connect(m_cpuButton, &QPushButton::clicked, this, [this] {
+        setCpuMode(m_cpuMode == CpuMode::BigMain ? CpuMode::System : CpuMode(int(m_cpuMode) + 1));
+        emit cpuModeChanged(m_cpuMode);
+    });
+#endif
 
     m_debugCheck = new QCheckBox(QStringLiteral("调试信息（F3）"), card);
     m_debugCheck->setObjectName(QStringLiteral("debugCheck"));
@@ -224,3 +244,15 @@ void OptionsOverlay::setDebugInfoChecked(bool enabled)
     const QSignalBlocker blocker(m_debugCheck);
     m_debugCheck->setChecked(enabled);
 }
+
+#ifdef Q_OS_ANDROID
+void OptionsOverlay::setCpuMode(CpuMode mode)
+{
+    m_cpuMode = mode;
+    static const QString labels[] = {
+        QStringLiteral("系统调度"), QStringLiteral("A  超大核 / 大核"),
+        QStringLiteral("B  单核 / 其余核"), QStringLiteral("C  大核 / 系统")
+    };
+    m_cpuButton->setText(labels[int(mode)] + QStringLiteral("  >"));
+}
+#endif

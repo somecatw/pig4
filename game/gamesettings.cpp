@@ -28,8 +28,15 @@ GameSettings GameSettings::load()
         0.2, root.value(QStringLiteral("mouseSensitivity")).toDouble(1.0), 3.0);
     const int fps = root.value(QStringLiteral("fpsLimit")).toInt(60);
     settings.fpsLimit = (fps == 0 || fps == 60 || fps == 120) ? fps : 60;
+#ifndef Q_OS_ANDROID
     settings.renderThreads = root.value(QStringLiteral("renderThreads")).toInt(0);
+#endif
     settings.debugInfo = root.value(QStringLiteral("debugInfo")).toBool(false);
+#ifdef Q_OS_ANDROID
+    const int mode = root.value(QStringLiteral("cpuMode")).toInt();
+    if (mode >= int(CpuMode::System) && mode <= int(CpuMode::BigMain))
+        settings.cpuMode = CpuMode(mode);
+#endif
     return settings;
 }
 
@@ -42,8 +49,13 @@ bool GameSettings::save() const
     QJsonObject root;
     root.insert(QStringLiteral("mouseSensitivity"), mouseSensitivity);
     root.insert(QStringLiteral("fpsLimit"), fpsLimit);
+#ifndef Q_OS_ANDROID
     root.insert(QStringLiteral("renderThreads"), renderThreads);
+#endif
     root.insert(QStringLiteral("debugInfo"), debugInfo);
+#ifdef Q_OS_ANDROID
+    root.insert(QStringLiteral("cpuMode"), int(cpuMode));
+#endif
 
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text))

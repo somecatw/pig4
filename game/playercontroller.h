@@ -40,6 +40,8 @@ public:
     // 每帧直接消费外部送入的移动增量。
     void setLookCaptured(bool on);
     void addLookDelta(int dx, int dy);
+    void setMoveStick(QPointF axis) { m_moveStick = axis; }
+    void queueJump() { m_jumpQueued = true; }
     // 鼠标视角倍率（1.0 为默认）。
     void setLookSensitivity(float sensitivity);
     float lookSensitivity() const { return m_lookSensitivity; }
@@ -72,6 +74,7 @@ public:
 
 private:
     bool m_wasd[4] = {false, false, false, false};
+    QPointF m_moveStick;
     bool m_dragging = false;
     bool m_lookCaptured = false;
     bool m_jumpQueued = false;

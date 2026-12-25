@@ -79,6 +79,7 @@ Transform lookAtTransform(const Vec3 &pos, const Vec3 &target)
 
 void PlayerController::resetInput()
 {
+    m_moveStick = {};
     m_wasd[0] = m_wasd[1] = m_wasd[2] = m_wasd[3] = false;
     m_dragging = false;
     m_jumpQueued = false;
@@ -103,7 +104,7 @@ bool PlayerController::handleKeyPress(int key)
     case Qt::Key_A: m_wasd[1] = true; return true;
     case Qt::Key_S: m_wasd[2] = true; return true;
     case Qt::Key_D: m_wasd[3] = true; return true;
-    case Qt::Key_Space: m_jumpQueued = true; m_spaceHeld = true; return true;
+    case Qt::Key_Space: queueJump(); m_spaceHeld = true; return true;
     case Qt::Key_Shift: m_shiftHeld = true; return true;
 #ifndef PIG4_DISABLE_CHEATS
     case Qt::Key_Z:
@@ -184,7 +185,8 @@ void PlayerController::setLookSensitivity(float sensitivity)
 void PlayerController::stepLook(Camera *camera)
 {
     const float lookStep = 0.01f * m_lookSensitivity;
-    if (m_dragging || m_lookCaptured) {
+    // Touch can end between ticks. Consume the last delta even after release.
+    if (m_xAcc || m_yAcc) {
         camera->rotateAroundAxis({0.0f, 1.0f, 0.0f}, -lookStep * m_xAcc);
         // 俯仰小步旋转、逐步检查：整段一次转的话，大甩动可能转过 90°，
         // 又在 270° 之后回到“看起来正常”的朝向，末态检查就漏过去了。
@@ -254,9 +256,12 @@ void PlayerController::stepMovement(Stage3D *stage, Camera *camera,
     if (m_wasd[1]) mov += left;
     if (m_wasd[2]) mov -= front;
     if (m_wasd[3]) mov -= left;
+    if (!m_moveStick.isNull())
+        mov -= front * float(m_moveStick.y()) + left * float(m_moveStick.x());
 
-    if (mov.len() > 1e-5f) {
-        mov = mov.normalized() * (kMoveSpeed * scale);
+    const float speed = mov.len();
+    if (speed > 1e-5f) {
+        mov = mov * (kMoveSpeed * scale / std::max(1.0f, speed));
         mov = slideMove(stage, pos, mov);
         const std::set<BoxtestResult> res = stage->boxtest(
             charaBox(pos + mov + Vec3{0.0f, -kLiftThreshold, 0.0f}));

@@ -96,6 +96,10 @@ public:
 
 signals:
     void slotActivated(int localIndex);
+#ifdef Q_OS_ANDROID
+    void mapRequested();
+    void inspectRequested();
+#endif
     // 鼠标点击 1–5 页码：全屏 2D 界面下键盘数字被机关占用时仍能翻背包。
     void pageRequested(int page);
 

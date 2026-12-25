@@ -162,10 +162,19 @@ QPair<QString, QString> buildDebugOverlayColumns(const DebugOverlaySnapshot &sna
     QStringList left;
     left << QStringLiteral("pig4  %1  ·  %2  ·  Qt %3")
         .arg(buildType, compiler, QString::fromLatin1(qVersion()));
-    left << QStringLiteral("%1 fps  ·  frame %2 ms  ·  render %3 ms")
+    left << QStringLiteral("%1 fps  ·  frame %2 ms  ·  render %3 ms%4")
         .arg(QString::number(fps, 'f', 1),
              QString::number(frameMs, 'f', 2),
-             QString::number(renderMs, 'f', 2));
+             QString::number(renderMs, 'f', 2),
+#ifdef Q_OS_ANDROID
+             QStringLiteral("  ·  cpu %1 ms").arg(snap.mainCpuMs, 0, 'f', 2)
+#else
+             QString()
+#endif
+        );
+#ifdef Q_OS_ANDROID
+    left << snap.adpf;
+#endif
     {
         const double clipUs = double(frameStat.frontClipNs) * 1e-3;
         const double projUs = double(frameStat.vertexProjectNs) * 1e-3;

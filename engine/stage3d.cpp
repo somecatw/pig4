@@ -1,4 +1,7 @@
 #include "stage3d.h"
+#ifdef PIG4_FRAME_PROBE
+#include "dev/frameprobe.h"
+#endif
 #include "texturestreamer.h"
 #include "render.h"
 #include "raytest.h"
@@ -9,7 +12,118 @@
 #include <QAbstractTextDocumentLayout>
 #include <QTextDocument>
 #include <cmath>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 using namespace std;
+
+// 3 槽轮换：displayIdx 正在显示、renderIdx 正在渲染、readyIdx 已完成待取，
+// 三者互不相同。worker 只写 renderIdx 对应的 QImage 像素，主线程只换索引。
+struct Stage3D::Pipeline {
+    QImage frames[3];
+    int renderIdx = -1;
+    int readyIdx = -1;
+    int displayIdx = -1; // 仅主线程读写
+
+    mutable std::mutex mu;
+    std::condition_variable cv;
+    std::thread worker;
+    bool hasJob = false;
+    bool quit = false;
+    int jobSlot = -1;
+    CameraInfo jobCam{};
+
+    Pipeline() : worker(&Pipeline::loop, this) {}
+
+    ~Pipeline() {
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            quit = true;
+        }
+        cv.notify_all();
+        if (worker.joinable())
+            worker.join();
+    }
+
+    bool isIdle() {
+        std::lock_guard<std::mutex> lock(mu);
+        return renderIdx < 0 && !hasJob;
+    }
+
+    void waitIdle() {
+        std::unique_lock<std::mutex> lock(mu);
+        cv.wait(lock, [&] { return renderIdx < 0 && !hasJob; });
+    }
+
+    void adoptLatest() {
+        std::lock_guard<std::mutex> lock(mu);
+        if (readyIdx >= 0) {
+            displayIdx = readyIdx;
+            readyIdx = -1;
+        }
+    }
+
+    void resetDisplay() {
+        std::lock_guard<std::mutex> lock(mu);
+        displayIdx = -1;
+        readyIdx = -1;
+    }
+
+    bool dispatch(const CameraInfo &cam) {
+        const int pw = cam.width * tileSize;
+        const int ph = cam.height * tileSize;
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            if (renderIdx >= 0 || hasJob)
+                return false;
+            int idx = 0;
+            for (int i = 0; i < 3; ++i) {
+                if (i != displayIdx && i != readyIdx) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (frames[idx].width() != pw || frames[idx].height() != ph
+                || frames[idx].format() != QImage::Format_RGB32) {
+                frames[idx] = QImage(pw, ph, QImage::Format_RGB32);
+            }
+            jobSlot = idx;
+            jobCam = cam;
+            renderIdx = idx;
+            hasJob = true;
+        }
+        cv.notify_one();
+        return true;
+    }
+
+    const QImage &displayImage() const {
+        static const QImage empty;
+        return (displayIdx >= 0 && displayIdx < 3) ? frames[displayIdx] : empty;
+    }
+
+    void loop() {
+        for (;;) {
+            int idx;
+            CameraInfo cam;
+            {
+                std::unique_lock<std::mutex> lock(mu);
+                cv.wait(lock, [&] { return hasJob || quit; });
+                if (quit)
+                    return;
+                idx = jobSlot;
+                cam = jobCam;
+                hasJob = false;
+            }
+            drawFrame(cam, reinterpret_cast<uint *>(frames[idx].bits()));
+            {
+                std::lock_guard<std::mutex> lock(mu);
+                readyIdx = idx;
+                renderIdx = -1;
+            }
+            cv.notify_all();
+        }
+    }
+};
 
 Stage3D::Stage3D(QWidget *parent)
     : QWidget{parent}
@@ -18,8 +132,78 @@ Stage3D::Stage3D(QWidget *parent)
     root = new GameObject(this);
 }
 
-int ttttt;
+Stage3D::~Stage3D() = default;
+
+void Stage3D::waitForRenderIdle(){
+    if (m_pipeline)
+        m_pipeline->waitIdle();
+}
+
+const QImage &Stage3D::presentedFrame() const {
+    if (m_pipeline) {
+        const QImage &img = m_pipeline->displayImage();
+        if (!img.isNull())
+            return img;
+    }
+    return frameBuffer;
+}
+
 void Stage3D::updateFrame(){
+#ifdef PIG4_FRAME_PROBE
+    FrameProbe::Scope stageTime(FrameProbe::row.stage);
+    FrameProbe::CpuScope stageCpuTime(FrameProbe::row.stageCpu);
+#endif
+#if defined(Q_OS_ANDROID) && !defined(PIG4_FRAME_PROBE)
+    static const bool pipelineEnabled =
+        qEnvironmentVariableIsEmpty("PIG4_ROOM_SHOT")
+        && qEnvironmentVariableIsEmpty("PIG4_DUMP_UV");
+    if (pipelineEnabled) {
+        updateFramePipelined();
+        return;
+    }
+#endif
+    updateFrameSync();
+}
+
+void Stage3D::updateFramePipelined(){
+    auto frameStart = chrono::steady_clock::now();
+    if (!m_pipeline)
+        m_pipeline = make_unique<Pipeline>();
+
+    // 先收下渲染线程最新完成的帧，正在渲染中的帧不阻塞主线程。
+    m_pipeline->adoptLatest();
+
+    static auto lastAnim = chrono::steady_clock::now();
+    auto nowAnim = chrono::steady_clock::now();
+    float dt = chrono::duration<float>(nowAnim - lastAnim).count();
+    lastAnim = nowAnim;
+    if (dt > 0.05f) dt = 0.05f;
+    updateAnimations(root, dt);
+    updateObjects(root, Transform());
+
+    // drawFrame 只读全局 vertices/triangles 与 CameraInfo 副本；只有渲染线程
+    // 空闲时才清空并重填这些缓冲，避免与在跑的 drawFrame 并发写。
+    if(activeCam != nullptr && m_pipeline->isIdle()){
+        clearRenderBuffer();
+        textureStreamer.pumpMainThread();
+        const CameraInfo cam = activeCam->camInfo;
+        submitObjects(root, Frustum::fromCamera(cam));
+        if (m_pipeline->dispatch(cam)) {
+            if (frameStat.fps > 0)
+                avgRenderTime = 1e6 / frameStat.fps;
+        }
+    }
+
+    window()->update();
+
+    const auto frameEnd = chrono::steady_clock::now();
+    double t = chrono::duration_cast<chrono::microseconds>(frameEnd - frameStart).count();
+    frameTimes.push_back(t);
+    if(frameTimes.size() > 100u) frameTimes.erase(frameTimes.begin());
+    avgFrameTime = accumulate(frameTimes.begin(), frameTimes.end(), 0.0) / frameTimes.size();
+}
+
+void Stage3D::updateFrameSync(){
     auto frameStart = chrono::system_clock::now();
 
     // 调试 dump：每帧额外跑一遍 alpha-test UV 可视化，指定帧后落盘。
@@ -49,13 +233,26 @@ void Stage3D::updateFrame(){
         int pw = activeCam->camInfo.width * tileSize;
         int ph = activeCam->camInfo.height * tileSize;
         if(frameBuffer.isNull() || pw != frameBuffer.width() || ph != frameBuffer.height()){
-            frameBuffer = QImage(pw, ph, QImage::Format_ARGB32);
+            // Alpha testing is resolved in the rasterizer. The final image is opaque.
+            frameBuffer = QImage(pw, ph, QImage::Format_RGB32);
         }
         drawFrame(activeCam->camInfo, (uint*)frameBuffer.bits());
         avgRenderTime = 1e6 / frameStat.fps;
 
     }
+#ifdef PIG4_FRAME_PROBE
+    // The full benchmark deliberately requests both paints for comparison.
+    if (FrameProbe::fullWindow())
+        window()->update();
+    if (!FrameProbe::windowOnly())
+        QWidget::update();
+#elif defined(Q_OS_ANDROID)
+    // Fractional scaling leaves stale edges with a partial backing-store update.
+    // Updating the window also paints this viewport, so request it just once.
+    window()->update();
+#else
     QWidget::update();
+#endif
     auto frameEnd = chrono::system_clock::now();
     double t = chrono::duration_cast<chrono::microseconds>(frameEnd - frameStart).count();
     frameTimes.push_back(t);
@@ -96,6 +293,9 @@ void Stage3D::advanceSceneAnimations(float dt){
 }
 
 void Stage3D::renderSceneFrame(uint64_t *submitNs, uint64_t *drawNs){
+    waitForRenderIdle();
+    if (m_pipeline)
+        m_pipeline->resetDisplay();
     const auto t0 = chrono::steady_clock::now();
     clearRenderBuffer();
     updateObjects(root, Transform());
@@ -108,7 +308,7 @@ void Stage3D::renderSceneFrame(uint64_t *submitNs, uint64_t *drawNs){
     const int pw = activeCam->camInfo.width * tileSize;
     const int ph = activeCam->camInfo.height * tileSize;
     if(frameBuffer.isNull() || pw != frameBuffer.width() || ph != frameBuffer.height()){
-        frameBuffer = QImage(pw, ph, QImage::Format_ARGB32);
+        frameBuffer = QImage(pw, ph, QImage::Format_RGB32);
     }
     uint *dst = reinterpret_cast<uint *>(frameBuffer.bits());
     const auto t1 = chrono::steady_clock::now();
@@ -118,19 +318,28 @@ void Stage3D::renderSceneFrame(uint64_t *submitNs, uint64_t *drawNs){
         *submitNs = uint64_t(chrono::duration_cast<chrono::nanoseconds>(t1 - t0).count());
     if(drawNs)
         *drawNs = uint64_t(chrono::duration_cast<chrono::nanoseconds>(t2 - t1).count());
+    QWidget::update();
 }
 
 void Stage3D::paintEvent(QPaintEvent *evt){
     if(activeCam == nullptr) return;
-    if(frameBuffer.isNull()) return;
+    const QImage &img = presentedFrame();
+    if(img.isNull()) return;
     QPainter painter(this);
     painter.fillRect(rect(), Qt::black);
     // 直接按目标矩形缩放贴帧缓冲，避免每帧额外分配一张缩放图。
-    const QSize target = frameBuffer.size().scaled(size(), Qt::KeepAspectRatio);
+    const QSize target = img.size().scaled(size(), Qt::KeepAspectRatio);
     const QRect targetRect((width() - target.width()) / 2,
                            (height() - target.height()) / 2,
                            target.width(), target.height());
-    painter.drawImage(targetRect.translated(0, qRound(frameOffsetY * target.height())), frameBuffer);
+#ifdef PIG4_FRAME_PROBE
+    if (!FrameProbe::skipImage()) {
+        FrameProbe::Scope blitTime(FrameProbe::row.blit);
+#endif
+        painter.drawImage(targetRect.translated(0, qRound(frameOffsetY * target.height())), img);
+#ifdef PIG4_FRAME_PROBE
+    }
+#endif
     if (sceneTint.alpha() > 0)
         painter.fillRect(targetRect, sceneTint);
 
@@ -280,9 +489,13 @@ StaticRayHit Stage3D::raytestStatic(const Ray &ray)const{
 // 过会给对象树也安排上 BVH
 
 Ray Stage3D::pixelToRay(int x, int y) const{
-    if(activeCam == nullptr || this->frameBuffer.isNull()) return {};
-    int x1 = (float)x/this->size().width() * this->frameBuffer.width();
-    int y1 = (float)y/this->size().height() * this->frameBuffer.height();
+    if(activeCam == nullptr) return {};
+    const QImage &img = presentedFrame();
+    const int pw = img.isNull() ? int(activeCam->camInfo.width * tileSize) : img.width();
+    const int ph = img.isNull() ? int(activeCam->camInfo.height * tileSize) : img.height();
+    if(pw <= 0 || ph <= 0 || width() <= 0 || height() <= 0) return {};
+    int x1 = (float)x/this->size().width() * pw;
+    int y1 = (float)y/this->size().height() * ph;
     return activeCam->pixelToRay(x1, y1);
 }
 namespace {

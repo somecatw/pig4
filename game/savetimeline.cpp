@@ -14,7 +14,6 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -365,6 +364,121 @@ private:
     QRectF m_fitRect;
 };
 
+namespace {
+
+// 不用 QMessageBox/QDialog：Android 子 QWindow 触摸坐标会整体偏移，且按钮文案是英文。
+class ConfirmMask : public QWidget
+{
+public:
+    ConfirmMask(QWidget *parent, const QString &title, const QString &text,
+                bool withCancel, std::function<void(bool)> finishCb)
+        : QWidget(parent), m_finishCb(std::move(finishCb))
+    {
+        setObjectName(QStringLiteral("stConfirmMask"));
+        setAttribute(Qt::WA_StyledBackground, true);
+        setFocusPolicy(Qt::StrongFocus);
+
+#ifdef Q_OS_ANDROID
+        const int cardW = 480, padX = 28, padY = 24;
+        const int spacing = 18;
+        const char *titleSize = "19px", *textSize = "16px";
+        const char *btnMin = "min-width: 112px; min-height: 40px;";
+        const char *btnFont = "font-size: 16px;", *btnPad = "padding: 6px 20px;";
+#else
+        const int cardW = 360, padX = 20, padY = 18;
+        const int spacing = 12;
+        const char *titleSize = "16px", *textSize = "14px";
+        const char *btnMin = "min-width: 88px; min-height: 30px;";
+        const char *btnFont = "font-size: 14px;", *btnPad = "padding: 4px 14px;";
+#endif
+
+        setStyleSheet(QStringLiteral(
+            "QWidget#stConfirmMask { background-color: rgba(0, 0, 0, 165); }"
+            "QFrame#stConfirmCard { background-color: #16161c; border: 1px solid #3c3c48;"
+            "  border-radius: 8px; }"
+            "QLabel#stConfirmTitle { color: #f1f1f3; font-size: %1; font-weight: 600; }"
+            "QLabel#stConfirmText { color: #d6d6de; font-size: %2; }"
+            "QPushButton#stConfirmYes { background: #223022; color: #f0f5f0;"
+            "  border: 1px solid #4a7a4a; border-radius: 6px; %3 %4 %5 }"
+            "QPushButton#stConfirmYes:hover { background: #2e442e; }"
+            "QPushButton#stConfirmNo { background: #1c1c22; color: #eeeeee;"
+            "  border: 1px solid #484854; border-radius: 6px; %3 %4 %5 }"
+            "QPushButton#stConfirmNo:hover { background: #2c2c36; }")
+            .arg(titleSize, textSize, btnMin, btnFont, btnPad));
+
+        auto *outer = new QVBoxLayout(this);
+        outer->setContentsMargins(0, 0, 0, 0);
+        outer->addStretch(1);
+        auto *row = new QHBoxLayout();
+        row->addStretch(1);
+
+        auto *card = new QFrame(this);
+        card->setObjectName(QStringLiteral("stConfirmCard"));
+        card->setFixedWidth(cardW);
+        auto *cardLayout = new QVBoxLayout(card);
+        cardLayout->setContentsMargins(padX, padY, padX, padY);
+        cardLayout->setSpacing(spacing);
+
+        auto *titleLabel = new QLabel(title, card);
+        titleLabel->setObjectName(QStringLiteral("stConfirmTitle"));
+        cardLayout->addWidget(titleLabel);
+
+        auto *textLabel = new QLabel(text, card);
+        textLabel->setObjectName(QStringLiteral("stConfirmText"));
+        textLabel->setWordWrap(true);
+        cardLayout->addWidget(textLabel);
+
+        auto *btns = new QHBoxLayout();
+        btns->setSpacing(14);
+        btns->addStretch(1);
+        if (withCancel) {
+            auto *noBtn = new QPushButton(QStringLiteral("取消"), card);
+            noBtn->setObjectName(QStringLiteral("stConfirmNo"));
+            noBtn->setCursor(Qt::PointingHandCursor);
+            connect(noBtn, &QPushButton::clicked, this, [this] {
+                if (m_finishCb) m_finishCb(false);
+            });
+            btns->addWidget(noBtn);
+        }
+        auto *okBtn = new QPushButton(QStringLiteral("确认"), card);
+        okBtn->setObjectName(QStringLiteral("stConfirmYes"));
+        okBtn->setCursor(Qt::PointingHandCursor);
+        connect(okBtn, &QPushButton::clicked, this, [this] {
+            if (m_finishCb) m_finishCb(true);
+        });
+        btns->addWidget(okBtn);
+        btns->addStretch(1);
+        cardLayout->addLayout(btns);
+
+        row->addWidget(card);
+        row->addStretch(1);
+        outer->addLayout(row);
+        outer->addStretch(1);
+    }
+
+protected:
+    void keyPressEvent(QKeyEvent *evt) override
+    {
+        if (evt->key() == Qt::Key_Escape) {
+            if (!evt->isAutoRepeat() && m_finishCb)
+                m_finishCb(false);
+            evt->accept();
+            return;
+        }
+        QWidget::keyPressEvent(evt);
+    }
+
+    void mousePressEvent(QMouseEvent *evt) override
+    {
+        evt->accept();
+    }
+
+private:
+    std::function<void(bool)> m_finishCb;
+};
+
+} // namespace
+
 SaveTimelineView::SaveTimelineView(const QString &currentSlotId, bool inGame,
                                    const QDateTime &pendingStartedAt,
                                    QWidget *parent)
@@ -537,7 +651,64 @@ SaveTimelineView::SaveTimelineView(const QString &currentSlotId, bool inGame,
 
 bool SaveTimelineView::handleContentKey(QKeyEvent *evt)
 {
+    if (m_confirmPanel && evt->key() == Qt::Key_Escape) {
+        if (!evt->isAutoRepeat())
+            finishConfirm(false);
+        return true;
+    }
     return OverlayContent::handleContentKey(evt);
+}
+
+void SaveTimelineView::resizeEvent(QResizeEvent *evt)
+{
+    OverlayContent::resizeEvent(evt);
+    if (m_confirmPanel)
+        m_confirmPanel->setGeometry(rect());
+}
+
+void SaveTimelineView::askConfirm(const QString &title, const QString &text,
+                                  std::function<void()> onAccept)
+{
+    if (m_confirmPanel)
+        return;
+    m_confirmAction = std::move(onAccept);
+    auto *mask = new ConfirmMask(this, title, text, true,
+                                 [this](bool ok) { finishConfirm(ok); });
+    m_confirmPanel = mask;
+    mask->setGeometry(rect());
+    mask->show();
+    mask->raise();
+    mask->setFocus(Qt::OtherFocusReason);
+}
+
+void SaveTimelineView::showMessage(const QString &title, const QString &text)
+{
+    if (m_confirmPanel)
+        return;
+    m_confirmAction = {};
+    auto *mask = new ConfirmMask(this, title, text, false,
+                                 [this](bool ok) { finishConfirm(ok); });
+    m_confirmPanel = mask;
+    mask->setGeometry(rect());
+    mask->show();
+    mask->raise();
+    mask->setFocus(Qt::OtherFocusReason);
+}
+
+void SaveTimelineView::finishConfirm(bool accepted)
+{
+    if (!m_confirmPanel)
+        return;
+    QWidget *panel = m_confirmPanel.data();
+    m_confirmPanel = nullptr;
+    panel->hide();
+    panel->deleteLater();
+
+    auto action = std::move(m_confirmAction);
+    m_confirmAction = {};
+    setFocus(Qt::OtherFocusReason);
+    if (accepted && action)
+        action();
 }
 
 SaveTimelineView::~SaveTimelineView()
@@ -841,15 +1012,15 @@ void SaveTimelineView::requestLoad()
         return;
     if (!m_showingPending && m_shownSlot.isEmpty())
         return;
+    const QString slotId = m_shownSlot;
+    const int nodeId = m_selectedNode;
     if (m_inGame) {
-        const auto answer = QMessageBox::question(
-            this, QStringLiteral("读取存档"),
-            QStringLiteral("读取这个节点？当前还没保存的进度会丢失。"),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-        if (answer != QMessageBox::Yes)
-            return;
+        askConfirm(QStringLiteral("读取存档"),
+                   QStringLiteral("读取这个节点？当前还没保存的进度会丢失。"),
+                   [this, slotId, nodeId] { emit loadRequested(slotId, nodeId); });
+        return;
     }
-    emit loadRequested(m_shownSlot, m_selectedNode);
+    emit loadRequested(slotId, nodeId);
 }
 
 void SaveTimelineView::deleteSelectedNode()
@@ -869,25 +1040,24 @@ void SaveTimelineView::deleteSelectedNode()
     if (!found || target.parent == -1)
         return;
 
-    const auto answer = QMessageBox::question(
-        this, QStringLiteral("删除节点"),
-        QStringLiteral("删除这个存档点？删除后无法恢复。"),
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    if (answer != QMessageBox::Yes)
-        return;
-
-    QString error;
-    if (!m_store.deleteNode(m_shownSlot, target.id, &error)) {
-        QMessageBox::warning(this, QStringLiteral("删除失败"), error);
-        return;
-    }
-
-    emit storageChanged();
-    refreshStorageSize();
-
     const QString slotId = m_shownSlot;
-    openSlot(slotId);
-    selectNode(target.parent);
+    const int parentId = target.parent;
+    const int nodeId = target.id;
+    askConfirm(QStringLiteral("删除节点"),
+               QStringLiteral("删除这个存档点？删除后无法恢复。"),
+               [this, slotId, nodeId, parentId] {
+        QString error;
+        if (!m_store.deleteNode(slotId, nodeId, &error)) {
+            showMessage(QStringLiteral("删除失败"), error);
+            return;
+        }
+
+        emit storageChanged();
+        refreshStorageSize();
+
+        openSlot(slotId);
+        selectNode(parentId);
+    });
 }
 
 void SaveTimelineView::deleteShownSlot()
@@ -897,24 +1067,22 @@ void SaveTimelineView::deleteShownSlot()
     if (m_inGame && m_shownSlot == m_currentSlot)
         return;
 
+    const QString slotId = m_shownSlot;
     const int nodeCount = m_data.nodes.size();
-    const auto answer = QMessageBox::question(
-        this, QStringLiteral("删除时间线"),
-        QStringLiteral("删除整条时间线？%1 个存档点都会消失，无法恢复。")
-            .arg(nodeCount),
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    if (answer != QMessageBox::Yes)
-        return;
+    askConfirm(QStringLiteral("删除时间线"),
+               QStringLiteral("删除整条时间线？%1 个存档点都会消失，无法恢复。")
+                   .arg(nodeCount),
+               [this, slotId] {
+        QString error;
+        if (!m_store.deleteSlot(slotId, &error)) {
+            showMessage(QStringLiteral("删除失败"), error);
+            return;
+        }
 
-    QString error;
-    if (!m_store.deleteSlot(m_shownSlot, &error)) {
-        QMessageBox::warning(this, QStringLiteral("删除失败"), error);
-        return;
-    }
-
-    emit storageChanged();
-    m_shownSlot.clear();
-    m_showingPending = false;
-    m_data = {};
-    reloadSlots();
+        emit storageChanged();
+        m_shownSlot.clear();
+        m_showingPending = false;
+        m_data = {};
+        reloadSlots();
+    });
 }

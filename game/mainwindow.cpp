@@ -5,6 +5,13 @@
 #include "albumview.h"
 #include "debugoverlayinfo.h"
 #include "dev/devhooks.h"
+#ifdef Q_OS_ANDROID
+#include "touchcontrols.h"
+#include <QScreen>
+#endif
+#ifdef PIG4_FRAME_PROBE
+#include "dev/frameprobe.h"
+#endif
 #include "dialoguepanel.h"
 #include "door.h"
 #include "doorsystem.h"
@@ -51,11 +58,35 @@
 #include <QStackedWidget>
 #include <QToolButton>
 #include <QMouseEvent>
+#include <QWindow>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <ctime>
+#include "androidvsync.h"
 
 namespace {
+
+#ifdef Q_OS_ANDROID
+qint64 mainThreadCpuNs()
+{
+    timespec ts{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return qint64(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
+}
+
+struct MainThreadCpuScope {
+    explicit MainThreadCpuScope(double &d)
+        : t0(mainThreadCpuNs()), dst(d) {}
+    qint64 t0;
+    double &dst;
+    ~MainThreadCpuScope()
+    {
+        const double ms = (mainThreadCpuNs() - t0) / 1e6;
+        dst = dst > 0.0 ? dst * 0.85 + ms * 0.15 : ms;
+    }
+};
+#endif
 
 bool isProgressEvent(const QString &event)
 {
@@ -93,6 +124,10 @@ int fpsIntervalMs(int limit)
 
 QString resolveAssetPath(const QString &rel)
 {
+#ifdef Q_OS_ANDROID
+    const QString resource = QStringLiteral(":/") + rel;
+    return QFileInfo::exists(resource) ? resource : QString();
+#else
     const QFileInfo direct(rel);
     if (direct.isAbsolute() && direct.exists())
         return direct.absoluteFilePath();
@@ -112,6 +147,7 @@ QString resolveAssetPath(const QString &rel)
             return fi.absoluteFilePath();
     }
     return {};
+#endif
 }
 
 // 新游戏出生点：世界坐标（Y 向下）。eye 在 feet 上方 EyeHeight，
@@ -265,6 +301,10 @@ MainWindow::MainWindow(QWidget *parent)
     centralLayout->addWidget(host, 1);
     connect(sidebar, &GameSidebar::pageRequested,
             this, &MainWindow::selectInventoryPage);
+#ifdef Q_OS_ANDROID
+    connect(sidebar, &GameSidebar::mapRequested, this, &MainWindow::openMap);
+    connect(sidebar, &GameSidebar::inspectRequested, this, &MainWindow::openItemDetail);
+#endif
     connect(sidebar, &GameSidebar::slotActivated, this, [this](int localIndex) {
         const int index = inventoryPage * GameSidebar::SlotsPerPage + localIndex;
         if (index >= 0 && index < inventory.size()) {
@@ -392,6 +432,7 @@ MainWindow::MainWindow(QWidget *parent)
                            QPointF(inner.right() - 3, inner.top() + inner.height() * 0.68));
             }
 
+#ifndef Q_OS_ANDROID
             // 右下角快捷键角标：鼠标捕获时 HUD 只能靠键盘操作。
             // 会压在白色图标上，用 8 向偏移的黑字做描边（路径描边会
             // 把 11px 字形的笔画整个吃掉，所以不适用）。
@@ -419,6 +460,7 @@ MainWindow::MainWindow(QWidget *parent)
             p.setPen(hovered ? QColor(255, 255, 255)
                              : QColor(228, 228, 236));
             p.drawText(hintPos, hint);
+#endif
         }
 
     private:
@@ -447,6 +489,10 @@ MainWindow::MainWindow(QWidget *parent)
 
     dialogueBar = new DialogueBar(stage);
     hud->addWidget(dialogueBar, 2, 0);
+#if defined(Q_OS_ANDROID) && !defined(PIG4_FRAME_PROBE)
+    touchControls = new TouchControls(stage, player, dialogueBar);
+    connect(touchControls, &TouchControls::interactRequested, this, &MainWindow::interactHovered);
+#endif
 
     debugOverlay = new DebugOverlay(stage);
     hud->addWidget(debugOverlay, 1, 0, Qt::AlignTop | Qt::AlignLeft);
@@ -538,9 +584,15 @@ MainWindow::MainWindow(QWidget *parent)
     resize(1200, 760);
 
     gameSettings = GameSettings::load();
+#ifdef Q_OS_ANDROID
+    // Create the automatic pool before pinning the GUI thread or opening ADPF.
+    // New native threads inherit their creator's affinity.
+    applyRenderThreads();
+#else
     if (gameSettings.renderThreads < 0 || gameSettings.renderThreads > maxRenderThreads())
         gameSettings.renderThreads = 0;
     requestRenderThreads(gameSettings.renderThreads);
+#endif
     player.setLookSensitivity(float(gameSettings.mouseSensitivity));
     debugOverlay->setVisible(gameSettings.debugInfo);
     qDebug() << "settings: sensitivity" << gameSettings.mouseSensitivity
@@ -548,7 +600,19 @@ MainWindow::MainWindow(QWidget *parent)
 
     timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, &MainWindow::updateFrame);
+#ifdef Q_OS_ANDROID
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this] {
+        // The allowed cpuset can change in both directions.
+        frameHints.stop();
+        cpuAffinity.reset();
+    });
+#endif
+#if defined(Q_OS_ANDROID) && !defined(PIG4_FRAME_PROBE)
+    vsync = std::make_unique<AndroidVsync>(this);
+    vsync->setFpsLimit(gameSettings.fpsLimit);
+#else
     timer->start(fpsIntervalMs(gameSettings.fpsLimit));
+#endif
 
     CameraInfo info;
     info.focalLength = 4.0f;
@@ -830,7 +894,7 @@ MainWindow::MainWindow(QWidget *parent)
     }
 
     if (roomManager != nullptr) {
-        stage->updateFrame();
+        stage->renderSceneFrame();
         roomManager->buildStaticCollisionBVHs();
         if (Room *r = roomManager->roomAt(camera->camInfo.pos))
             currentRoom = r->def.id;
@@ -906,6 +970,11 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
+#ifdef Q_OS_ANDROID
+    vsync.reset();
+#endif
+    if (stage)
+        stage->waitForRenderIdle();
     qApp->removeEventFilter(this);
     textureStreamer.shutdown();
     delete saveController;
@@ -1015,8 +1084,10 @@ void MainWindow::refreshHoveredPrompt()
     if (hoveredTarget < 0 || hoveredTarget >= targets.size()) {
         const auto action = selectedRoomAction();
         stage->interactionPrompt = action.finish ? action.prompt : QString();
+#ifndef Q_OS_ANDROID
         if (action.finish)
             stage->interactionPrompt.prepend(QStringLiteral("[F] "));
+#endif
         stage->interactionHover = false;
         return;
     }
@@ -1054,6 +1125,10 @@ void MainWindow::refreshHoveredPrompt()
         prompt = QStringLiteral("[F] 交互");
     }
 
+#ifdef Q_OS_ANDROID
+    if (prompt.startsWith(QStringLiteral("[F] ")))
+        prompt.remove(0, 4);
+#endif
     stage->interactionPrompt = prompt;
     stage->interactionHover = true;
 }
@@ -1630,6 +1705,13 @@ void MainWindow::updateTopActionsEnabled()
     const bool puzzleOpen = stageOpen && activePuzzleView != nullptr
         && stageOverlay->content() == activePuzzleView;
     topActions->setEnabled(!metaOpen && (!stageOpen || puzzleOpen));
+#ifdef Q_OS_ANDROID
+    if (touchControls) {
+        if (metaOpen || stageOpen)
+            touchControls->cancel();
+        touchControls->setVisible(!metaOpen && !stageOpen);
+    }
+#endif
 }
 
 QStringList MainWindow::livePhotoRefs() const
@@ -1692,13 +1774,18 @@ void MainWindow::takePhoto()
         showGameNotice(QStringLiteral("相册已满（24 张）。"), 2000);
         return;
     }
-    if (stage == nullptr || stage->frameBuffer.isNull()) {
+    if (stage == nullptr) {
+        showGameNotice(QStringLiteral("现在不能拍照。"), 1600);
+        return;
+    }
+    const QImage &photoFrame = stage->presentedFrame();
+    if (photoFrame.isNull()) {
         showGameNotice(QStringLiteral("现在不能拍照。"), 1600);
         return;
     }
 
     QString error;
-    const QString media = MediaPool::storeImage(stage->frameBuffer, &error);
+    const QString media = MediaPool::storeImage(photoFrame, &error);
     if (media.isEmpty()) {
         showGameNotice(error.isEmpty() ? QStringLiteral("拍照失败。") : error,
                        2200);
@@ -1877,6 +1964,12 @@ void MainWindow::openOptionsMenu()
     optionsOverlay = new OptionsOverlay(gameSettings.mouseSensitivity,
                                         gameSettings.fpsLimit, gameSettings.renderThreads, this);
     optionsOverlay->setDebugInfoChecked(!debugOverlay->isHidden());
+#ifdef Q_OS_ANDROID
+    optionsOverlay->setCpuMode(gameSettings.cpuMode);
+    connect(optionsOverlay, &OptionsOverlay::cpuModeChanged, this, [this](CpuMode mode) {
+        gameSettings.cpuMode = mode;
+    });
+#endif
     connect(optionsOverlay, &OptionsOverlay::debugInfoChanged,
             this, &MainWindow::setDebugInfoEnabled);
     connect(optionsOverlay, &OverlayContent::closeRequested,
@@ -1893,12 +1986,19 @@ void MainWindow::openOptionsMenu()
     connect(optionsOverlay, &OptionsOverlay::fpsLimitChanged, this,
             [this](int limit) {
         gameSettings.fpsLimit = limit;
-        timer->start(fpsIntervalMs(limit));
+#ifdef Q_OS_ANDROID
+        if (vsync)
+            vsync->setFpsLimit(limit);
+        else
+#endif
+            timer->start(fpsIntervalMs(limit));
     });
+#ifndef Q_OS_ANDROID
     connect(optionsOverlay, &OptionsOverlay::renderThreadsChanged, this, [this](int count) {
         gameSettings.renderThreads = count;
         requestRenderThreads(count);
     });
+#endif
     connect(optionsOverlay, &OptionsOverlay::quitRequested,
             this, &QWidget::close);
     showOverlay(optionsOverlay);
@@ -2032,6 +2132,10 @@ void MainWindow::updateDebugOverlay()
     snap.inventoryPage = inventoryPage;
     snap.world = &worldState;
     snap.actualFps = actualFps;
+#ifdef Q_OS_ANDROID
+    snap.mainCpuMs = mainCpuMs;
+    snap.adpf = frameHints.status() + QLatin1Char('\n') + cpuAffinity.status();
+#endif
     if (inventoryIndex >= 0 && inventoryIndex < inventory.size()) {
         const QString id = inventory.at(inventoryIndex);
         const Item *item = itemDb.item(id);
@@ -2049,6 +2153,10 @@ void MainWindow::updateDebugOverlay()
 
 bool MainWindow::mouseCaptureDesired() const
 {
+#if defined(Q_OS_ANDROID) || defined(PIG4_FRAME_PROBE)
+    // Touch uses drag look. An unattended benchmark must not grab the cursor.
+    return false;
+#else
     if (stage == nullptr || rootStack == nullptr)
         return false;
     if (!isVisible() || !isActiveWindow())
@@ -2063,6 +2171,7 @@ bool MainWindow::mouseCaptureDesired() const
     if (metaOverlay != nullptr && metaOverlay->hasContent())
         return false;
     return true;
+#endif
 }
 
 void MainWindow::updateMouseCapture()
@@ -2084,9 +2193,25 @@ void MainWindow::updateMouseCapture()
     qDebug() << "mouse capture:" << (want ? "on" : "off");
 }
 
+#ifdef Q_OS_ANDROID
+bool MainWindow::event(QEvent *event)
+{
+    if (event->type() != QEvent::UpdateRequest)
+        return QMainWindow::event(event);
+    // Stage3D schedules an asynchronous full-window repaint. Include the widget
+    // composition and backing-store flush, but not the wait for the next timer.
+    const bool handled = QMainWindow::event(event);
+    frameHints.finishFrame();
+    return handled;
+}
+#endif
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
+#ifdef Q_OS_ANDROID
+    if (touchControls && watched == windowHandle() && touchControls->handleWindowEvent(event))
+        return true;
+#endif
     // 捕获期间光标钉在画面中心：所有移动都换算成视角增量后吞掉，
     // HUD 悬停/点击则交给捕获中心处的场景内容。
     if (m_mouseCaptured && event->type() == QEvent::MouseMove) {
@@ -2113,10 +2238,20 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
     if (watched == this
         && (event->type() == QEvent::WindowActivate
             || event->type() == QEvent::WindowDeactivate)) {
+#ifdef Q_OS_ANDROID
+        if (touchControls && event->type() == QEvent::WindowDeactivate)
+            touchControls->cancel();
+#endif
         updateMouseCapture();
     }
 
     if (watched == stage && event->type() == QEvent::Resize) {
+#ifdef Q_OS_ANDROID
+        if (touchControls && touchControls->geometry() != stage->rect()) {
+            touchControls->cancel();
+            touchControls->setGeometry(stage->rect());
+        }
+#endif
         if (stageOverlay != nullptr)
             stageOverlay->setGeometry(stage->rect());
         if (metaOverlay != nullptr)
@@ -2154,6 +2289,33 @@ void MainWindow::updateSceneShake()
 
 void MainWindow::updateFrame()
 {
+#ifdef Q_OS_ANDROID
+    MainThreadCpuScope cpuTick(mainCpuMs);
+#endif
+#if defined(Q_OS_ANDROID) && !defined(PIG4_FRAME_PROBE)
+    if (stage->isVisible() && QGuiApplication::applicationState() == Qt::ApplicationActive) {
+        if (cpuAffinity.requested() != gameSettings.cpuMode) {
+            stage->waitForRenderIdle();
+            frameHints.stop();
+            cpuAffinity.apply(gameSettings.cpuMode);
+        }
+        // Worker count changes are applied inside drawFrame on the render thread.
+        // For uncapped rendering use the display period as the work budget.
+        int fps = gameSettings.fpsLimit;
+        if (fps <= 0 && screen())
+            fps = qRound(screen()->refreshRate());
+        frameHints.beginFrame(fps > 0 ? fps : 60);
+    } else {
+        frameHints.stop();
+        if (cpuAffinity.requested() != CpuMode::System)
+            cpuAffinity.reset();
+    }
+#endif
+#ifdef PIG4_FRAME_PROBE
+    FrameProbe::begin(this, stage, timer);
+    FrameProbe::Scope tick(FrameProbe::row.tick);
+    FrameProbe::CpuScope tickCpu(FrameProbe::row.tickCpu);
+#endif
     updateSceneShake();
     // 帧率上限只影响渲染节奏；移动/重力按真实帧时长缩放，
     // 60/120/不限下速度一致（基准是原来 16ms 一帧的手感）。
@@ -2206,6 +2368,12 @@ void MainWindow::updateFrame()
     }
 
     if (player.inPortalTransition()) {
+#ifdef Q_OS_ANDROID
+        if (touchControls && !touchControls->isHidden()) {
+            touchControls->cancel();
+            touchControls->hide();
+        }
+#endif
         QString arrivedRoom;
         player.stepPortalTransition(camera, &arrivedRoom);
         if (!arrivedRoom.isEmpty()) {
@@ -2218,6 +2386,10 @@ void MainWindow::updateFrame()
         return;
     }
 
+#ifdef Q_OS_ANDROID
+    if (touchControls && touchControls->isHidden())
+        touchControls->show();
+#endif
     player.stepMovement(stage, camera, frameScale);
     stage->updateFrame();
 
@@ -2575,8 +2747,9 @@ bool MainWindow::saveToTimeline(QString *errorMessage, SaveKind kind)
     const QJsonObject state = saveController->captureState();
     const int seconds = int(std::max<qint64>(0, runTimeMs()) / 1000);
     QImage thumbnail;
-    if (!stage->frameBuffer.isNull()) {
-        const QImage scaled = stage->frameBuffer.scaled(
+    const QImage &saveFrame = stage->presentedFrame();
+    if (!saveFrame.isNull()) {
+        const QImage scaled = saveFrame.scaled(
             320, 180, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
         const QRect crop((scaled.width() - 320) / 2,
                          (scaled.height() - 180) / 2, 320, 180);
