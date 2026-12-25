@@ -1,0 +1,12 @@
+# Downstairs opening in Rectangle083. Top flush with the floor below StraightStair003.
+o PH_DOOR_5N_stairblock
+v 515.9501 -1 -171.55
+v 529.9904 -1 -171.55
+v 529.9904 -1 -134.5475
+v 515.9501 -1 -134.5475
+v 515.9501 1 -171.55
+v 529.9904 1 -171.55
+v 529.9904 1 -134.5475
+v 515.9501 1 -134.5475
+f 1 2 3 4
+f 5 8 7 6

@@ -33,8 +33,7 @@ PuzzleView *ShardPinkPuzzle::createView(QWidget *parent)
         if (event.type == QLatin1String(ShardPinkViewEvents::Drop)) {
             const QString id = event.payload.value(
                 QString::fromLatin1(ShardPinkViewEvents::ItemId)).toString();
-            if (!insertItem(id))
-                emit noticeRequested(QStringLiteral("放不进去。"), 1200);
+            insertItem(id);
         }
     });
 

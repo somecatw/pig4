@@ -517,6 +517,7 @@ MainWindow::MainWindow(QWidget *parent)
             this, &MainWindow::combineItem);
     itemViewContext.selectedItemId = [this] { return selectedItemId(); };
     itemViewContext.hasItem = [this](const QString &id) { return inventory.contains(id); };
+    itemViewContext.hasFact = [this](const QString &fact) { return worldState.hasFact(fact); };
     itemViewContext.itemName = [this](const QString &id) {
         const Item *item = itemDb.item(id);
         return item != nullptr ? item->name() : id;
@@ -530,7 +531,6 @@ MainWindow::MainWindow(QWidget *parent)
         if (roomManager != nullptr && !event.isEmpty())
             roomManager->events().publish(event);
     };
-    itemViewContext.inventoryChanged = [this] { refreshInventoryUi(); };
     itemViewContext.closeView = [this] { closeItemDetail(); };
     itemDetailView->setContext(&itemViewContext);
 
@@ -1109,6 +1109,7 @@ void MainWindow::refreshHoveredPrompt()
     } else if (target.room != nullptr
                && target.room->def.id == QLatin1String("room_pool")
                && target.id == QLatin1String("water")
+               && worldState.hasFact("event.paper.unfolded")
                && selectedItemId() == QLatin1String("paper")) {
         prompt = QStringLiteral("[F] 将纸团浸入池水");
     } else if (!target.prompt.isEmpty()) {
@@ -1172,6 +1173,8 @@ void MainWindow::updateInteraction()
 
 bool MainWindow::targetAvailable(const InteractTarget &target) const
 {
+    if (target.storyPlayed && !target.story.isEmpty() && target.notice.isEmpty())
+        return false;
     if (target.hotspot && target.hotspot->objectName().startsWith("PH_TRIG_")
         && target.story.isEmpty() && target.prompt.isEmpty() && target.pickupItem.isEmpty())
         return false;
@@ -1518,6 +1521,7 @@ void MainWindow::interactHovered()
     if (target.room != nullptr
         && target.room->def.id == QLatin1String("room_pool")
         && target.id == QLatin1String("water")
+        && worldState.hasFact("event.paper.unfolded")
         && selectedItemId() == QLatin1String("paper")) {
         removeItem(QStringLiteral("paper"));
         addItem(QStringLiteral("paper_wet"));
@@ -2590,7 +2594,7 @@ void MainWindow::resetWorld(bool nextLoop)
             roomManager->blockerStates();
         for (const RoomManager::BlockerState &blocker : blockers)
             roomManager->setBlockerEnabled(blocker.room, blocker.marker, true);
-        roomManager->syncEastStairs();
+        roomManager->syncStairBlockers();
         if (DoorSystem *doorSystem = roomManager->doorSystem()) {
             for (Door *door : doorSystem->doors()) {
                 const bool locked = !door->lockType().isEmpty();

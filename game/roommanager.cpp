@@ -683,34 +683,8 @@ void RoomManager::updateRenderRooms(const QString &currentRoomId)
             visible.insert(link.lower);
     }
 
-    // 复用贴图预热的一跳邻域。只提交邻室的边界，不把整个邻室加入渲染集。
-    m_prefetchRooms.clear();
-    for (const QString &visId : visible) {
-        Room *vis = room(visId);
-        if (vis == nullptr)
-            continue;
-        for (Room *cand : m_roomOrder) {
-            if (cand == nullptr || visible.contains(cand->def.id))
-                continue;
-            if (cand->def.cell[2] == vis->def.cell[2]
-                && roomCellsManhattanAdjacent(cand->def, vis->def)) {
-                m_prefetchRooms.insert(cand->def.id);
-            }
-        }
-        for (const VerticalLinkDef &link : m_def.verticalLinks) {
-            if (!linkActive(link))
-                continue;
-            if (link.lower == visId && !visible.contains(link.upper))
-                m_prefetchRooms.insert(link.upper);
-            else if (link.upper == visId && !visible.contains(link.lower))
-                m_prefetchRooms.insert(link.lower);
-        }
-    }
-    QSet<QString> boundaries = visible | m_prefetchRooms;
-    for (const PortalDef &portal : m_def.portals) {
-        if (visible.contains(portal.toRoom))
-            boundaries.insert(portal.fromRoom);
-    }
+    const QSet<QString> boundaries = boundaryRoomsFor(visible);
+    m_prefetchRooms = boundaries - visible;
     m_renderRoomIds.clear();
     for (Room *room : m_roomOrder) {
         const bool enabled = visible.contains(room->def.id);
@@ -721,6 +695,33 @@ void RoomManager::updateRenderRooms(const QString &currentRoomId)
     }
     qDebug() << "render rooms for" << currentRoomId << ":" << m_renderRoomIds;
     syncTextureStreaming(true);
+}
+
+// 门和挡板只从实际提交的房间扩展一跳。上下层即使位置重合，也必须有有效楼梯。
+QSet<QString> RoomManager::boundaryRoomsFor(const QSet<QString> &submitted) const
+{
+    QSet<QString> result = submitted;
+    for (const VerticalLinkDef &link : m_def.verticalLinks) {
+        if (!linkActive(link))
+            continue;
+        if (submitted.contains(link.lower))
+            result.insert(link.upper);
+        if (submitted.contains(link.upper))
+            result.insert(link.lower);
+    }
+    for (const Room *owner : m_roomOrder) {
+        if (result.contains(owner->def.id))
+            continue;
+        for (const QString &id : submitted) {
+            const Room *neighbor = room(id);
+            if (neighbor && owner->def.cell[2] == neighbor->def.cell[2]
+                && roomCellsManhattanAdjacent(owner->def, neighbor->def)) {
+                result.insert(owner->def.id);
+                break;
+            }
+        }
+    }
+    return result;
 }
 
 void RoomManager::tickTextureStreaming()
@@ -1056,7 +1057,7 @@ void RoomManager::setFloorsRotated(bool rotated)
         }
     }
 
-    syncEastStairs();
+    syncStairBlockers();
     m_events.publish(QStringLiteral("floors.rotated"));
     qDebug() << "floors rotated:" << rotated;
 }
@@ -1299,12 +1300,14 @@ bool RoomManager::eastPassageOpen() const
     return !m_floorsRotated && m_worldState && m_worldState->hasFact("event.puzzle_3e.solved");
 }
 
-void RoomManager::syncEastStairs()
+void RoomManager::syncStairBlockers()
 {
     setBlockerEnabled("room_2ecorridor", "2E_stairblock", !eastPassageOpen());
     const bool activated = m_worldState && m_worldState->hasFact("event.puzzle_4e.solved");
     setBlockerEnabled("room_4ecorridor", "4E_stairblock", !m_floorsRotated && !activated);
     setBlockerEnabled("room_5ecorridor", "5E_stairblock", m_floorsRotated);
+    setBlockerEnabled("room_4ncorridor", "4N_stairblock", m_floorsRotated);
+    setBlockerEnabled("room_5ncorridor", "5N_stairblock", m_floorsRotated);
 }
 
 bool RoomManager::setBlockerEnabled(const QString &roomId,
@@ -1681,9 +1684,9 @@ bool RoomManager::loadBuilding(const QString &path)
         if (cube && cube->puzzle)
             cube->puzzle->refreshWorldState();
     });
-    m_events.on("puzzle_3e.solved", [this] { syncEastStairs(); });
-    m_events.on("puzzle_4e.solved", [this] { syncEastStairs(); });
-    syncEastStairs();
+    m_events.on("puzzle_3e.solved", [this] { syncStairBlockers(); });
+    m_events.on("puzzle_4e.solved", [this] { syncStairBlockers(); });
+    syncStairBlockers();
 
     // 电流机关（405 面板）解开后给更衣室断电；只做这一次，直接按房间 id 挂。
     m_events.on(QStringLiteral("puzzle_electro.solved"), [this] {

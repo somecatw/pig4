@@ -9,7 +9,7 @@ class LifesongPanel;
 
 // 生命之歌机关的事件表：
 //   out: place { slot, itemId } / take { slot } / increment { index }
-//   in:  setState { topShard, bottomShard, digits }
+//   in:  setState { topShard, bottomShard, digits, solved }
 namespace LifesongViewEvents
 {
 inline constexpr auto Place = "place";
@@ -22,6 +22,7 @@ inline constexpr auto ItemId = "itemId";
 inline constexpr auto TopShard = "topShard";
 inline constexpr auto BottomShard = "bottomShard";
 inline constexpr auto Digits = "digits";
+inline constexpr auto Solved = "solved";
 }
 
 class LifesongView : public PuzzleView

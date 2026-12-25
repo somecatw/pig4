@@ -1,6 +1,7 @@
 #include "story/storyplot.h"
 
 #include "worldstate.h"
+#include <QJsonObject>
 
 namespace {
 const QString metXuYang = QStringLiteral("trigger.xuyang_meeting");
@@ -53,6 +54,23 @@ private:
             s.say("如心", "胥洋，胥洋，我找到能量源了，但是出现了报警的情况，我好害怕……");
             s.say("胥洋", "不要怕，如心，一切都准备好了。你赶紧带上能量源，回到研究室这里来。");
             s.say("如心", "嗯！好！");
+        } else if (module == "module_5") {
+            // 原作「报纸1～3」在 600×400 黑底上的位置，第三张水平翻转。
+            s.command("showCg", {"报纸1", "迅速", QJsonObject{
+                {"x", 92.9}, {"y", 69.95}, {"scale", 0.659}}});
+            s.narrate("【知名科学家胥洋前往孤儿院领养孤儿。】");
+            s.command("showCg", {"报纸2", "迅速", QJsonObject{
+                {"x", 141.9}, {"y", 14.55}, {"scale", 0.67264}}});
+            s.narrate("【MCDS公司与CTA研究所合作研发虚拟空间。】");
+            s.command("showCg", {"报纸3", "迅速", QJsonObject{
+                {"x", 135.9}, {"y", 14.55}, {"scale", 0.67264}, {"mirrorX", true}}});
+            s.narrate("【魔方旅馆发生爆炸事故，知名科学家胥洋与一名冷姓女子当场身亡。】");
+            s.command("clearCg", {"迅速"});
+            const bool known = m_world && m_world->hasFact("flag.known.ruxin");
+            s.say(known ? "如心" : "丹", "……");
+            s.narrate(known ? "【如心感到一阵胸闷，立马起身离去。】"
+                            : "【丹感到一阵胸闷，立马起身离去。】");
+            s.teleport({-54.26f, 18.86f, -633}, {-54.26f, 18.86f, -596}, "room_6ncorridor");
         }
     }
 

@@ -68,9 +68,9 @@ LifesongView::LifesongView(QWidget *parent)
     m_panel = new LifesongPanel(this);
     m_panel->setAcceptedIds({QStringLiteral("shard_pink"),
                              QStringLiteral("shard_orange")});
-    m_panel->setHitTest([](const QPoint &pos) {
-        return LifesongArt::topSlotPath().contains(pos)
-            || LifesongArt::bottomSlotPath().contains(pos);
+    m_panel->setHitTest([this](const QPoint &pos) {
+        return (m_panel->topShard.isEmpty() && LifesongArt::topSlotPath().contains(pos))
+            || (m_panel->bottomShard.isEmpty() && LifesongArt::bottomSlotPath().contains(pos));
     });
 
     connect(m_panel, &ItemDropZone::itemDroppedAt, this,
@@ -154,6 +154,8 @@ void LifesongView::activateKey(int number)
 void LifesongView::applyEvent(const PuzzleViewEvent &event)
 {
     if (event.type == QLatin1String(LifesongViewEvents::SetState)) {
+        m_panel->setAcceptDrops(!event.payload.value(
+            QString::fromLatin1(LifesongViewEvents::Solved)).toBool());
         const QString top = event.payload.value(
             QString::fromLatin1(LifesongViewEvents::TopShard)).toString();
         const QString bottom = event.payload.value(

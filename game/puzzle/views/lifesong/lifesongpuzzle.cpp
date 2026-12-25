@@ -2,6 +2,7 @@
 
 #include "lifesongart.h"
 #include "lifesongview.h"
+#include "worldstate.h"
 
 #include <QJsonArray>
 
@@ -50,7 +51,8 @@ void LifesongPuzzle::sendState(PuzzleView *view)
         QString::fromLatin1(LifesongViewEvents::SetState),
         {{QString::fromLatin1(LifesongViewEvents::TopShard), m_topShard},
          {QString::fromLatin1(LifesongViewEvents::BottomShard), m_bottomShard},
-         {QString::fromLatin1(LifesongViewEvents::Digits), digits}}
+         {QString::fromLatin1(LifesongViewEvents::Digits), digits},
+         {QString::fromLatin1(LifesongViewEvents::Solved), m_solved}}
     });
 }
 
@@ -69,7 +71,9 @@ void LifesongPuzzle::checkSolved()
 {
     if (m_solved)
         return;
-    if (m_topShard == kPinkShard && m_bottomShard == kOrangeShard
+    // 原作 _6_TwoBlocks 检查取得过印有 2041 的临时门禁卡，刷掉后仍然有效。
+    if (worldState() && worldState()->hasFact("got.idcard")
+        && m_topShard == kPinkShard && m_bottomShard == kOrangeShard
         && codeCorrect()) {
         m_solved = true;
         emit closeViewRequested();
@@ -93,29 +97,15 @@ PuzzleView *LifesongPuzzle::createView(QWidget *parent)
                 QString::fromLatin1(LifesongViewEvents::Slot)).toInt();
             const QString id = event.payload.value(
                 QString::fromLatin1(LifesongViewEvents::ItemId)).toString();
-            if (id != kPinkShard && id != kOrangeShard) {
-                emit noticeRequested(QStringLiteral("这块碎片放不进去。"), 1200);
+            if (id != kPinkShard && id != kOrangeShard)
                 return;
-            }
             if (slot == 0) {
-                if (!m_topShard.isEmpty()) {
-                    emit noticeRequested(QStringLiteral("上面的槽已经有碎片了。"), 1200);
+                if (!m_topShard.isEmpty() || m_bottomShard == id)
                     return;
-                }
-                if (m_bottomShard == id) {
-                    emit noticeRequested(QStringLiteral("同一块碎片不能用两次。"), 1200);
-                    return;
-                }
                 m_topShard = id;
             } else if (slot == 1) {
-                if (!m_bottomShard.isEmpty()) {
-                    emit noticeRequested(QStringLiteral("下面的槽已经有碎片了。"), 1200);
+                if (!m_bottomShard.isEmpty() || m_topShard == id)
                     return;
-                }
-                if (m_topShard == id) {
-                    emit noticeRequested(QStringLiteral("同一块碎片不能用两次。"), 1200);
-                    return;
-                }
                 m_bottomShard = id;
             } else {
                 return;

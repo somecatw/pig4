@@ -9,8 +9,36 @@
 
 namespace {
 
-// 门禁卡：卡面沿用 assets/images/door_card.png，编号用浅灰色镜像印在卡上
-// （原作就是反着印的，玩家得对着镜子/翻转才能读出来）。
+// 原作 49 号卡（Symbol 461/463）。坐标按 150×239 的原卡面计算。
+// 直接合成到图标，研究室里的拾取物、背包和放大查看共用这张图。
+QImage loopCardFace(const QImage &base)
+{
+    if (base.isNull())
+        return {};
+    QImage face(300, 478, QImage::Format_ARGB32_Premultiplied);
+    face.fill(Qt::transparent);
+    QPainter painter(&face);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.scale(2, 2);
+    painter.drawImage(QRectF(0, 0, 150, 239), base);
+
+    const QColor ink(0x99, 0x99, 0x99);
+    painter.setPen(QPen(ink, 5));
+    painter.drawEllipse(QRectF(26, 49.15, 93.25, 93.25));
+    painter.setPen(QPen(ink, 10, Qt::SolidLine, Qt::RoundCap));
+    painter.drawLine(QPointF(111.4, 133.45), QPointF(126, 148.05));
+
+    QFont font(QStringLiteral("Microsoft YaHei"));
+    font.setPixelSize(31);
+    painter.setFont(font);
+    painter.setPen(ink);
+    painter.drawText(QRectF(27.7, 76.05, 87.87, 44.17), Qt::AlignCenter,
+                     QStringLiteral("1,2,2"));
+    return face;
+}
+
+// 泳池的 20 号卡：编号用浅灰色镜像印在卡上。
 class DoorCardItemContent : public ItemViewContent
 {
 public:
@@ -78,9 +106,13 @@ DoorCardItem::DoorCardItem(QString id, QString name, QString description,
     : Item(std::move(id), std::move(name), std::move(description),
            std::move(icon))
 {
+    if (m_id == QStringLiteral("loop_keycard"))
+        m_icon = loopCardFace(m_icon);
 }
 
 ItemViewContent *DoorCardItem::createView(ItemViewContext &, QWidget *parent)
 {
+    if (m_id == QStringLiteral("loop_keycard"))
+        return nullptr; // 通用查看界面直接放大已合成的卡面。
     return new DoorCardItemContent(parent);
 }

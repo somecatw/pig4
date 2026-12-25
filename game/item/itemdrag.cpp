@@ -137,13 +137,9 @@ void ItemDropZone::dragLeaveEvent(QDragLeaveEvent *evt)
 void ItemDropZone::dropEvent(QDropEvent *evt)
 {
     const QString id = ItemDrag::itemId(evt->mimeData());
-    const bool idOk = acceptsId(id);
-    const bool areaOk = idOk && acceptsAt(evt->position().toPoint());
     setHighlight(false);
-    if (!areaOk) {
+    if (!acceptsId(id) || !acceptsAt(evt->position().toPoint())) {
         evt->ignore();
-        if (idOk)
-            emit dropMissed(id);
         return;
     }
     evt->setDropAction(Qt::CopyAction);
@@ -155,7 +151,7 @@ void ItemDropZone::dropEvent(QDropEvent *evt)
 void ItemDropZone::mousePressEvent(QMouseEvent *evt)
 {
     // 接住 press，保证 release 会回到这里；否则 QWidget 默认 ignore 后
-    // 事件冒泡到父 widget，点击槽位就收不到 clicked。
+    // 事件冒泡到父 widget，点击槽位就收不到 clickedAt。
     if (evt->button() == Qt::LeftButton) {
         evt->accept();
         return;
@@ -167,7 +163,6 @@ void ItemDropZone::mouseReleaseEvent(QMouseEvent *evt)
 {
     if (evt->button() == Qt::LeftButton && rect().contains(evt->position().toPoint())) {
         evt->accept();
-        emit clicked();
         emit clickedAt(evt->position().toPoint());
         return;
     }

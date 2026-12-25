@@ -49,7 +49,7 @@ MSVC 的 `/showIncludes` 前缀会按当前控制台代码页输出 GBK 或 UTF-
 ## Controls
 
 `WASD` 移动，鼠标拖动转视角，`Space` 跳跃，`F` 交互；`Q/E` 切换物品，
-`1–5` 切换背包页，`R` 查看当前选中道具，`M` 打开楼层平面图。钥匙锁必须先把对应钥匙切为当前
+点击页码切换背包页，`R` 查看当前选中道具，`M` 打开楼层平面图。钥匙锁必须先把对应钥匙切为当前
 选中物品，准星提示才会变成 `[F] 用 <key> 开锁`；F 只开锁，再按一次 F 才开门。
 选中放大镜，将准星移到空处，按 `F` 搜索当前房间。搜索耗时一秒，需要先找到相应线索。
 按 `F3` 打开 Minecraft 风格调试叠层，显示相机世界坐标、朝向、准星命中的
@@ -392,6 +392,7 @@ Puzzle 是挂在 SPR 上的可交互实体。`building.json` 的 `puzzles` 按
   "room": "room_5wcorridor",
   "marker": "5W_puzzle1",
   "kind": "letter_keypad",
+  "require": "event.paper.unfolded",
   "interactive": true,
   "solution": "retaw",
   "keys": ["a", "b", "c", "d", "e", "f", "r", "s", "t", "w", "z", "C"],
@@ -401,7 +402,7 @@ Puzzle 是挂在 SPR 上的可交互实体。`building.json` 的 `puzzles` 按
 }
 ```
 
-当前 5F 西走廊的密码就是纸团解出的 `RETAW`，不是倒过来的 `WATER`。
+展开纸团后才能用 `RETAW` 解开五西的密码器，也才能将纸团浸入池水。
 绿色 `C` 是清空键；普通小写 `c` 和清除键 `C` 按大小写区分。解开会解锁
 旁边的台球室门 `5W_billard`，但不会自动开门，仍需玩家按 F。
 
@@ -436,7 +437,7 @@ puzzle 自己维护规则。中途关闭界面不会丢失已解锁状态，再�
 
 `kind: "lifesong"` 是五楼生命之歌机关（`puzzle_lifesong`）：上方矩形凹槽分成
 两个三角槽，粉色碎片在上、橙色碎片在下；下方四位数字每点一次 `+1`，密码是
-`2041`。碎片拖入会从背包扣除，点击已放入的碎片会退回背包。全部正确后发布
+`2041`。需要取得过临时门禁卡，刷掉后仍然有效。解开后可以取回碎片，不能再放入。全部正确后发布
 `puzzle_lifesong.solved`，解锁 `room_lifesong/lifesong_manager`。所有规则都在
 `game/puzzle/views/lifesong/` 内，manifest 只写 kind 和 solution。
 
@@ -452,7 +453,7 @@ puzzle 自己维护规则。中途关闭界面不会丢失已解锁状态，再�
 ```
 
 `kind: "lab"` 是六楼北走廊的八数码华容道（`puzzle_6N_lab`）：滑块还原成
-白色正方形回路后，面板向上滑开露出刷卡器；可以点击刷卡器，或把临时门禁卡
+白色正方形回路后，面板向上滑开露出刷卡器。可以选中临时门禁卡再点击刷卡器，或把卡片
 拖上去，两种操作都发同一个 `swipe` 事件，消耗卡片并解锁
 `room_6ncorridor/6N_lab`。初始/目标盘面、复位、刷卡逻辑都在
 `game/puzzle/views/lab/` 内。
@@ -462,7 +463,6 @@ puzzle 自己维护规则。中途关闭界面不会丢失已解锁状态，再�
   "room": "room_6ncorridor",
   "marker": "puzzle_6N_lab",
   "kind": "lab",
-  "requireItem": "idcard",
   "event": "puzzle_6N_lab.solved",
   "solvedText": "门锁解除。"
 }
@@ -614,11 +614,11 @@ elevator、chess、TV 和 psw_pool 已经迁入各自目录，keypad/shard_pink
 - 自带程序的道具用 `type` 声明：`paper`（折叠/展开，沾水后叠红色图案）、
   `paper_wet`、`moon_block`（正反面 + 动态密码）、`door_card`、
   `diary`（翻页阅读，读到指定跨页发 `diary.page.*` 事件）、
-  `chest`（选中金质小钥匙点击开箱，再点拿日记本）。
+  `chest`（选中金质小钥匙或金币，点击对应宝箱直接领取奖励）。
 - `X`、`Esc` 或 `R` 关闭；底部显示当前状态的说明文本。
 - `combines` 仍写在 `assets/items.json`；把另一个道具拖到当前道具上完成组合。
 
-调试入口：`PIG4_GIVE=combine` 给遥控器和电池，`PIG4_GIVE=all` 发全部道具，
+调试时 `PIG4_GIVE=combine` 给手电筒和电池，`PIG4_GIVE=all` 发全部道具，
 `PIG4_GIVE=<任意道具 id>` 只发指定道具，例如 `PIG4_GIVE=key_8`。
 `PIG4_OPEN_ITEM=moon_block` 直接打开查看界面；`PIG4_SELECT_ITEM=gold_key`
 切换背包选中项；`PIG4_ITEM_CLICK=N` 会点击内容区 N 次（每帧一次）。
@@ -633,7 +633,7 @@ elevator、chess、TV 和 psw_pool 已经迁入各自目录，keypad/shard_pink
 
 `PIG4_OPEN_PUZZLE=puzzle_lifesong` 打开生命之歌机关；`PIG4_PUZZLE_DROP_AT`
 可以按 `itemId,x,y` 的格式模拟把碎片放到面板坐标（多条用 `;` 分隔），
-`PIG4_PUZZLE_KEY=1133334` 让 1~4 号位分别 +1 得到 2041。例如：
+`PIG4_PUZZLE_KEY=1133334` 让 1~4 号位分别 +1 得到 2041。用 `PIG4_FLAG=got.idcard` 模拟已拿过卡。
 `PIG4_PUZZLE_DROP_AT=shard_pink,223,81;shard_orange,133,127`。
 
 `PIG4_OPEN_PUZZLE=puzzle_6N_lab` 打开六楼华容道；`PIG4_PUZZLE_KEY` 可以逐位

@@ -388,6 +388,16 @@
       "depth": 8.0
     },
     {
+      "room": "room_4ncorridor",
+      "marker": "4N_stairblock",
+      "color": "#8a5a32"
+    },
+    {
+      "room": "room_5ncorridor",
+      "marker": "5N_stairblock",
+      "color": "#8a5a32"
+    },
+    {
       "room": "room_manager",
       "marker": "manager_stairblock",
       "color": "#8a5a32",
@@ -422,7 +432,7 @@
     { "room": "room_deathsong", "marker": "age_painting4", "kind": "death_song", "sharedWith": "death_song", "spriteSize": [10.27, 12.48], "alignToSurface": true, "interactRange": 45 },
     { "room": "room_deathsong", "marker": "age_painting5", "kind": "death_song", "sharedWith": "death_song", "spriteSize": [10.27, 12.48], "alignToSurface": true, "interactRange": 45 },
     { "room": "room_6ncorridor", "marker": "char_wood", "kind": "eyechart", "sharedWith": "eyechart",
-      "attachToDoor": "6N_conference", "leafOffset": [0, 6, 0.77], "spriteSize": [6, 6] },
+      "attachToDoor": "6N_conference", "leafOffset": [0, 6, 1.09], "spriteSize": [6, 6] },
     { "room": "room_lab", "marker": "char_iron", "kind": "eyechart", "sharedWith": "eyechart",
       "attachToDoor": "lab_doc", "leafOffset": [0, 6, 0.51], "spriteSize": [6, 6] },
     { "room": "room_301", "marker": "char_bath", "kind": "eyechart", "sharedWith": "eyechart",
@@ -648,6 +658,7 @@
       "room": "room_5wcorridor",
       "marker": "5W_puzzle1",
       "kind": "letter_keypad",
+      "require": "event.paper.unfolded",
       "solution": "retaw",
       "keys": ["a", "b", "c", "d", "e", "f", "r", "s", "t", "w", "z", "C"],
       "columns": 3,
@@ -1527,6 +1538,12 @@
     }
   ],
   "interactions": [
+    {
+      "room": "room_conference",
+      "marker": "conference_paper",
+      "prompt": "阅读报纸",
+      "story": "_13_XuYang:module_5"
+    },
     {
       "room": "room_lobby",
       "marker": "maindoor",

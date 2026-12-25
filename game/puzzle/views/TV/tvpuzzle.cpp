@@ -54,8 +54,7 @@ void TVPuzzle::interact(const QString &selectedItemId)
 {
     if (m_on)
         return;
-    if (selectedItemId != QStringLiteral("remote")
-        && selectedItemId != QStringLiteral("remote_with_battery")) {
+    if (selectedItemId != QStringLiteral("remote")) {
         emit noticeRequested(QStringLiteral("电视没有反应。也许需要遥控器。"));
         return;
     }

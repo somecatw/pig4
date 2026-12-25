@@ -1,4 +1,7 @@
 {
+  "spriteTextures": {
+    "conference_paper": "cg/报纸1.jpg"
+  },
   "doors": {
     "default": {
       "scene": "shared/props/door_9_engine.obj",

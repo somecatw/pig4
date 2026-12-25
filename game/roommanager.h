@@ -76,7 +76,7 @@ public:
 
     // 楼梯挡板等无动画 blocker。隐藏/启用不会删除对象，之后可以恢复。
     bool setBlockerEnabled(const QString &roomId, const QString &marker, bool enabled);
-    void syncEastStairs();
+    void syncStairBlockers();
 
     // 双套烘焙房间的电光（*_lit 贴图）。没有登记材质对的房间返回 false。
     bool setRoomPowered(const QString &roomId, bool powered);
@@ -120,6 +120,7 @@ private:
                        const BlockerDef &def);
     InteractTarget &ensureInteractTarget(Room *room, const QString &id);
     bool computeBounds(Room *room);
+    QSet<QString> boundaryRoomsFor(const QSet<QString> &submitted) const;
     void syncTextureStreaming(bool syncCurrentRoom);
     void rebuildStaticBVH(Room *room);
     void setupFloorRotation(const Vec3 &cellSize, const int *anchorCell,

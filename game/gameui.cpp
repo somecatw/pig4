@@ -278,7 +278,7 @@ GameSidebar::GameSidebar(QWidget *parent)
                         "QToolButton:pressed { background: #474757; }");
     connect(hint, &QToolButton::clicked, this, &GameSidebar::inspectRequested);
 #else
-    auto *hint = new QLabel(QStringLiteral("Q/E 切换 · 1–5 翻页\nR 查看"), this);
+    auto *hint = new QLabel(QStringLiteral("Q/E 切换 · R 查看"), this);
     hint->setObjectName("invHint");
     hint->setTextFormat(Qt::PlainText);
     hint->setWordWrap(true);

@@ -125,10 +125,9 @@ QImage imageIcon(const QString &fileName)
     return loadImage(fileName);
 }
 
-QImage chestCoinSlotIcon(bool open)
+QImage chestCoinSlotIcon()
 {
-    QImage image = loadImage(open ? QStringLiteral("chest1_open.png")
-                                  : QStringLiteral("chest1.png"));
+    QImage image = loadImage(QStringLiteral("chest1.png"));
     if (image.isNull())
         return {};
     image = image.convertToFormat(QImage::Format_ARGB32);
@@ -137,7 +136,7 @@ QImage chestCoinSlotIcon(bool open)
     painter.setRenderHint(QPainter::Antialiasing, true);
 
     const qreal w = image.width();
-    const QPointF center(w * 0.41, image.height() * (open ? 0.68 : 0.68));
+    const QPointF center(w * 0.41, image.height() * 0.68);
     const qreal radius = w * 0.090;
 
     // 外圈阴影，做出“凹进去”的感觉。

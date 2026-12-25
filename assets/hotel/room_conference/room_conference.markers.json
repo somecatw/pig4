@@ -1,4 +1,40 @@
 {
   "room": "room_conference",
-  "markers": []
+  "markers": [
+    {
+      "name": "PH_SPR_conference_paper",
+      "type": "SPR",
+      "id": "conference_paper",
+      "position": [
+        -28.28,
+        10.71,
+        -688.0
+      ],
+      "basisX": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "basisY": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "basisZ": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "size": [
+        10.0,
+        5.5
+      ],
+      "thickness": 0.0,
+      "side": "",
+      "openAngle": 0.0,
+      "style": "conference_paper",
+      "texture": "../../cg/报纸1.jpg",
+      "billboard": false
+    }
+  ]
 }

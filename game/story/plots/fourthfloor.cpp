@@ -48,10 +48,10 @@ public:
     explicit FallPlot(const WorldState *world) : m_world(world) {}
     QString id() const override { return "_1_Fall"; }
 
-    Request checkRoom(const QString &room, const WorldState &world) const override
+    Request onPassage(const QString &from, const QString &to, WorldState &world) const override
     {
-        // FALL 只在地板上提示危险，判定发生在进入走廊时。
-        if (room == "room_4ncorridor" && !hasLight(world))
+        // 从五北下楼是安全的。只在跨入时判定，避免背包变化或读档时补触发。
+        if (to == "room_4ncorridor" && from != "room_5ncorridor" && !hasLight(world))
             return {"module_1", "ending.fall"};
         return {};
     }

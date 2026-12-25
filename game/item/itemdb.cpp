@@ -70,9 +70,7 @@ QImage imageFromSpec(const QJsonValue &spec, const QString &id)
         if (kind == QStringLiteral("image"))
             return ItemIcons::imageIcon(o.value(QStringLiteral("file")).toString());
         if (kind == QStringLiteral("chest_coin"))
-            return ItemIcons::chestCoinSlotIcon(false);
-        if (kind == QStringLiteral("chest_coin_open"))
-            return ItemIcons::chestCoinSlotIcon(true);
+            return ItemIcons::chestCoinSlotIcon();
     }
 
     const QImage fallback = ItemIcons::imageIcon(id + QStringLiteral(".png"));
@@ -154,16 +152,11 @@ Item *createItem(const QString &id, const QJsonObject &o)
         item = new DiaryItem(id, name, description,
                              trimToContent(ItemIcons::diaryCoverIcon()), pages);
     } else if (type == QStringLiteral("chest")) {
-        const QJsonValue openSpec = o.value(QStringLiteral("openIcon"));
-        const QImage openIcon = openSpec.isObject()
-            ? imageFromSpec(openSpec, id + QStringLiteral("_open"))
-            : ItemIcons::imageIcon(openSpec.toString());
         const QString unlockWith = o.value(QStringLiteral("unlockWith")).toString();
         const QString gives = o.value(QStringLiteral("gives")).toString();
         if (unlockWith.isEmpty() || gives.isEmpty())
             qWarning() << "chest item missing unlockWith/gives:" << id;
-        item = new ChestItem(id, name, description, icon, openIcon,
-                             unlockWith, gives);
+        item = new ChestItem(id, name, description, icon, unlockWith, gives);
     } else {
         item = new Item(id, name, description, icon);
     }

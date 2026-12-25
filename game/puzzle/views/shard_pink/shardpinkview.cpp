@@ -60,19 +60,23 @@ ShardPinkPuzzleView::ShardPinkPuzzleView(QWidget *parent)
     auto *panel = new ShardPinkPanel(this);
     m_panel = panel;
 
-    panel->setHitTest([panel](const QPoint &pos) {
-        const QRectF box = ShardArt::pinkPanelTriangleBox(panel->width());
-        const QPainterPath path = ShardArt::pinkPath(box);
-        return path.contains(pos)
-            || path.boundingRect().adjusted(-8, -8, 8, 8).contains(pos);
-    });
+    // 点击和拖放共用碎片轮廓，沿边缘留 8 像素触控余量。
+    const auto path = ShardArt::pinkPath(ShardArt::pinkPanelTriangleBox(panel->width()));
+    QPainterPathStroker stroke;
+    stroke.setWidth(16);
+    const auto hitSlot = [area = path.united(stroke.createStroke(path))](const QPoint &pos) {
+        return area.contains(pos);
+    };
+    panel->setHitTest(hitSlot);
     connect(panel, &ItemDropZone::itemDropped, this, [this](const QString &id) {
         emit viewEvent(PuzzleViewEvent{
             QString::fromLatin1(ShardPinkViewEvents::Drop),
             {{QString::fromLatin1(ShardPinkViewEvents::ItemId), id}}
         });
     });
-    connect(panel, &ItemDropZone::clicked, this, [this] {
+    connect(panel, &ItemDropZone::clickedAt, this, [this, hitSlot](const QPoint &pos) {
+        if (!hitSlot(pos))
+            return;
         emit viewEvent(PuzzleViewEvent{
             QString::fromLatin1(ShardPinkViewEvents::Take), {}
         });

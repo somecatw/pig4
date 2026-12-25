@@ -25,7 +25,7 @@ public:
                 [this](const QString &id, const QPoint &) {
             if (m_readerOpen && m_offset >= LabArt::PanelSize
                 && id == QStringLiteral("idcard") && m_swipeHandler) {
-                m_swipeHandler();
+                m_swipeHandler(id);
             }
         });
     }
@@ -40,7 +40,7 @@ public:
         m_resetHandler = std::move(handler);
     }
 
-    void setSwipeHandler(std::function<void()> handler)
+    void setSwipeHandler(std::function<void(const QString &)> handler)
     {
         m_swipeHandler = std::move(handler);
     }
@@ -98,7 +98,7 @@ protected:
         const QPoint pos = event->position().toPoint();
         if (m_readerOpen && m_offset >= LabArt::PanelSize) {
             if (LabArt::readerHitRect().contains(pos) && m_swipeHandler)
-                m_swipeHandler();
+                m_swipeHandler({});
             event->accept();
             return;
         }
@@ -130,7 +130,7 @@ private:
     qreal m_offset = 0.0;
     std::function<void(int)> m_tileHandler;
     std::function<void()> m_resetHandler;
-    std::function<void()> m_swipeHandler;
+    std::function<void(const QString &)> m_swipeHandler;
     std::function<void()> m_openFinishedHandler;
 
     void startOpen()
@@ -212,11 +212,10 @@ LabView::LabView(QWidget *parent)
             QString::fromLatin1(LabViewEvents::Reset), {}
         });
     });
-    m_panel->setSwipeHandler([this] {
+    m_panel->setSwipeHandler([this](const QString &id) {
         emit viewEvent(PuzzleViewEvent{
             QString::fromLatin1(LabViewEvents::Swipe),
-            {{QString::fromLatin1(LabViewEvents::ItemId),
-              QStringLiteral("idcard")}}
+            {{QString::fromLatin1(LabViewEvents::ItemId), id}}
         });
     });
     m_panel->setOpenFinishedHandler([this] { syncAppearance(); });

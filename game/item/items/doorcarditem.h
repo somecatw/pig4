@@ -3,7 +3,7 @@
 
 #include "item.h"
 
-// 门禁卡：编号用浅灰色镜像印在卡面上（原作就是反着印的）。
+// 泳池卡显示镜像编号，循环线研究室的卡显示放大镜和搜索坐标。
 class DoorCardItem : public Item
 {
 public:

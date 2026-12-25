@@ -153,7 +153,7 @@ void DevHooks::startup(MainWindow &window)
     // PIG4_GIVE=all/icons/combine 预设，或任意道具 id。
     const QString giveItem = qEnvironmentVariable("PIG4_GIVE");
     if (window.roomManager != nullptr && giveItem == QStringLiteral("combine")) {
-        window.addItem(QStringLiteral("remote"));
+        window.addItem(QStringLiteral("flashlight"));
         window.addItem(QStringLiteral("battery"));
     } else if (window.roomManager != nullptr
                && (giveItem == QStringLiteral("all")
@@ -764,7 +764,7 @@ void DevHooks::updateOverlay(MainWindow &window)
         }
     }
 
-    // PIG4_ITEM_CLICK=N 点击道具内容区 N 次（每帧一次），验证纸团展开/月亮翻面/宝箱两步。
+    // PIG4_ITEM_CLICK=N 点击道具内容区 N 次（每帧一次），验证纸团展开/月亮翻面/开箱。
     static const bool itemClickTest =
         qEnvironmentVariableIsSet("PIG4_ITEM_CLICK");
     static const int itemClickCount =

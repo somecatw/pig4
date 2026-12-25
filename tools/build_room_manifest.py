@@ -30,7 +30,8 @@ Styles:
 
 Asset lookup:
   DOOR/WIN: styles.json style entry, then legacy props/<id>_engine.obj fallback
-  SPR:      assets/images/<id>.png first (shared with inventory icon),
+  SPR:      styles.spriteTextures[id] relative to assets/ if configured,
+            otherwise assets/images/<id>.png (shared with inventory icon),
             then sprites/<id>.png / <id>.png / textures/<id>.png
   Manifest asset paths are written relative to the room directory.
 
@@ -289,6 +290,13 @@ def main() -> int:
             center, width, height, normal = marker_basis(pts)
             w = extent(pts, center, width)
             h = extent(pts, center, height)
+            # 水平长方形没有竖直边，长边作为图像宽度，正面朝上。
+            if typ == "SPR" and abs(normal[1]) > 0.99999 and abs(h - w) > 1e-4:
+                if h > w:
+                    width, w, h = height, h, w
+                if normal[1] < 0:
+                    normal = -normal
+                height = np.cross(normal, width)
             thickness = extent(pts, center, normal)
             if w <= 1e-5 or h <= 1e-5:
                 print(f"warning: marker {name} is degenerate", file=sys.stderr)
@@ -323,7 +331,7 @@ def main() -> int:
                         y = -np.sin(rad) * width + np.cos(rad) * height
                         marker["basisX"] = x.round(6).tolist()
                         marker["basisY"] = y.round(6).tolist()
-                shared = building_root.parent / "images" / image
+                shared = building_root.parent / styles.get("spriteTextures", {}).get(mid, f"images/{image}")
                 if shared.exists():
                     tex = os.path.relpath(shared.resolve(), root).replace(os.sep, "/")
                 else:

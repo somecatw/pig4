@@ -74,10 +74,8 @@ public:
                     return;
                 if (id == ids.at(Center))
                     slot = Center;
-                else if (slot == Center) {
-                    emit noticeRequested(QStringLiteral("一个正方形凹槽。"));
+                else if (slot == Center)
                     return;
-                }
                 const QString previous = m_pieces.at(slot);
                 m_pieces[slot] = id;
                 emit itemConsumed(id);

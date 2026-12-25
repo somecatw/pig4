@@ -327,7 +327,7 @@ QPair<QString, QString> buildDebugOverlayColumns(const DebugOverlaySnapshot &sna
         .arg(QSysInfo::currentCpuArchitecture(), QString::fromLatin1(qVersion()));
     right << QString();
     right << QStringLiteral("F3 debug · WASD move · F interact");
-    right << QStringLiteral("Q/E item · 1-5 page · drag look · Space jump");
+    right << QStringLiteral("Q/E item · drag look · Space jump");
 
     return {left.join(QLatin1Char('\n')), right.join(QLatin1Char('\n'))};
 }

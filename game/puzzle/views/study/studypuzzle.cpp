@@ -206,18 +206,8 @@ PuzzleView *StudyPuzzle::createView(QWidget *parent)
                 QString::fromLatin1(StudyViewEvents::ItemId)).toString();
             if (slot < 0 || slot >= StudyArt::SlotCount)
                 return;
-            if (!isStudyShard(id)) {
-                emit noticeRequested(QStringLiteral("这块道具放不进去。"), 1200);
+            if (!isStudyShard(id) || !m_slots.at(slot).isEmpty() || m_slots.contains(id))
                 return;
-            }
-            if (!m_slots.at(slot).isEmpty()) {
-                emit noticeRequested(QStringLiteral("这个凹槽已经有碎片了。"), 1200);
-                return;
-            }
-            if (m_slots.contains(id)) {
-                emit noticeRequested(QStringLiteral("同一块碎片不能放两次。"), 1200);
-                return;
-            }
             m_slots[slot] = id;
             emit itemConsumed(id);
             sendState(view);

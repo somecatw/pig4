@@ -2,6 +2,7 @@
 
 #include "labart.h"
 #include "labview.h"
+#include "worldstate.h"
 
 #include <QJsonArray>
 #include <algorithm>
@@ -35,8 +36,7 @@ QString LabPuzzle::debugStateText() const
 
 void LabPuzzle::interact(const QString &)
 {
-    // 八数码阶段不需要门禁卡；只有滑块还原、刷卡器露出之后，
-    // 刷卡/拖卡的操作才要求 idcard（由 view 的 swipe 事件检查）。
+    // 八数码阶段不需要门禁卡，实际刷卡时再检查。
     if (m_solved)
         return;
     emit openViewRequested();
@@ -116,16 +116,22 @@ PuzzleView *LabPuzzle::createView(QWidget *parent)
         }
 
         if (event.type == QLatin1String(LabViewEvents::Swipe)) {
-            if (!m_readerOpen || m_solved)
+            if (!m_readerOpen || m_solved || !worldState())
                 return;
-            const QString itemId = event.payload.value(
+            const QString dropped = event.payload.value(
                 QString::fromLatin1(LabViewEvents::ItemId)).toString();
-            if (itemId != QStringLiteral("idcard")) {
-                emit noticeRequested(QStringLiteral("这里只认临时门禁卡。"), 1400);
+            bool hasCard = false;
+            worldState()->evaluateLeaf("item.idcard", &hasCard);
+            if (!hasCard || (!dropped.isEmpty() && dropped != "idcard"))
                 return;
+            if (dropped.isEmpty()) {
+                bool selected = false;
+                worldState()->evaluateLeaf("selected.idcard", &selected);
+                if (!selected)
+                    return;
             }
             m_solved = true;
-            emit itemConsumed(itemId);
+            emit itemConsumed("idcard");
             emit closeViewRequested();
             if (!m_event.isEmpty())
                 emit eventPublished(m_event);

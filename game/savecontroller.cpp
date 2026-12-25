@@ -1,6 +1,7 @@
 #include "savecontroller.h"
 
 #include "door.h"
+#include "item/items/chestitem.h"
 #include "mainwindow.h"
 #include "overlayui.h"
 #include "playercontroller.h"
@@ -228,10 +229,32 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
             continue;
         restoredInventory.append(id);
     }
+    // 旧测试配方会把唯一的干电池装进遥控器，读档时拆回原来的两件道具。
+    const int remoteIndex = restoredInventory.indexOf("remote_with_battery");
+    if (remoteIndex >= 0) {
+        restoredInventory[remoteIndex] = "remote";
+        restoredInventory.append("battery");
+        restoredInventory.removeDuplicates();
+    }
+    // 旧版两只宝箱共用开箱事件。只补发仍持有箱子、已用掉对应开箱道具且未领过的奖励。
+    if (m_window.worldState.hasFact("event.chest.opened")) {
+        for (QString &id : restoredInventory) {
+            const auto *chest = dynamic_cast<const ChestItem *>(m_window.itemDb.item(id));
+            if (chest && m_window.worldState.hasFact("got." + chest->unlockWith())
+                && !restoredInventory.contains(chest->unlockWith())
+                && !m_window.worldState.hasFact("got." + chest->gives())
+                && !restoredInventory.contains(chest->gives())) {
+                id = chest->gives();
+            }
+        }
+    }
     m_window.inventory = restoredInventory;
     // v2 存档没有 got.* 事实；当前持有就等价于"获得过"。
     for (const QString &id : restoredInventory)
         m_window.worldState.setFact(QStringLiteral("got.") + id);
+    // 旧档纸团已经浸湿时，干纸上的线索无法再次查看。
+    if (m_window.worldState.hasFact("got.paper_wet"))
+        m_window.worldState.setFact("event.paper.unfolded");
     m_window.inventoryIndex =
         player.value(QStringLiteral("inventoryIndex")).toInt(-1);
     m_window.inventoryPage =
@@ -419,8 +442,8 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
             return false;
         puzzle->refreshWorldState();
     }
-    // 旧挡板快照可能缺少五东盖板，恢复完魔方后按最终朝向和激活记录计算。
-    m_window.roomManager->syncEastStairs();
+    // 旧档可能缺少五东、五北盖板，恢复完魔方后按最终朝向和激活记录计算。
+    m_window.roomManager->syncStairBlockers();
 
     QJsonObject codes = root.value("dynamicCodes").toObject();
     // 旧版 303 可能生成重号。保留首次出现的数字，依次用未使用的键替换重复项。

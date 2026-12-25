@@ -118,18 +118,6 @@
     "remote": {
       "name": "遥控器",
       "description": "一个遥控器。",
-      "icon": { "kind": "image", "file": "remote.png" },
-      "combines": [
-        {
-          "with": "battery",
-          "result": "remote_with_battery",
-          "notice": "把电池装进了遥控器。"
-        }
-      ]
-    },
-    "remote_with_battery": {
-      "name": "遥控器",
-      "description": "装上了电池的遥控器。",
       "icon": { "kind": "image", "file": "remote.png" }
     },
     "door_card": {
@@ -178,7 +166,6 @@
       "type": "chest",
       "description": "一个宝箱，带有金色锁孔。",
       "icon": { "kind": "image", "file": "chest1.png" },
-      "openIcon": "chest1_open.png",
       "unlockWith": "gold_key",
       "gives": "diary"
     },
@@ -187,7 +174,6 @@
       "type": "chest",
       "description": "一个宝箱，带有圆形凹槽。",
       "icon": { "kind": "chest_coin" },
-      "openIcon": { "kind": "chest_coin_open" },
       "unlockWith": "coin",
       "gives": "key_9"
     },

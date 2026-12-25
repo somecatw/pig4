@@ -8,7 +8,7 @@
 class LabPanel;
 
 // 八数码华容道的事件表：
-//   out: slide { index } / reset {} / swipe {}
+//   out: slide { index } / reset {} / swipe { itemId }（点击时留空，拖放时传实际道具）
 //   in:  setState { board: [int x9], readerOpen: bool }
 namespace LabViewEvents
 {

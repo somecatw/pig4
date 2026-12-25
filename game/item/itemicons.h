@@ -29,7 +29,7 @@ QImage coinIcon();
 QImage diaryCoverIcon();
 QImage diaryOpeningIcon();
 // 宝箱正面盖一个金币形状的圆形凹槽（用金币解锁的宝箱）。
-QImage chestCoinSlotIcon(bool open);
+QImage chestCoinSlotIcon();
 // 月亮碎片：同一套直角三角形（20°）、均一填充色，无渐变/高光。
 QImage pinkShardIcon();
 QImage blueShardIcon();       // #0000ff

@@ -27,13 +27,12 @@ struct ItemViewContext
     const DynamicCodeRegistry *dynamicCodes = nullptr;
     std::function<QString()> selectedItemId;
     std::function<bool(const QString &id)> hasItem;
+    std::function<bool(const QString &fact)> hasFact;
     std::function<QString(const QString &id)> itemName;
     std::function<void(const QString &id)> consumeItem;
     std::function<void(const QString &id)> grantItem;
     std::function<void(const QString &text, int durationMs)> showNotice;
     std::function<void(const QString &event)> publishEvent;
-    // 道具自身状态变化（例如宝箱图标）后刷新侧栏。
-    std::function<void()> inventoryChanged;
     // 道具用掉自己之后关闭查看界面。
     std::function<void()> closeView;
 };

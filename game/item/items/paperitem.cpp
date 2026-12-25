@@ -72,6 +72,7 @@ public:
 
     void setItemView(Item *) override
     {
+        m_unfolded = m_wet || (m_ctx->hasFact && m_ctx->hasFact("event.paper.unfolded"));
         ensureImages();
         update();
     }
@@ -103,6 +104,8 @@ protected:
     {
         if (evt->button() == Qt::LeftButton && !m_unfolded) {
             m_unfolded = true;
+            if (m_ctx->publishEvent)
+                m_ctx->publishEvent("paper.unfolded");
             update();
             emit captionChanged(caption());
         }

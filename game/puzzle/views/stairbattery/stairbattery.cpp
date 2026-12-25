@@ -72,7 +72,6 @@ public:
     {
         setFixedSize(150 * zoom, 200 * zoom);
         setAcceptedIds(ids);
-        setHitTest([count = ids.size()](const QPoint &pos) { return slotAt(count, pos) >= 0; });
     }
 
     QImage image;
@@ -122,6 +121,10 @@ public:
 
     void showState(const QStringList &cells, bool active)
     {
+        m_panel->setHitTest([cells](const QPoint &pos) {
+            const int index = slotAt(cells.size(), pos);
+            return index >= 0 && cells.at(index).isEmpty();
+        });
         m_panel->image = panelImage(cells, active);
         m_panel->update();
         syncAppearance();
@@ -178,6 +181,9 @@ public:
             const int index = event.payload.value("index", 0).toInt();
             if (index < 0 || index >= m_cells.size())
                 return;
+            // 三东双槽装入即固定，不能通过点击或拖入另一节电池取回。
+            if (m_cells.size() == 2 && !m_cells.at(index).isEmpty())
+                return;
             QString id;
             if (event.type == "place") {
                 id = event.payload.value("item").toString();
@@ -192,6 +198,8 @@ public:
             if (!id.isEmpty() && (holdsItem(id) || !matches("item." + id)))
                 return;
             const QString old = m_cells[index];
+            if (old == id)
+                return;
             m_cells[index] = id;
             if (!id.isEmpty())
                 emit itemConsumed(id);

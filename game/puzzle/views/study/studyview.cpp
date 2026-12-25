@@ -100,8 +100,9 @@ StudyPuzzleView::StudyPuzzleView(QWidget *parent)
         QStringLiteral("shard_pink"),
         QStringLiteral("shard_cyan"),
     });
-    m_panel->setHitTest([](const QPoint &pos) {
-        return hitSlot(pos) >= 0;
+    m_panel->setHitTest([this](const QPoint &pos) {
+        const int slot = hitSlot(pos);
+        return slot >= 0 && m_panel->slots4.at(slot).isEmpty();
     });
 
     m_confirmTimer = new QTimer(this);
