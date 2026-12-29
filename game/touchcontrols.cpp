@@ -140,7 +140,8 @@ bool TouchControls::handleWindowEvent(QEvent *e)
             } else if (length(pos - ui.base) <= ui.radius * 1.35) {
                 if (stickId < 0)
                     stickId = id;
-            } else if (lookId < 0) {
+            } else if (lookId < 0 && point.position().x() >= window()->width() / 3.0) {
+                // 按落指位置分区，滑过分界线时不切换手势。
                 lookId = id;
                 lastLook = lookPos(pos);
             }

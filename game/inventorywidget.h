@@ -1,6 +1,7 @@
 #pragma once
 
 #include "item.h"
+#include <QElapsedTimer>
 #include <QWidget>
 
 class ItemDatabase;
@@ -67,6 +68,7 @@ private:
     int m_selection = -1;
     QPoint m_dragStartPos;
     int m_dragSlot = -1;
+    QElapsedTimer m_lastTap;
 
     bool eventFilter(QObject *watched, QEvent *event) override;
     int itemIndexForSlot(int slot) const { return m_page * SlotCount + slot; }

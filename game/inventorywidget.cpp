@@ -72,10 +72,22 @@ InventoryWidget::InventoryWidget(ItemDatabase &db, QWidget *parent)
         slot->setAutoRaise(false);
         slot->setToolButtonStyle(Qt::ToolButtonIconOnly);
         connect(slot, &QToolButton::clicked, this, [this, i] {
-            if (itemIndexForSlot(i) < m_items.size()) {
-                setSelection(i);
-                emit selectionChanged();
+            if (itemIndexForSlot(i) >= m_items.size()) {
+                m_lastTap.invalidate();
+                return;
             }
+            // 用松手后的完整点击判定双击，第二次按下仍然可以拖动道具。
+            if (usesTouchControls()) {
+                if (m_selection == i && m_lastTap.isValid()
+                    && m_lastTap.elapsed() < QApplication::doubleClickInterval()) {
+                    m_lastTap.invalidate();
+                    emit inspectRequested();
+                    return;
+                }
+                m_lastTap.start();
+            }
+            setSelection(i);
+            emit selectionChanged();
         });
         slot->installEventFilter(this);
         m_slots[i] = slot;
@@ -83,20 +95,7 @@ InventoryWidget::InventoryWidget(ItemDatabase &db, QWidget *parent)
     }
     root->addWidget(gridWidget);
 
-#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
-    if (usesTouchControls()) {
-        auto *hint = new QToolButton(this);
-        hint->setText(QStringLiteral("查看物品"));
-        hint->setFocusPolicy(Qt::NoFocus);
-        hint->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        hint->setFixedHeight(32);
-        hint->setStyleSheet("QToolButton { color: #ededf4; background: #292932; border-radius: 4px; }"
-                            "QToolButton:pressed { background: #474757; }");
-        connect(hint, &QToolButton::clicked, this, &InventoryWidget::inspectRequested);
-        root->addWidget(hint);
-    } else
-#endif
-    {
+    if (!usesTouchControls()) {
         auto *hint = new QLabel(QStringLiteral("Q/E 切换 · R 查看"), this);
         hint->setObjectName("invHint");
         hint->setTextFormat(Qt::PlainText);
@@ -135,7 +134,8 @@ bool InventoryWidget::eventFilter(QObject *watched, QEvent *event)
     if (slot < 0)
         return QWidget::eventFilter(watched, event);
 
-    if (event->type() == QEvent::MouseButtonPress) {
+    if (event->type() == QEvent::MouseButtonPress
+        || (usesTouchControls() && event->type() == QEvent::MouseButtonDblClick)) {
         auto *mouse = static_cast<QMouseEvent *>(event);
         if (mouse->button() == Qt::LeftButton) {
             const int itemIndex = itemIndexForSlot(slot);
@@ -155,6 +155,7 @@ bool InventoryWidget::eventFilter(QObject *watched, QEvent *event)
                 if (itemIndex >= 0 && itemIndex < m_items.size()) {
                     const InventorySlot item = m_items[itemIndex];
                     m_dragSlot = -1;
+                    m_lastTap.invalidate();
                     if (auto *button = qobject_cast<QToolButton *>(watched))
                         button->setDown(false);
                     // exec 会进入 Qt 的拖放事件循环；游戏渲染由定时器继续驱动。
@@ -237,6 +238,7 @@ void InventoryWidget::setPage(int page)
     page = std::clamp(page, 0, PageCount - 1);
     m_page = page;
     m_dragSlot = -1;
+    m_lastTap.invalidate();
     if (m_selection >= 0 && itemIndexForSlot(m_selection) >= m_items.size())
         m_selection = -1;
     refreshPage();
