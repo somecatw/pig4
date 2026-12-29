@@ -6,6 +6,9 @@
 #endif
 
 #include <QApplication>
+#ifdef Q_OS_WIN
+#include <QIcon>
+#endif
 #ifdef PIG4_FRAME_PROBE
 #include "dev/frameprobe.h"
 #endif
@@ -22,6 +25,9 @@ int main(int argc, char *argv[])
     FrameProbe::Application a(argc, argv);
 #else
     QApplication a(argc, argv);
+#endif
+#ifdef Q_OS_WIN
+    a.setWindowIcon(QIcon(QStringLiteral(":/pig4.ico")));
 #endif
 #ifdef Q_OS_WASM
     const int font = QFontDatabase::addApplicationFont("/assets/fonts/NotoSansSC.ttf");

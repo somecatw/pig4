@@ -250,12 +250,15 @@ if(ANDROID)
     file(READ "${manifest}" manifest_xml)
     # The test build only reads embedded assets and writes private app data.
     string(REPLACE "<!-- %%INSERT_PERMISSIONS -->" "" manifest_xml "${manifest_xml}")
-    string(REPLACE "<application" "<application android:appCategory=\"game\""
+    string(REPLACE "-- %%INSERT_APP_NAME%% --" "泞之翼 2" manifest_xml "${manifest_xml}")
+    string(REPLACE "<application" "<application android:appCategory=\"game\" android:icon=\"@mipmap/pig4\""
                    manifest_xml "${manifest_xml}")
     string(REPLACE "android:screenOrientation=\"unspecified\""
                    "android:screenOrientation=\"sensorLandscape\"" manifest_xml "${manifest_xml}")
     set(package_dir "${CMAKE_CURRENT_BINARY_DIR}/android-package")
     file(CONFIGURE OUTPUT "${package_dir}/AndroidManifest.xml" CONTENT "${manifest_xml}" @ONLY)
+    configure_file(assets/icon/adaptive.xml "${package_dir}/res/mipmap-anydpi-v26/pig4.xml" COPYONLY)
+    configure_file(assets/icon/legacy.png "${package_dir}/res/mipmap-xxxhdpi/pig4.png" COPYONLY)
     set_target_properties(pig4 PROPERTIES
         QT_ANDROID_PACKAGE_NAME "org.pig4.armtest"
         QT_ANDROID_PACKAGE_SOURCE_DIR "${package_dir}"
@@ -288,6 +291,9 @@ else()
 endif()
 
 if(WIN32)
+    target_sources(pig4 PRIVATE assets/icon/pig4.rc assets/icon/pig4.qrc)
+    set_property(SOURCE assets/icon/pig4.rc APPEND PROPERTY OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/pig4.ico")
     if(NOT PIG4_WINDOWS_CONSOLE)
         set_target_properties(pig4 PROPERTIES WIN32_EXECUTABLE TRUE)
     elseif(MINGW)
