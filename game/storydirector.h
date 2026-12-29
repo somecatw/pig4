@@ -102,6 +102,7 @@ private:
                          const QString &action);
 
     void checkLockerElectricHazard();
+    bool checkNorthStairs();
 
     Context m_ctx;
     Door *m_pendingDoor = nullptr;

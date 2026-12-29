@@ -274,6 +274,8 @@ void StoryDirector::checkPlayerTriggers()
         return;
     if (m_ctx.gameActive && !m_ctx.gameActive())
         return;
+    if (checkNorthStairs())
+        return;
     checkLockerElectricHazard();
     for (const auto &trigger : m_ctx.roomManager->building().storyTriggers) {
         if (!trigger.visibleMarker.isEmpty() && tryFireTrigger(trigger))

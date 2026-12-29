@@ -2,6 +2,7 @@
 
 #include "door.h"
 #include "overlayui.h"
+#include "playercontroller.h"
 #include "puzzle/views/gas/gaspuzzle.h"
 #include "roommanager.h"
 #include "worldstate.h"
@@ -50,15 +51,22 @@ public:
 
     Request onPassage(const QString &from, const QString &to, WorldState &world) const override
     {
-        // 从五北下楼是安全的。只在跨入时判定，避免背包变化或读档时补触发。
-        if (to == "room_4ncorridor" && from != "room_5ncorridor" && !hasLight(world))
-            return {"module_1", "ending.fall"};
-        return {};
+        if (to != "room_4ncorridor" || hasLight(world))
+            return {};
+        // 大步跨过楼梯口时也只劝返，不触发坠落。
+        if (from == "room_5ncorridor")
+            return {"module_stairs", {}};
+        return {"module_1", "ending.fall"};
     }
 
 private:
     void compose(const QString &module, StorySequence &s) const override
     {
+        if (module == "module_stairs") {
+            s.say(protagonist(m_world), "下面太黑了……还是先装好手电筒再下去吧。");
+            s.teleport({510, 18.86f, -166}, {522, 12, -166}, "room_5ncorridor");
+            return;
+        }
         if (module != "module_1")
             return;
         const QString who = protagonist(m_world);
@@ -139,6 +147,20 @@ std::unique_ptr<StoryPlot> createFallPlot(const WorldState *world)
 std::unique_ptr<StoryPlot> createGasPlot(RoomManager *rooms, const WorldState *world)
 {
     return std::make_unique<GasPlot>(rooms, world);
+}
+
+bool StoryDirector::checkNorthStairs()
+{
+    if (!m_ctx.currentRoom || m_ctx.currentRoom() != QLatin1String("room_5ncorridor")
+        || !m_ctx.playerEye || m_ctx.roomManager->floorsRotated() || !m_ctx.world)
+        return false;
+    // 上六楼和下四楼的楼梯在同一位置，脚底降到五北地板下才劝返。
+    const Room *room = m_ctx.roomManager->room(QStringLiteral("room_5ncorridor"));
+    const float floorY = m_ctx.roomManager->roomSourceToWorld(room, {0, 0, 0}).y;
+    if (m_ctx.playerEye().y + PlayerController::EyeHeight <= floorY || hasLight(*m_ctx.world))
+        return false;
+    playRequest(QStringLiteral("_1_Fall:module_stairs"));
+    return true;
 }
 
 bool StoryDirector::confirmDangerousDoor(Door *door)
