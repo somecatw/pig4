@@ -187,7 +187,7 @@ void Stage3D::updateFramePipelined(){
         clearRenderBuffer();
         textureStreamer.pumpMainThread();
         const CameraInfo cam = activeCam->camInfo;
-        submitObjects(root, Frustum::fromCamera(cam));
+        submitObjects(cam);
         if (m_pipeline->dispatch(cam)) {
             if (frameStat.fps > 0)
                 avgRenderTime = 1e6 / frameStat.fps;
@@ -229,7 +229,7 @@ void Stage3D::updateFrameSync(){
     // 在并行渲染线程启动前完成后台已解码贴图的 O(1) swap 交接。
     textureStreamer.pumpMainThread();
     if(activeCam != nullptr){
-        submitObjects(root, Frustum::fromCamera(activeCam->camInfo));
+        submitObjects(activeCam->camInfo);
         int pw = activeCam->camInfo.width * tileSize;
         int ph = activeCam->camInfo.height * tileSize;
         if(frameBuffer.isNull() || pw != frameBuffer.width() || ph != frameBuffer.height()){
@@ -304,7 +304,7 @@ void Stage3D::renderSceneFrame(uint64_t *submitNs, uint64_t *drawNs){
         if(drawNs) *drawNs = 0;
         return;
     }
-    submitObjects(root, Frustum::fromCamera(activeCam->camInfo));
+    submitObjects(activeCam->camInfo);
     const int pw = activeCam->camInfo.width * tileSize;
     const int ph = activeCam->camInfo.height * tileSize;
     if(frameBuffer.isNull() || pw != frameBuffer.width() || ph != frameBuffer.height()){
@@ -420,16 +420,51 @@ void Stage3D::updateObjects(GameObject *rt, const Transform &curr, bool ignoreFl
         updateObjects(child, ttfa, ignoreFlag || child->modified);
     }
 }
-void Stage3D::submitObjects(GameObject *rt, const Frustum &frustum) const{
-    if(rt == nullptr) return;
-    for(GameObject *child: rt->children()){
-        if (!child->isRenderVisible())
-            continue;
-        // 只跳过这一个对象自己的提交，子树照常遍历。
-        if(!child->culledBy(frustum))
-            child->submitForRender();
-        submitObjects(child, frustum);
+void Stage3D::submitObjects(const CameraInfo &camera){
+    m_occlusionStats = {};
+    const Frustum frustum = Frustum::fromCamera(camera);
+    auto collect = [&](auto &self, GameObject *parent) -> void {
+        for(GameObject *child : parent->children()){
+            if(!child->isRenderVisible()) continue;
+            if(!child->culledBy(frustum)){
+                if(m_occlusionEnabled)
+                    m_candidates.push_back({child, qobject_cast<MeshActor *>(child)});
+                else
+                    child->submitForRender();
+            }
+            self(self, child); // 父节点的包围盒并不包含子树。
+        }
+    };
+    collect(collect, root);
+    if(!m_occlusionEnabled) return;
+
+    const auto start = chrono::steady_clock::now();
+    m_occlusion.clear(camera);
+    for(const auto &item : m_candidates){
+        auto *a = item.mesh;
+        if(a && a->isStatic && OcclusionBuffer::isOccluder(a->worldBounds(), a->mesh, a->shaderConfigOverride)){
+            m_occlusion.submit(a->mesh, a->shaderConfigOverride);
+            ++m_occlusionStats.occluders;
+        }
     }
+    if(m_occlusionStats.occluders){
+        for(auto &item : m_candidates){
+            auto *a = item.mesh;
+            if(!a || a->mesh.triangles.empty()) continue;
+            ++m_occlusionStats.tested;
+            if(m_occlusion.occluded(a->worldBounds())){
+                ++m_occlusionStats.skipped;
+                m_occlusionStats.trianglesSkipped += int(a->mesh.triangles.size());
+                item.object = nullptr;
+            }
+        }
+    }
+    m_occlusionStats.elapsedNs = chrono::duration_cast<chrono::nanoseconds>(
+        chrono::steady_clock::now() - start).count();
+    // 保留原始提交顺序，不让后台 drawFrame 访问场景对象。
+    for(const auto &item : m_candidates)
+        if(item.object) item.object->submitForRender();
+    m_candidates.clear();
 }
 
 SceneRayHit Stage3D::raytestMesh(MeshActor *actor, const Ray &ray)const{

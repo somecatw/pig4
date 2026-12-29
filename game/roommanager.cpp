@@ -69,14 +69,6 @@ static void roomCellRange(const RoomDef &def,
     row1 = row0 + std::max(1, int(std::ceil(def.span[1])));
 }
 
-static bool roomsShareRowOrCol(const RoomDef &a, const RoomDef &b)
-{
-    int ac0, ac1, ar0, ar1, bc0, bc1, br0, br1;
-    roomCellRange(a, ac0, ac1, ar0, ar1);
-    roomCellRange(b, bc0, bc1, br0, br1);
-    return (ac0 < bc1 && bc0 < ac1) || (ar0 < br1 && br0 < ar1);
-}
-
 static bool roomCellsManhattanAdjacent(const RoomDef &a, const RoomDef &b)
 {
     int ac0, ac1, ar0, ar1, bc0, bc1, br0, br1;
@@ -641,10 +633,87 @@ Room *RoomManager::roomAt(const Vec3 &worldPos) const
     return nullptr;
 }
 
+void RoomManager::buildRenderGraph()
+{
+    m_renderGraph.clear();
+    int doorCount = 0;
+    for (Door *door : m_doorSystem.doors()) {
+        const QString &from = door->roomId();
+        QString to;
+        if (const PortalDef *portal = portalFor(room(from), door->markerId())) {
+            to = portal->toRoom;
+        } else if (door->hasColliderVolume()) {
+            // 用固定门洞的法线探测两侧，不能用旋转中的门板。楼层整体旋转不改变同层连接。
+            const Transform &opening = door->colliderTransform();
+            const Vec3 offset = opening.rotation.row(2) * (5.f * m_def.scale);
+            const Room *a = roomAt(opening.translation - offset);
+            const Room *b = roomAt(opening.translation + offset);
+            if (!a || !b || a == b || a->def.cell[2] != b->def.cell[2])
+                continue; // 电梯、房内门、对侧未建模的门
+            if (a->def.id == from) to = b->def.id;
+            if (b->def.id == from) to = a->def.id;
+        }
+        if (to == from || !room(to)) continue;
+        m_renderGraph[from].append({to, door});
+        m_renderGraph[to].append({from, door});
+        ++doorCount;
+        // 读档会连续恢复多道门。只标脏，下一次提交前统一更新，不打断剧情机位。
+        QObject::connect(door, &Door::stateChanged, door, [this] { m_renderRoomsDirty = true; });
+    }
+    for (int i = 0; i < m_def.verticalLinks.size(); ++i) {
+        const auto &link = m_def.verticalLinks.at(i);
+        if (!room(link.upper) || !room(link.lower)) continue;
+        m_renderGraph[link.lower].append({link.upper, nullptr, i});
+        m_renderGraph[link.upper].append({link.lower, nullptr, i});
+    }
+    qDebug() << "room graph: door/window links" << doorCount << "stairs" << m_def.verticalLinks.size();
+}
+
+QSet<QString> RoomManager::reachableRenderRooms(const QString &start) const
+{
+    auto blocked = [this](const QString &id, const QString &marker) {
+        if (marker.isEmpty()) return false;
+        for (const auto &b : m_blockers)
+            if (b.room->def.id == id && b.marker == marker) return b.enabled;
+        return false;
+    };
+    QSet<QString> seen{start};
+    QStringList frontier{start};
+    for (int hop = 0; hop < 2 && !frontier.isEmpty(); ++hop) {
+        QStringList next;
+        for (const QString &id : std::as_const(frontier)) {
+            const auto it = m_renderGraph.constFind(id);
+            if (it == m_renderGraph.cend()) continue;
+            for (const RenderLink &edge : it.value()) {
+                if (seen.contains(edge.to)) continue;
+                if (edge.door) {
+                    if (edge.door->isLocked() && edge.door->leafClosed()) continue;
+                } else {
+                    const auto &link = m_def.verticalLinks.at(edge.stairIndex);
+                    if (!linkActive(link) || blocked(link.lower, link.lowerBlocker)
+                        || blocked(link.upper, link.upperBlocker)) continue;
+                }
+                seen.insert(edge.to);
+                next.append(edge.to);
+            }
+        }
+        frontier = std::move(next);
+    }
+    return seen;
+}
+
+void RoomManager::refreshRenderRoomsIfNeeded()
+{
+    if (m_renderRoomsDirty && !m_renderRoomId.isEmpty())
+        updateRenderRooms(m_renderRoomId);
+}
+
 void RoomManager::updateRenderRooms(const QString &currentRoomId)
 {
-    if (m_renderRoomId == currentRoomId)
+    const bool moved = m_renderRoomId != currentRoomId;
+    if (!moved && !m_renderRoomsDirty)
         return;
+    m_renderRoomsDirty = false;
     m_renderRoomId = currentRoomId;
 
     Room *current = room(currentRoomId);
@@ -662,29 +731,14 @@ void RoomManager::updateRenderRooms(const QString &currentRoomId)
         return;
     }
 
-    QSet<QString> visible;
-    visible.insert(current->def.id);
-    const RoomDef &currentDef = current->def;
-    for (Room *room : m_roomOrder) {
-        if (room == current)
-            continue;
-        if (room->def.cell[2] != currentDef.cell[2])
-            continue;
-        if (roomsShareRowOrCol(room->def, currentDef))
-            visible.insert(room->def.id);
-    }
-
-    for (const VerticalLinkDef &link : m_def.verticalLinks) {
-        if (!linkActive(link))
-            continue;
-        if (link.lower == current->def.id)
-            visible.insert(link.upper);
-        else if (link.upper == current->def.id)
-            visible.insert(link.lower);
-    }
-
+    const QSet<QString> visible = reachableRenderRooms(current->def.id);
     const QSet<QString> boundaries = boundaryRoomsFor(visible);
-    m_prefetchRooms = boundaries - visible;
+    const QSet<QString> prefetch = boundaries - visible;
+    if (!moved && m_prefetchRooms == prefetch && visible.size() == m_renderRoomIds.size()
+        && std::all_of(m_renderRoomIds.cbegin(), m_renderRoomIds.cend(),
+                       [&](const QString &id) { return visible.contains(id); }))
+        return;
+    m_prefetchRooms = prefetch;
     m_renderRoomIds.clear();
     for (Room *room : m_roomOrder) {
         const bool enabled = visible.contains(room->def.id);
@@ -694,7 +748,7 @@ void RoomManager::updateRenderRooms(const QString &currentRoomId)
             m_renderRoomIds.push_back(room->def.id);
     }
     qDebug() << "render rooms for" << currentRoomId << ":" << m_renderRoomIds;
-    syncTextureStreaming(true);
+    syncTextureStreaming(moved);
 }
 
 // 门和挡板只从实际提交的房间扩展一跳。上下层即使位置重合，也必须有有效楼梯。
@@ -785,6 +839,8 @@ void RoomManager::syncTextureStreaming(bool syncCurrentRoom)
     };
 
     // 当前房间排最前，保证优先解码。
+    if (m_stage && syncCurrentRoom)
+        m_stage->waitForRenderIdle();
     if (Room *cur = room(m_renderRoomId)) {
         if (syncCurrentRoom && !cur->streamableMaterialIds.isEmpty())
             textureStreamer.ensureLoadedSync(cur->streamableMaterialIds);
@@ -801,6 +857,16 @@ void RoomManager::syncTextureStreaming(bool syncCurrentRoom)
             collectRoomMats(id, nullptr);
     }
 
+    // Android 可能还在渲染上一帧。定期检查只有实际淘汰材质时才需要等待。
+    if (m_stage && !syncCurrentRoom) {
+        const auto &materials = assetManager.getMaterials();
+        for (int i = 0; i < int(materials.size()); ++i) {
+            if (materials[i].streamable && materials[i].resident && !keepMats.contains(i)) {
+                m_stage->waitForRenderIdle();
+                break;
+            }
+        }
+    }
     textureStreamer.updateResidentSet(highMats, prefetchMats, keepMats);
 }
 
@@ -888,12 +954,9 @@ bool RoomManager::linkActive(const VerticalLinkDef &link) const
 // 垂直连接的开关会改变渲染/碰撞房间集合，清掉缓存后按当前房间重算。
 void RoomManager::refreshRoomSets()
 {
-    const QString renderId = m_renderRoomId;
+    m_renderRoomsDirty = true;
     const QString collisionId = m_collisionRoomId;
-    m_renderRoomId.clear();
     m_collisionRoomId.clear();
-    if (!renderId.isEmpty())
-        updateRenderRooms(renderId);
     if (!collisionId.isEmpty())
         updateCollisionRooms(collisionId);
 }
@@ -1322,6 +1385,8 @@ bool RoomManager::setBlockerEnabled(const QString &roomId,
             blocker.root->setRenderVisible(enabled);
         if (m_stage != nullptr && blocker.colliderId >= 0)
             m_stage->setDynamicColliderEnabled(blocker.colliderId, enabled);
+        if (blocker.enabled != enabled)
+            m_renderRoomsDirty = true;
         blocker.enabled = enabled;
         qDebug() << "blocker" << (enabled ? "enabled" : "disabled")
                  << roomId << marker;
@@ -1667,6 +1732,7 @@ bool RoomManager::loadBuilding(const QString &path)
 
     for (const LockDef &lock : m_def.locks)
         m_doorSystem.applyLock(lock);
+    buildRenderGraph();
     m_doorSystem.bindStates(m_def.doorStates);
     bindConnections();
     bindLinkEvents();

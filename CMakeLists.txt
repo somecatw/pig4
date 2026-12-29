@@ -47,11 +47,12 @@ set(PIG4_SOURCES
     engine/mathbase.h
     engine/transform.h engine/transform.cpp
     engine/structures.h
+    engine/occlusionbuffer.h engine/occlusionbuffer.cpp
     engine/render.h engine/render.cpp
     engine/parallel_render.h engine/parallel_render.cpp
     engine/shaders.h
     engine/shader_interface.h engine/span_simd.h
-    engine/simd.h engine/simd_clang.h
+    engine/simd.h engine/simd_clang.h engine/simd_msvc.h
     engine/assetmanager.h engine/assetmanager.cpp
     engine/texturestreamer.h engine/texturestreamer.cpp
     engine/gameobject.h engine/gameobject.cpp

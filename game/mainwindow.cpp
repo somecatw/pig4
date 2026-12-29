@@ -2293,6 +2293,8 @@ void MainWindow::updateSceneShake()
 
 void MainWindow::updateFrame()
 {
+    if (roomManager)
+        roomManager->refreshRenderRoomsIfNeeded();
 #ifdef Q_OS_ANDROID
     MainThreadCpuScope cpuTick(mainCpuMs);
 #endif

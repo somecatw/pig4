@@ -195,6 +195,11 @@ QPair<QString, QString> buildDebugOverlayColumns(const DebugOverlaySnapshot &sna
             .arg(frameStat.tcnt)
             .arg(frameStat.tileFragmentSum)
             .arg(frameStat.pixelIterated.load(std::memory_order_relaxed));
+        if(snap.stage->occlusionEnabled()){
+            const auto &o = snap.stage->occlusionStats();
+            left << QStringLiteral("Occlusion %1 us · %2 occluders · culled %3/%4 meshes (%5 T)")
+                .arg(o.elapsedNs / 1000).arg(o.occluders).arg(o.skipped).arg(o.tested).arg(o.trianglesSkipped);
+        }
         left << QStringLiteral("Stages (us): clip %1 · proj %2 · frag %3 · bin %4 · tile %5")
             .arg(QString::number(clipUs, 'f', 0),
                  QString::number(projUs, 'f', 0),

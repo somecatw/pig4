@@ -83,7 +83,7 @@ void MeshActor::setMesh(const Mesh &m){
     m_boundsDirty = true;
 }
 
-bool MeshActor::culledBy(const Frustum &frustum){
+const BBox3D &MeshActor::worldBounds(){
     if(m_boundsDirty){
         BBox3D box;
         for(const Vertex &v : mesh.vertices){
@@ -97,8 +97,11 @@ bool MeshActor::culledBy(const Frustum &frustum){
         m_bounds = box;
         m_boundsDirty = false;
     }
-    if(mesh.vertices.empty()) return false;
-    return frustum.culls(m_bounds);
+    return m_bounds;
+}
+
+bool MeshActor::culledBy(const Frustum &frustum){
+    return !mesh.vertices.empty() && frustum.culls(worldBounds());
 }
 
 void MeshActor::submitForRender(){

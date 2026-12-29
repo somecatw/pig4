@@ -40,6 +40,10 @@ public:
     DoorState state() const { return m_state; }
     bool isLocked() const { return m_state == DoorState::Locked; }
     bool isOpen() const { return m_state == DoorState::Open; }
+    // 剧情反锁时锁状态先变，门板可能还在合拢。
+    bool leafClosed() const {
+        return m_motion == DoorMotion::Slide ? m_slideT < 1e-4f : std::abs(angle - closedAngle) < 1e-4f;
+    }
 
     // 剧情/交互层状态：0=锁定，1=未锁定，2+=配置表里的自定义状态。
     // 它和物理门板状态（Locked/Closed/Open）分开，避免往 DoorState 里

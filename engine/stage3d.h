@@ -6,6 +6,7 @@
 #include <QWidget>
 #include "assetmanager.h"
 #include "gameobject.h"
+#include "occlusionbuffer.h"
 #include "raytest.h"
 #include <memory>
 #include <set>
@@ -96,6 +97,16 @@ public:
     int materialCount() const { return int(assetManager.getMaterials().size()); }
     int dynamicColliderCount() const { return dynamicColliders.size(); }
     QSize renderSize() const { return frameBuffer.size(); }
+    void setOcclusionEnabled(bool enabled) { m_occlusionEnabled = enabled; }
+    bool occlusionEnabled() const { return m_occlusionEnabled; }
+    struct OcclusionStats {
+        int occluders = 0;
+        int tested = 0;
+        int skipped = 0;
+        int trianglesSkipped = 0;
+        uint64_t elapsedNs = 0;
+    };
+    const OcclusionStats &occlusionStats() const { return m_occlusionStats; }
 
 protected:
     void paintEvent(QPaintEvent *evt) override;
@@ -108,7 +119,12 @@ private:
     std::vector<double> frameTimes;
     void updateAnimations(GameObject *rt, float dt) const;
     void updateObjects(GameObject *rt, const Transform &c, bool ignoreFlag=false) const;
-    void submitObjects(GameObject *rt, const Frustum &frustum) const;
+    void submitObjects(const CameraInfo &camera);
+    bool m_occlusionEnabled = qgetenv("PIG4_OCCLUSION") != "0";
+    OcclusionStats m_occlusionStats;
+    OcclusionBuffer m_occlusion;
+    struct Candidate { GameObject *object; MeshActor *mesh; };
+    std::vector<Candidate> m_candidates;
 
     // AssetManager assetManager;
     RaytestManager raytestManager;

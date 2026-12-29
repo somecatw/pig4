@@ -179,6 +179,8 @@ void Door::tick(float dt)
 
         const Vec3 pos = m_slideClosed + (m_slideOpen - m_slideClosed) * m_slideT;
         setTransform({pos, m_slideRotation});
+        if (isLocked() && leafClosed())
+            emit stateChanged();
         return;
     }
 
@@ -193,6 +195,8 @@ void Door::tick(float dt)
 
     setTransform(Transform::rotateAroundAxis({0, 1, 0}, baseYaw + angle) *
                  Transform::translate(hingePos));
+    if (isLocked() && leafClosed())
+        emit stateChanged();
 }
 
 void Door::setColliderVolume(const Transform &worldTransform, const Vec3 &halfSize)

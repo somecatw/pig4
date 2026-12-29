@@ -168,6 +168,7 @@ public:
     void updatePosition(const Transform &t) override;
     void submitForRender() override;
     bool culledBy(const Frustum &frustum) override;
+    const BBox3D &worldBounds();
     // mesh 是公开可写的；直接替换必须走这里，否则缓存的 AABB 会过期。
     void setMesh(const Mesh &m);
     void setScale(float s);

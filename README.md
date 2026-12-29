@@ -58,6 +58,10 @@ MSVC 的 `/showIncludes` 前缀会按当前控制台代码页输出 GBK 或 UTF-
 
 无界面测试时可用 `PIG4_DEBUG_OVERLAY=1` 在启动时直接展开叠层。
 
+默认在视锥测试后用大型静态网格做遮挡剔除。F3 的 `Occlusion` 行显示深度表构建和查询耗时、
+遮挡物数量、跳过的网格数 / 测试网格数，以及省去的三角形数（近裁剪前）。
+启动时设置 `PIG4_OCCLUSION=0` 可以关闭此步骤做对照。
+
 对话条和准星提示支持 Qt 的 rich text 子集（`QLabel` / `QTextDocument`），
 可以直接写颜色标签，例如：
 

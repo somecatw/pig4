@@ -61,9 +61,9 @@ public:
                              float maxDist, Vec3 *hitNormal = nullptr);
     Room *roomAt(const Vec3 &worldPos) const;
 
-    // L2：只提交当前房间、同层同 col/row 的房间，以及 verticalLinks 的
-    // 另一侧。静态 BVH 和资源仍然全部常驻。
+    // L2：以当前镜头房间为根，沿未锁的门窗和畅通的楼梯扩展两跳。
     void updateRenderRooms(const QString &currentRoomId);
+    void refreshRenderRoomsIfNeeded();
     QStringList renderRoomIds() const { return m_renderRoomIds; }
     // 低频周期触发：让离开超过防抖冷却时间的远端房间按 LRU 卸载贴图。
     void tickTextureStreaming();
@@ -120,6 +120,8 @@ private:
                        const BlockerDef &def);
     InteractTarget &ensureInteractTarget(Room *room, const QString &id);
     bool computeBounds(Room *room);
+    void buildRenderGraph();
+    QSet<QString> reachableRenderRooms(const QString &start) const;
     QSet<QString> boundaryRoomsFor(const QSet<QString> &submitted) const;
     void syncTextureStreaming(bool syncCurrentRoom);
     void rebuildStaticBVH(Room *room);
@@ -150,6 +152,13 @@ private:
     bool m_floorsRotated = false;
     QHash<QString, Room*> m_rooms;
     QList<Room*> m_roomOrder;
+    struct RenderLink {
+        QString to;
+        Door *door = nullptr;
+        int stairIndex = -1;
+    };
+    QHash<QString, QList<RenderLink>> m_renderGraph;
+    bool m_renderRoomsDirty = true;
     QString m_renderRoomId;
     QStringList m_renderRoomIds;
     QSet<QString> m_prefetchRooms;

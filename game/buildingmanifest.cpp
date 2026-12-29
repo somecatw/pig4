@@ -67,6 +67,8 @@ BuildingDef BuildingManifest::load(const QString &path)
         VerticalLinkDef link;
         link.lower = o.value("lower").toString();
         link.upper = o.value("upper").toString();
+        link.lowerBlocker = o.value("lowerBlocker").toString();
+        link.upperBlocker = o.value("upperBlocker").toString();
         link.enableEvent = o.value("enableEvent").toString();
         link.disableEvent = o.value("disableEvent").toString();
         link.initiallyActive = o.value("initiallyActive").toBool();

@@ -57,12 +57,14 @@ struct PortalDef
 };
 
 // 楼梯/楼板开口等非 grid 直线关系的上下房间连接。
-// 渲染集合在任一端都会包含另一端；没有配置就完全不做垂直扩展。
+// 楼梯对齐时参与碰撞和边界提交，实际有挡板时不穿过该边扩展房间渲染集。
 // 带开关事件的连接默认不通，初始对齐的楼梯可指定 initiallyActive。
 struct VerticalLinkDef
 {
     QString lower;
     QString upper;
+    QString lowerBlocker;
+    QString upperBlocker;
     QString enableEvent;
     QString disableEvent;
     bool initiallyActive = false;

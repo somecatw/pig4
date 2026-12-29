@@ -876,6 +876,7 @@
     {
       "lower": "room_2ecorridor",
       "upper": "room_3ecorridor",
+        "lowerBlocker": "2E_stairblock",
       "initiallyActive": true,
       "enableEvent": "cube.reset",
       "disableEvent": "cube.turned"
@@ -887,6 +888,8 @@
     {
       "lower": "room_4ecorridor",
       "upper": "room_5ecorridor",
+        "lowerBlocker": "4E_stairblock",
+        "upperBlocker": "5E_stairblock",
       "initiallyActive": true,
       "enableEvent": "cube.reset",
       "disableEvent": "cube.turned"
@@ -902,6 +905,8 @@
     {
       "lower": "room_4ncorridor",
       "upper": "room_5ncorridor",
+        "lowerBlocker": "4N_stairblock",
+        "upperBlocker": "5N_stairblock",
       "initiallyActive": true,
       "enableEvent": "cube.reset",
       "disableEvent": "cube.turned"
@@ -913,6 +918,7 @@
     {
       "lower": "room_4ecorridor",
       "upper": "room_manager",
+        "upperBlocker": "manager_stairblock",
       "enableEvent": "cube.turned",
       "disableEvent": "cube.reset"
     },

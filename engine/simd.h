@@ -10,5 +10,7 @@
 #define PIG4_SIMD_INLINE [[clang::always_inline]] inline
 #endif
 #elif defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC)
-// TODO: 原生 MSVC x64 在这里接入 simd_msvc.h（SSE2），验证后再启用 PIG4_HAS_SIMD4。
+#include "simd_msvc.h"
+#define PIG4_HAS_SIMD4 1
+#define PIG4_SIMD_INLINE __forceinline
 #endif
