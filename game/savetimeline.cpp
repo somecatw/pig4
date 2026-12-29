@@ -1,8 +1,10 @@
 #include "savetimeline.h"
 #include "inputmode.h"
 
+#include <QApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QFrame>
@@ -15,6 +17,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineF>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -23,6 +26,7 @@
 #include <QSignalBlocker>
 #include <QTabBar>
 #include <QToolButton>
+#include <QTouchEvent>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
@@ -221,6 +225,7 @@ public:
 
     void setThumbnail(const QPixmap &pixmap) { m_thumb = pixmap; }
     void setOnActivate(std::function<void(int)> fn) { m_onActivate = std::move(fn); }
+    void activate() { if (m_onActivate) m_onActivate(m_node.id); }
 
 protected:
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override
@@ -233,7 +238,7 @@ protected:
     void mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event) override
     {
         if (m_onActivate && event->button() == Qt::LeftButton) {
-            m_onActivate(m_node.id);
+            activate();
             event->accept();
             return;
         }
@@ -252,9 +257,10 @@ private:
 class TimelineGraphicsView : public QGraphicsView
 {
 public:
-    explicit TimelineGraphicsView(QWidget *parent)
-        : QGraphicsView(parent)
+    TimelineGraphicsView(QGraphicsScene *scene, QWidget *parent)
+        : QGraphicsView(scene, parent)
     {
+        viewport()->setAttribute(Qt::WA_AcceptTouchEvents);
         setRenderHint(QPainter::Antialiasing, true);
         setRenderHint(QPainter::SmoothPixmapTransform, true);
         setBackgroundBrush(QColor(0x0b, 0x0b, 0x0e));
@@ -270,6 +276,8 @@ public:
 
     void requestFit(const QRectF &rect)
     {
+        m_lastTap.invalidate();
+        m_tapping = false;
         m_fitRect = rect;
         if (isVisible() && viewport()->width() > 80) {
             m_fitPending = false;
@@ -289,21 +297,34 @@ public:
             resetTransform();
             centerOn(rect.center());
         }
+        // 长时间线的全览可能比常规缩放下限还小。
+        m_minZoom = std::min(0.45, transform().m11());
     }
 
 protected:
+    bool viewportEvent(QEvent *event) override
+    {
+        switch (event->type()) {
+        case QEvent::TouchBegin:
+        case QEvent::TouchUpdate:
+        case QEvent::TouchEnd:
+        case QEvent::TouchCancel:
+            event->accept();
+            handleTouch(static_cast<QTouchEvent *>(event));
+            return true;
+        default:
+            return QGraphicsView::viewportEvent(event);
+        }
+    }
+
     void wheelEvent(QWheelEvent *event) override
     {
         if (scene() == nullptr) {
             event->ignore();
             return;
         }
-        const qreal current = transform().m11();
         const qreal factor = std::pow(1.15, event->angleDelta().y() / 120.0);
-        const qreal target = std::clamp(current * factor, 0.45, 2.2);
-        if (qAbs(target - current) < 1e-4)
-            return;
-        scale(target / current, target / current);
+        zoomBy(factor);
         event->accept();
     }
 
@@ -327,8 +348,7 @@ protected:
             const QPoint pos = event->position().toPoint();
             const QPoint delta = pos - m_lastPan;
             m_lastPan = pos;
-            horizontalScrollBar()->setValue(horizontalScrollBar()->value() - delta.x());
-            verticalScrollBar()->setValue(verticalScrollBar()->value() - delta.y());
+            panBy(delta);
             event->accept();
             return;
         }
@@ -359,6 +379,100 @@ protected:
     }
 
 private:
+    void zoomBy(qreal factor)
+    {
+        const qreal current = transform().m11();
+        const qreal target = std::clamp(current * factor, m_minZoom, 2.2);
+        if (!qFuzzyCompare(current, target))
+            scale(target / current, target / current);
+    }
+
+    void panBy(QPoint delta)
+    {
+        horizontalScrollBar()->setValue(horizontalScrollBar()->value() - delta.x());
+        verticalScrollBar()->setValue(verticalScrollBar()->value() - delta.y());
+    }
+
+    void tap(QPoint pos)
+    {
+        auto *node = dynamic_cast<TimelineNodeItem *>(itemAt(pos));
+        if (node && node->isSelected() && m_lastTap.isValid()
+            && m_lastTap.elapsed() < QApplication::doubleClickInterval()
+            && (pos - m_lastTapPos).manhattanLength() < QApplication::startDragDistance()) {
+            m_lastTap.invalidate();
+            node->activate();
+            return;
+        }
+        if (!node || !node->isSelected()) {
+            scene()->clearSelection();
+            if (node) node->setSelected(true);
+        }
+        m_lastTapPos = pos;
+        m_lastTap.start();
+    }
+
+    void handleTouch(const QTouchEvent *event)
+    {
+        // 在抬手时才判定点击，避免捏合的第一指触发选中或双击读档。
+        if (event->type() == QEvent::TouchCancel) {
+            m_tapping = false;
+            m_lastTap.invalidate();
+            return;
+        }
+        if (event->type() == QEvent::TouchEnd) {
+            const bool tapped = m_tapping && event->pointCount() == 1
+                && (event->points().first().position() - m_touchCenter).manhattanLength()
+                    < QApplication::startDragDistance();
+            m_tapping = false;
+            if (tapped)
+                tap(m_touchCenter.toPoint());
+            else
+                m_lastTap.invalidate();
+            return;
+        }
+
+        const QEventPoint *first = nullptr, *second = nullptr;
+        bool changed = event->type() == QEvent::TouchBegin;
+        for (const auto &point : event->points()) {
+            if (point.state() == QEventPoint::State::Released) {
+                changed = true;
+                continue;
+            }
+            if (point.state() == QEventPoint::State::Pressed) changed = true;
+            if (!first) first = &point;
+            else if (!second) second = &point;
+            else changed = true;
+        }
+        if (!first) return;
+        const QLineF fingers(first->position(), second ? second->position() : first->position());
+        const QPointF center = fingers.center();
+        const qreal span = fingers.length();
+        if (changed) {
+            // 增减手指时只重设基准，捏合结束后可直接用剩下的一指拖动。
+            m_tapping = event->type() == QEvent::TouchBegin && !second;
+        } else if (second) {
+            const QPointF anchor = viewportTransform().inverted().map(m_touchCenter);
+            if (m_touchSpan > 1 && span > 1)
+                zoomBy(span / m_touchSpan);
+            panBy(center.toPoint() - mapFromScene(anchor));
+        } else {
+            const QPoint delta = center.toPoint() - m_touchCenter.toPoint();
+            if (m_tapping && delta.manhattanLength() < QApplication::startDragDistance())
+                return;
+            m_tapping = false;
+            panBy(delta);
+        }
+        if (!m_tapping) m_lastTap.invalidate();
+        m_touchCenter = center;
+        m_touchSpan = span;
+    }
+
+    qreal m_minZoom = 0.45;
+    QPointF m_touchCenter;
+    qreal m_touchSpan = 0;
+    bool m_tapping = false;
+    QElapsedTimer m_lastTap;
+    QPoint m_lastTapPos;
     bool m_panning = false;
     QPoint m_lastPan;
     bool m_fitPending = false;
@@ -567,8 +681,7 @@ SaveTimelineView::SaveTimelineView(const QString &currentSlotId, bool inGame,
     root->addWidget(m_emptyHint);
 
     m_scene = new QGraphicsScene(this);
-    m_view = new TimelineGraphicsView(this);
-    m_view->setScene(m_scene);
+    m_view = new TimelineGraphicsView(m_scene, this);
     root->addWidget(m_view, 1);
 
     auto *preview = new QWidget(this);
