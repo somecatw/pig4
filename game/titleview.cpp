@@ -43,7 +43,6 @@ TitleView::TitleView(const QString &cgDirectory, QWidget *parent)
         "  padding: 8px 14px;"
         "}"
         "QPushButton[titleBtn=\"true\"]:hover { color: #ff7050; }"
-        "QPushButton[titleBtn=\"true\"]:disabled { color: rgba(160, 160, 165, 130); }"
         "QLabel#titleNotice {"
         "  color: #ffd15c;"
         "  background-color: rgba(0, 0, 0, 180);"
@@ -73,33 +72,28 @@ TitleView::TitleView(const QString &cgDirectory, QWidget *parent)
     btnRow->setContentsMargins(16, 0, 16, 0);
     btnRow->setSpacing(0);
 
-    auto addMenuBtn = [&](const QString &text, bool enabled, auto handler) {
+    auto addMenuBtn = [&](const QString &text, auto handler) {
         auto *btn = new QPushButton(text, this);
         btn->setProperty("titleBtn", true);
-        btn->setEnabled(enabled);
         btn->setFocusPolicy(Qt::NoFocus);
-        if (enabled)
-            btn->setCursor(Qt::PointingHandCursor);
+        btn->setCursor(Qt::PointingHandCursor);
         connect(btn, &QPushButton::clicked, this, handler);
         btnRow->addWidget(btn);
-        return btn;
     };
 
-    addMenuBtn(QStringLiteral("●新的游戏●"), true, [this] {
+    addMenuBtn(QStringLiteral("●新的游戏●"), [this] {
         emit newGameRequested();
     });
     btnRow->addStretch(1);
-    addMenuBtn(QStringLiteral("●读取进度●"), true, [this] {
+    addMenuBtn(QStringLiteral("●读取进度●"), [this] {
         openTimeline();
     });
     btnRow->addStretch(1);
-    addMenuBtn(QStringLiteral("●成就一览●"), true, [this] {
+    addMenuBtn(QStringLiteral("●成就一览●"), [this] {
         openEndings();
     });
     btnRow->addStretch(1);
-    addMenuBtn(QStringLiteral("●后日谈●"), false, [] {});
-    btnRow->addStretch(1);
-    addMenuBtn(QStringLiteral("●关于改编●"), true, &TitleView::openAbout);
+    addMenuBtn(QStringLiteral("●关于改编●"), &TitleView::openAbout);
 
     root->addLayout(btnRow);
 

@@ -14,7 +14,7 @@ class EndingView;
 
 // 主页面（标题界面）：铺满整个游戏画面容器。
 // 背景为 assets/cg/主界面.jpg，中间为 assets/cg/logo.png，
-// 下方横排：新的游戏 / 读取进度 / 成就一览 / 后日谈 / 关于改编。
+// 下方横排：新的游戏 / 读取进度 / 成就一览 / 关于改编。
 class TitleView : public QWidget
 {
     Q_OBJECT

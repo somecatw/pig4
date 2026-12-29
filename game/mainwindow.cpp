@@ -1623,6 +1623,11 @@ bool MainWindow::event(QEvent *event)
 {
     if (event->type() != QEvent::UpdateRequest)
         return QMainWindow::event(event);
+    // Like Stage3D, include the letterbox margins in the Android backing-store
+    // flush. The title and its subpages don't run the Stage3D frame loop.
+    if (titleView && titleView->isVisible())
+        update();
+
     // Stage3D schedules an asynchronous full-window repaint. Include the widget
     // composition and backing-store flush, but not the wait for the next timer.
     const bool handled = QMainWindow::event(event);
