@@ -1,6 +1,7 @@
 #include "gameui.h"
+#include "inputmode.h"
 #include "dialoguepanel.h"
-#include "itemdrag.h"
+#include "inventorywidget.h"
 #include "map/minimapwidget.h"
 
 #include <QApplication>
@@ -178,7 +179,7 @@ void DebugOverlay::setColumns(const QString &left, const QString &right)
     adjustSize();
 }
 
-GameSidebar::GameSidebar(QWidget *parent)
+GameSidebar::GameSidebar(ItemDatabase &items, QWidget *parent)
     : QWidget(parent)
 {
     setObjectName("gameSidebar");
@@ -213,82 +214,14 @@ GameSidebar::GameSidebar(QWidget *parent)
     mapLayout->setSpacing(0);
     m_miniMap = new MiniMapWidget(map);
 #ifdef Q_OS_ANDROID
-    m_miniMap->installEventFilter(this);
+    if (usesTouchControls())
+        m_miniMap->installEventFilter(this);
 #endif
     mapLayout->addWidget(m_miniMap);
     root->addWidget(map);
 
-    auto *pageRow = new QWidget(this);
-    auto *pageLayout = new QHBoxLayout(pageRow);
-    pageLayout->setContentsMargins(0, 0, 0, 0);
-    pageLayout->setSpacing(2);
-    for (int i = 0; i < PageCount; ++i) {
-        m_pageTabs[i] = new QLabel(QString::number(i + 1), pageRow);
-        m_pageTabs[i]->setObjectName("pageTab");
-        m_pageTabs[i]->setAlignment(Qt::AlignCenter);
-        m_pageTabs[i]->setFixedHeight(22);
-        m_pageTabs[i]->setCursor(Qt::PointingHandCursor);
-        m_pageTabs[i]->setToolTip(QStringLiteral("背包第 %1 页").arg(i + 1));
-        m_pageTabs[i]->installEventFilter(this);
-        pageLayout->addWidget(m_pageTabs[i], 1);
-    }
-    root->addWidget(pageRow);
-
-    m_itemName = new QLabel(this);
-    m_itemName->setObjectName("itemName");
-    m_itemName->setAlignment(Qt::AlignCenter);
-    m_itemName->setFixedHeight(18);
-    root->addWidget(m_itemName);
-
-    auto *gridWidget = new QWidget(this);
-    auto *grid = new QGridLayout(gridWidget);
-    grid->setContentsMargins(0, 0, 0, 0);
-    grid->setHorizontalSpacing(6);
-    grid->setVerticalSpacing(6);
-    grid->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
-
-    for (int i = 0; i < SlotCount; ++i) {
-        auto *slot = new QToolButton(gridWidget);
-        slot->setProperty("invSlot", true);
-        slot->setProperty("selected", false);
-        slot->setFixedSize(80, 80);
-        slot->setIconSize(QSize(72, 72));
-        slot->setFocusPolicy(Qt::NoFocus);
-        slot->setAutoRaise(false);
-        slot->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        connect(slot, &QToolButton::clicked, this, [this, i] {
-            if (itemIndexForSlot(i) < m_items.size()) {
-                setSelection(i);
-                emit slotActivated(i);
-            }
-        });
-        slot->installEventFilter(this);
-        m_slots[i] = slot;
-        grid->addWidget(slot, i / Columns, i % Columns);
-    }
-    root->addWidget(gridWidget);
-
-#ifdef Q_OS_ANDROID
-    auto *hint = new QToolButton(this);
-    hint->setText(QStringLiteral("查看物品"));
-    hint->setFocusPolicy(Qt::NoFocus);
-    hint->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    hint->setFixedHeight(32);
-    hint->setStyleSheet("QToolButton { color: #ededf4; background: #292932; border-radius: 4px; }"
-                        "QToolButton:pressed { background: #474757; }");
-    connect(hint, &QToolButton::clicked, this, &GameSidebar::inspectRequested);
-#else
-    auto *hint = new QLabel(QStringLiteral("Q/E 切换 · R 查看"), this);
-    hint->setObjectName("invHint");
-    hint->setTextFormat(Qt::PlainText);
-    hint->setWordWrap(true);
-    hint->setAlignment(Qt::AlignCenter);
-    hint->setFixedHeight(32);
-#endif
-    root->addWidget(hint);
-
-    root->addStretch(1);
-    setPage(0);
+    m_inventory = new InventoryWidget(items, this);
+    root->addWidget(m_inventory, 1);
 }
 
 bool GameSidebar::eventFilter(QObject *watched, QEvent *event)
@@ -305,114 +238,7 @@ bool GameSidebar::eventFilter(QObject *watched, QEvent *event)
         }
     }
 #endif
-    for (int i = 0; i < PageCount; ++i) {
-        if (m_pageTabs[i] == watched) {
-            if (event->type() == QEvent::MouseButtonPress) {
-                auto *mouse = static_cast<QMouseEvent *>(event);
-                if (mouse->button() == Qt::LeftButton) {
-                    emit pageRequested(i);
-                    return true;
-                }
-            }
-            return QWidget::eventFilter(watched, event);
-        }
-    }
-
-    int slot = -1;
-    for (int i = 0; i < SlotCount; ++i) {
-        if (m_slots[i] == watched) {
-            slot = i;
-            break;
-        }
-    }
-    if (slot < 0)
-        return QWidget::eventFilter(watched, event);
-
-    if (event->type() == QEvent::MouseButtonPress) {
-        auto *mouse = static_cast<QMouseEvent *>(event);
-        if (mouse->button() == Qt::LeftButton) {
-            const int itemIndex = itemIndexForSlot(slot);
-            if (itemIndex >= 0 && itemIndex < m_items.size()) {
-                m_dragSlot = slot;
-                m_dragStartPos = mouse->position().toPoint();
-            } else {
-                m_dragSlot = -1;
-            }
-        }
-    } else if (event->type() == QEvent::MouseMove) {
-        auto *mouse = static_cast<QMouseEvent *>(event);
-        if (m_dragSlot == slot && (mouse->buttons() & Qt::LeftButton)) {
-            const QPoint delta = mouse->position().toPoint() - m_dragStartPos;
-            if (delta.manhattanLength() >= QApplication::startDragDistance()) {
-                const int itemIndex = itemIndexForSlot(slot);
-                if (itemIndex >= 0 && itemIndex < m_items.size()) {
-                    const InventorySlot item = m_items[itemIndex];
-                    m_dragSlot = -1;
-                    if (auto *button = qobject_cast<QToolButton *>(watched))
-                        button->setDown(false);
-                    // exec 会进入 Qt 的拖放事件循环；游戏渲染由定时器继续驱动。
-                    ItemDrag::exec(qobject_cast<QWidget *>(watched), item.id, item.icon);
-                    return true;
-                }
-            }
-        }
-    } else if (event->type() == QEvent::MouseButtonRelease) {
-        if (m_dragSlot == slot)
-            m_dragSlot = -1;
-    }
-
     return QWidget::eventFilter(watched, event);
-}
-
-void GameSidebar::refreshSlot(int slotIndex)
-{
-    if (slotIndex < 0 || slotIndex >= SlotCount)
-        return;
-    QToolButton *slot = m_slots[slotIndex];
-    const int itemIndex = itemIndexForSlot(slotIndex);
-    if (itemIndex >= 0 && itemIndex < m_items.size()) {
-        const InventorySlot &item = m_items[itemIndex];
-        slot->setIcon(QIcon(QPixmap::fromImage(item.icon)));
-        slot->setToolTip(item.name);
-        slot->setAccessibleName(item.name);
-    } else {
-        slot->setIcon(QIcon());
-        slot->setToolTip(QString());
-        slot->setAccessibleName(QString());
-    }
-}
-
-void GameSidebar::refreshPage()
-{
-    for (int i = 0; i < SlotCount; ++i)
-        refreshSlot(i);
-
-    for (int i = 0; i < PageCount; ++i) {
-        QLabel *tab = m_pageTabs[i];
-        tab->setProperty("pageCurrent", i == m_page);
-        tab->style()->unpolish(tab);
-        tab->style()->polish(tab);
-        tab->update();
-    }
-}
-
-void GameSidebar::refreshSelectionStyle()
-{
-    for (int i = 0; i < SlotCount; ++i) {
-        m_slots[i]->setProperty("selected", i == m_selection);
-        m_slots[i]->style()->unpolish(m_slots[i]);
-        m_slots[i]->style()->polish(m_slots[i]);
-        m_slots[i]->update();
-    }
-}
-
-void GameSidebar::refreshSelectionName()
-{
-    const int itemIndex = itemIndexForSlot(m_selection);
-    if (m_selection >= 0 && itemIndex >= 0 && itemIndex < m_items.size())
-        m_itemName->setText(m_items[itemIndex].name);
-    else
-        m_itemName->clear();
 }
 
 void GameSidebar::bindMiniMap(RoomManager *roomManager,
@@ -427,36 +253,4 @@ void GameSidebar::refreshMiniMap()
 {
     if (m_miniMap != nullptr)
         m_miniMap->refresh();
-}
-
-void GameSidebar::setInventory(const QList<InventorySlot> &items)
-{
-    m_items = items;
-    if (m_selection >= 0 && itemIndexForSlot(m_selection) >= m_items.size())
-        m_selection = -1;
-    refreshPage();
-    refreshSelectionStyle();
-    refreshSelectionName();
-}
-
-void GameSidebar::setSelection(int localIndex)
-{
-    if (localIndex < 0 || localIndex >= SlotCount
-        || itemIndexForSlot(localIndex) >= m_items.size())
-        localIndex = -1;
-    m_selection = localIndex;
-    refreshSelectionStyle();
-    refreshSelectionName();
-}
-
-void GameSidebar::setPage(int page)
-{
-    page = std::clamp(page, 0, PageCount - 1);
-    m_page = page;
-    m_dragSlot = -1;
-    if (m_selection >= 0 && itemIndexForSlot(m_selection) >= m_items.size())
-        m_selection = -1;
-    refreshPage();
-    refreshSelectionStyle();
-    refreshSelectionName();
 }

@@ -13,7 +13,6 @@
 #include "gamesettings.h"
 #include "item.h"
 #include "itemdb.h"
-#include "mediapool.h"
 #include "worldstate.h"
 #include "map/mapstate.h"
 #include "playercontroller.h"
@@ -31,23 +30,21 @@ class MainWindow;
 QT_END_NAMESPACE
 
 class DialogueBar;
-class ElevatorSystem;
 class OverlayContent;
 class Puzzle;
 class PuzzleView;
-class ItemDetailView;
 class StageOverlay;
 class StoryDirector;
 class StoryView;
 class SaveController;
-class MapView;
-class OptionsOverlay;
 class AndroidVsync;
 class QStackedWidget;
 class QCloseEvent;
 class CastView;
 class TitleView;
-class SaveTimelineView;
+class GameSession;
+class InventoryWidget;
+class PhotoWidget;
 class DevHooks;
 class TouchControls;
 
@@ -78,6 +75,7 @@ protected:
 private:
     friend class DevHooks;
     friend class SaveController;
+    friend class GameSession;
 
     Ui::MainWindow *ui = nullptr;
     QTimer *timer = nullptr;
@@ -94,6 +92,8 @@ private:
 #ifdef Q_OS_ANDROID
     AndroidCpuAffinity cpuAffinity;
     AndroidFrameHints frameHints;
+#endif
+#ifdef Q_OS_ANDROID
     TouchControls *touchControls = nullptr;
 #endif
     Camera *camera = nullptr;
@@ -105,14 +105,11 @@ private:
     StageOverlay *metaOverlay = nullptr;
     QWidget *topBar = nullptr;
     QWidget *topActions = nullptr;
-    QWidget *photoFlash = nullptr;
+    PhotoWidget *photoWidget = nullptr;
     PuzzleView *activePuzzleView = nullptr;
     Puzzle *activePuzzle = nullptr;
-    ItemDetailView *itemDetailView = nullptr;
+    InventoryWidget *inventory = nullptr;
     StoryView *storyView = nullptr;
-    SaveTimelineView *saveTimelineView = nullptr;
-    MapView *mapView = nullptr;
-    OptionsOverlay *optionsOverlay = nullptr;
     QStackedWidget *rootStack = nullptr;
     TitleView *titleView = nullptr;
     CastView *castView = nullptr;
@@ -127,34 +124,13 @@ private:
     bool m_ignoreNextMove = false;
 
     ItemDatabase itemDb;
-    ItemViewContext itemViewContext;
+    std::unique_ptr<GameSession> session;
+    std::unique_ptr<StoryDirector> createStoryDirector();
     WorldState worldState;
     GameSettings gameSettings;
-    QList<PhotoEntry> photos;
-    QString activeSlotId;
-    // 新游戏开局快照：首次保存时作为时间线的“新建游戏”根节点。
-    bool hasNewGameRoot = false;
-    QJsonObject newGameRootState;
-    QString newGameRootRoom;
-    QDateTime newGameStartedAt;
-    bool autoSavePending = false;
-    bool restoringSave = false;
-    AutoSaveBanner *autoSaveBanner = nullptr;
-    QElapsedTimer runClock;
-    qint64 savedRunMs = 0;
-    bool runLoaded = false;
-    qint64 runTimeMs() const;
-    RoomManager *roomManager = nullptr;
-    ElevatorSystem *elevatorSystem = nullptr;
-    StoryDirector *storyDirector = nullptr;
-    SaveController *saveController = nullptr;
     PlayerController player;
     MapState mapState;
 
-    QString activeItemId;
-    QStringList inventory;
-    int inventoryIndex = 0;
-    int inventoryPage = 0;
     QString currentRoom;
     int hoveredTarget = -1;
     qint64 lastDebugUpdateMs = 0;
@@ -185,11 +161,9 @@ private:
     // 相册与拍照。
     void openAlbum();
     void takePhoto();
-    QStringList livePhotoRefs() const;
 
     // 槽位级笔记；首次存档时把 pending 文件搬进槽位目录。
     void openNotes();
-    void movePendingNotesToSlot(const QString &slotId);
 
     // 准星射线与按 F 交互。
     void updateInteraction();
@@ -203,41 +177,17 @@ private:
     ItemRoomAction selectedRoomAction() const;
     void useItemInRoom();
 
-    // 背包与道具查看/组合。背包只保存 item id。
-    QString selectedItemId() const;
-    void addItem(const QString &id);
-    bool removeItem(const QString &id);
-    void refreshInventoryUi();
-    void cycleInventory(int delta);
-    void selectInventoryPage(int page);
+    // 背包详情使用共用的全屏层。
     void openItemDetail();
     void closeItemDetail();
-    void combineItem(const QString &otherId);
 
     // Puzzle 全屏操作界面与剧情转发。
     void bindPuzzles();
     void openPuzzle(Puzzle *puzzle, const QString &marker = {});
     void closePuzzle();
     void openMap();
-    void closeMap();
     void openOptionsMenu();
-    void closeOptionsMenu();
-    // 统一进入游戏：新游戏重置世界并出生，读档应用时间线节点。
-    enum class GameEntry { NewGame, Load };
-    bool enterGame(GameEntry entry, const QString &slotId = QString(),
-                   int nodeId = 1, QString *errorMessage = nullptr);
-    void resetWorld(bool nextLoop = false);
-
-    // 存档时间线：槽位/节点由 SaveSlotStore 管理；保存/读取在关闭界面后执行。
-    void beginNewGame();
-    void openSaveTimeline();
-    void closeSaveTimeline();
-    enum class SaveKind { Manual, Auto };
-    bool saveToTimeline(QString *errorMessage = nullptr, SaveKind kind = SaveKind::Manual);
-    void requestAutoSave();
-    void flushAutoSave();
-    bool loadTimelineNode(const QString &slotId, int nodeId,
-                          QString *errorMessage = nullptr);
+    void showPanel(OverlayContent *view);
     void playStoryRequest(const QString &request);
 };
 

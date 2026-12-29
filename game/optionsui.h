@@ -6,6 +6,7 @@
 #include "cpuaffinityplan.h"
 #endif
 
+struct GameSettings;
 class QCheckBox;
 class QComboBox;
 class QPushButton;
@@ -18,8 +19,8 @@ class OptionsOverlay : public OverlayContent
 {
     Q_OBJECT
 public:
-    OptionsOverlay(double mouseSensitivity, int fpsLimit, int renderThreads,
-                   QWidget *parent = nullptr);
+    explicit OptionsOverlay(GameSettings &settings, QWidget *parent = nullptr);
+    void overlayDeactivated() override;
     void setDebugInfoChecked(bool enabled);
 #ifdef Q_OS_ANDROID
     void setCpuMode(CpuMode mode);
@@ -41,6 +42,7 @@ protected:
     int backdropOpacity() const override { return 90; }
 
 private:
+    GameSettings &m_settings;
     QCheckBox *m_debugCheck = nullptr;
     QSlider *m_sensitivitySlider = nullptr;
     QLabel *m_sensitivityValue = nullptr;

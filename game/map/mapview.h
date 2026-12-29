@@ -22,6 +22,7 @@ public:
 
 protected:
     bool handleContentKey(QKeyEvent *evt) override;
+    bool hidesSidebar() const override { return true; }
     bool blocksSidebar() const override { return true; }
 
 private:

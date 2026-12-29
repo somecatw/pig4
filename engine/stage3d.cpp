@@ -689,11 +689,17 @@ int Stage3D::staticBVHNodeCount() const
 }
 
 GameObject *Stage3D::loadObj(const QString &path, bool isStatic){
-    GameObject *ret = assetManager.loadOBJ(path, isStatic);
-    if(ret == nullptr) return nullptr;
-    ret->forEach([this](MeshActor *curr){
-        raytestManager.appendMesh(curr->mesh);
-    });
+    return instantiateObj(assetManager.parseOBJ(path, isStatic), isStatic);
+}
+
+GameObject *Stage3D::instantiateObj(const QList<ObjPart> &parts, bool isStatic){
+    if (parts.isEmpty()) return nullptr;
+    auto *ret = new GameObject();
+    for (const ObjPart &part : parts) {
+        auto *actor = new MeshActor(part.meshId, isStatic, ret);
+        actor->setObjectName(part.name);
+        raytestManager.appendMesh(actor->mesh);
+    }
     return ret;
 }
 

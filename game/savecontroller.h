@@ -6,8 +6,7 @@
 
 class MainWindow;
 
-// 采集/恢复一局游戏的全部持久状态。放在独立类里，避免 MainWindow
-// 再长回两千行；MainWindow 只暴露 saveGame/loadGame 两个入口。
+// 负责游戏快照的序列化、兼容旧存档和恢复。时间线及运行时状态由 GameSession 管理。
 class SaveController
 {
 public:

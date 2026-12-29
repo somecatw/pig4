@@ -22,6 +22,8 @@
 #include <QPainter>
 #include <QTransform>
 #include <algorithm>
+#include <atomic>
+#include <thread>
 #include <cmath>
 #include <memory>
 
@@ -577,6 +579,61 @@ static Door *createDoorFromMarker(Room *room, const RoomMarker &m,
     return door;
 }
 
+// 线程只接触暂存的数值数据。主线程在任务结束后接管结果，不跨线程创建 Actor。
+struct RoomManager::BuildingLoad {
+    enum Phase { Parsing, Attaching, Objects, Puzzles, Collision } phase = Parsing;
+    AssetManager assets;
+    QList<QList<ObjPart>> scenes;
+    std::vector<BVHTree<Triangle>> trees;
+    int next = 0;
+    bool async = true;
+    std::thread worker;
+    std::atomic_bool cancelled{false};
+    std::atomic_bool done{false};
+    std::atomic_int percent{0};
+
+    ~BuildingLoad()
+    {
+        cancelled = true;
+        if (worker.joinable()) worker.join();
+    }
+
+    template<class Work>
+    void run(Work work)
+    {
+        done = false;
+        auto task = [this, work = std::move(work)]() mutable {
+            work();
+            done = true;
+        };
+        // 跳过标题的开发入口仍可同步执行，沿用同一套步骤。
+        if (async) worker = std::thread(std::move(task));
+        else task();
+    }
+
+    void parse(const QStringList &paths)
+    {
+        QList<qint64> weights;
+        qint64 total = 0;
+        for (const auto &path : paths) {
+            weights.append(std::max<qint64>(1, QFileInfo(path).size()));
+            total += weights.last();
+        }
+        qint64 completed = 0;
+        for (int i = 0; i < paths.size() && !cancelled; ++i) {
+            auto parts = assets.parseOBJ(paths[i], true);
+            if (parts.isEmpty()) {
+                qWarning() << "room load failed:" << paths[i];
+                percent = -1;
+                return;
+            }
+            scenes.append(std::move(parts));
+            completed += weights[i];
+            percent = int(50 * completed / total);
+        }
+    }
+};
+
 RoomManager::RoomManager(Stage3D *stage)
     : m_stage(stage)
     , m_doorSystem(stage)
@@ -585,6 +642,7 @@ RoomManager::RoomManager(Stage3D *stage)
 
 RoomManager::~RoomManager()
 {
+    m_load.reset();
     // Room 销毁后它持有的 BVH 指针会失效。
     if (m_stage != nullptr)
         m_stage->setActiveStaticCollisionTrees({});
@@ -870,25 +928,17 @@ void RoomManager::syncTextureStreaming(bool syncCurrentRoom)
     textureStreamer.updateResidentSet(highMats, prefetchMats, keepMats);
 }
 
-void RoomManager::rebuildStaticBVH(Room *room)
+static QList<Mesh> staticMeshes(Room *room)
 {
-    if (room == nullptr || room->sceneRoot == nullptr)
-        return;
-    const QList<Mesh> meshes = room->sceneRoot->forEach(
-        [](const MeshActor *actor) -> Mesh {
-            return actor->isStatic ? actor->mesh : Mesh{};
-        });
-    room->staticBVH = buildStaticBVHFromMeshes(meshes);
-    qDebug() << "room static BVH:" << room->def.id
-             << room->staticBVH.size() << "nodes";
+    return room->sceneRoot->forEach([](const MeshActor *actor) -> Mesh {
+        return actor->isStatic ? actor->mesh : Mesh{};
+    });
 }
 
-void RoomManager::buildStaticCollisionBVHs()
+void RoomManager::rebuildStaticBVH(Room *room)
 {
-    for (Room *room : m_roomOrder)
-        rebuildStaticBVH(room);
-    // 重新建树后强制下一次 updateRoomUi 重新提交 active tree 指针。
-    m_collisionRoomId.clear();
+    if (room && room->sceneRoot)
+        room->staticBVH = buildStaticBVHFromMeshes(staticMeshes(room));
 }
 
 void RoomManager::updateCollisionRooms(const QString &currentRoomId)
@@ -1125,14 +1175,9 @@ void RoomManager::setFloorsRotated(bool rotated)
     qDebug() << "floors rotated:" << rotated;
 }
 
-Room *RoomManager::loadRoomScene(const RoomDef &def)
+Room *RoomManager::loadRoomScene(const RoomDef &def, const QList<ObjPart> &parts)
 {
-    const QString scenePath = QDir(m_dir).absoluteFilePath(def.scene);
-    GameObject *scene = m_stage->loadObj(scenePath, true);
-    if (scene == nullptr) {
-        qWarning() << "room load failed:" << scenePath;
-        return nullptr;
-    }
+    GameObject *scene = m_stage->instantiateObj(parts, true);
 
     Room *room = new Room(def, m_buildingRoot);
     scene->setParent(room);
@@ -1576,7 +1621,7 @@ void RoomManager::createRoomObjects(Room *room)
     }
 }
 
-bool RoomManager::loadBuilding(const QString &path)
+bool RoomManager::beginBuilding(const QString &path, bool async)
 {
     m_def = BuildingManifest::load(path);
     m_dir = QFileInfo(path).absolutePath();
@@ -1592,14 +1637,90 @@ bool RoomManager::loadBuilding(const QString &path)
     buildingT = buildingT * Transform::translate({0.0f, m_def.floorOffsetY, 0.0f});
     m_buildingRoot->setTransform(buildingT);
 
-    for (const RoomDef &def : m_def.rooms) {
-        Room *room = loadRoomScene(def);
-        if (room == nullptr) continue;
-        m_rooms.insert(def.id, room);
-        m_roomOrder.push_back(room);
-    }
-    if (m_roomOrder.isEmpty()) return false;
+    QStringList paths;
+    for (const RoomDef &def : m_def.rooms)
+        paths.append(QDir(m_dir).absoluteFilePath(def.scene));
+    m_load = std::make_unique<BuildingLoad>();
+    m_load->async = async;
+    m_load->assets = std::move(assetManager);
+    m_load->run([load = m_load.get(), paths] { load->parse(paths); });
+    return true;
+}
 
+int RoomManager::advanceBuilding()
+{
+    auto &load = *m_load;
+    if (!load.done)
+        return std::max(0, load.percent.load());
+    if (load.worker.joinable()) load.worker.join();
+    const int count = int(m_def.rooms.size());
+    // 进度按阶段加权：OBJ 50%，场景装配 5%，交互物 13%，机关 8%，
+    // 碰撞树 16%，最后 8% 留给主窗口绑定、出生房间贴图和首帧。
+    switch (load.phase) {
+    case BuildingLoad::Parsing:
+        assetManager = std::move(load.assets);
+        if (load.percent < 0) {
+            m_load.reset();
+            return -1;
+        }
+        load.phase = BuildingLoad::Attaching;
+        return 50;
+    case BuildingLoad::Attaching: {
+        const int i = load.next++;
+        Room *r = loadRoomScene(m_def.rooms[i], load.scenes[i]);
+        m_rooms.insert(r->def.id, r);
+        m_roomOrder.push_back(r);
+        if (load.next < count) return 50 + 5 * load.next / count;
+        placeRooms();
+        load.next = 0;
+        load.phase = BuildingLoad::Objects;
+        return 55;
+    }
+    case BuildingLoad::Objects: {
+        Room *room = m_roomOrder[load.next++];
+        createRoomObjects(room);
+        // 门和拾取物也在同一束光内，保留各自的 alpha 裁剪等标志。
+        if (room->def.flashlightOnly) {
+            auto markDark = [](MeshActor *actor) {
+                actor->shaderConfigOverride |= ShaderConfig::FlashlightSurface;
+            };
+            room->forEach(markDark);
+            room->boundaryRoot->forEach(markDark);
+        }
+        if (load.next == count) load.phase = BuildingLoad::Puzzles;
+        return 55 + 13 * load.next / count;
+    }
+    case BuildingLoad::Puzzles: {
+        finishBuilding();
+        // 静态碰撞使用世界坐标。只在主线程更新节点，后台不遍历 QObject 树。
+        m_stage->syncSceneTransforms();
+        std::vector<QList<Mesh>> meshes;
+        for (Room *r : m_roomOrder)
+            meshes.push_back(staticMeshes(r));
+        load.phase = BuildingLoad::Collision;
+        load.percent = 76;
+        load.run([&load, rooms = std::move(meshes), count]() mutable {
+            load.trees.reserve(count);
+            for (int i = 0; i < count && !load.cancelled; ++i) {
+                load.trees.push_back(buildStaticBVHFromMeshes(rooms[i]));
+                rooms[i].clear();
+                load.percent = 76 + 16 * (i + 1) / count;
+            }
+        });
+        return 76;
+    }
+    case BuildingLoad::Collision:
+        for (int i = 0; i < count; ++i)
+            m_roomOrder[i]->staticBVH = std::move(load.trees[i]);
+        m_collisionRoomId.clear();
+        m_load.reset();
+        return 100;
+    }
+    return -1;
+}
+
+void RoomManager::placeRooms()
+{
     // grid cell 尺寸取普通 1×1×1 房间非 PH AABB 的各轴最大值。
     // 泳池这类 1×2×1.5 的异形房间不参与，避免把自己的大 AABB 算成
     // 整栋楼的基础格尺寸、把所有楼层顶高。
@@ -1654,18 +1775,12 @@ bool RoomManager::loadBuilding(const QString &path)
                  << wmin.to_string().c_str() << wmax.to_string().c_str();
     }
 
-    for (Room *room : m_roomOrder) {
-        createRoomObjects(room);
-        // 门和拾取物也在同一束光内，保留各自的 alpha 裁剪等标志。
-        if (room->def.flashlightOnly) {
-            auto markDark = [](MeshActor *actor) {
-                actor->shaderConfigOverride |= ShaderConfig::FlashlightSurface;
-            };
-            room->forEach(markDark);
-            room->boundaryRoot->forEach(markDark);
-        }
-    }
+    qDebug() << "room grid cell size:" << cellSize.x << cellSize.y << cellSize.z
+             << "rooms:" << m_roomOrder.size();
+}
 
+void RoomManager::finishBuilding()
+{
     // 只有登记了 *_lit 材质对的房间才需要电光控制器。
     for (Room *room : m_roomOrder) {
         if (room->lightPairs.isEmpty())
@@ -1768,9 +1883,6 @@ bool RoomManager::loadBuilding(const QString &path)
     else
         setRoomPowered(QStringLiteral("room_locker"), true);
 
-    qDebug() << "room grid cell size:" << cellSize.x << cellSize.y << cellSize.z
-             << "rooms:" << m_roomOrder.size();
-    return true;
 }
 
 void RoomManager::resetPuzzles()

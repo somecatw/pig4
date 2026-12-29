@@ -1,3 +1,4 @@
+#include "inventorywidget.h"
 #include "debugoverlayinfo.h"
 
 #include "door.h"
@@ -291,7 +292,7 @@ QPair<QString, QString> buildDebugOverlayColumns(const DebugOverlaySnapshot &sna
     right << QStringLiteral("Doors: %1 · open %2 · locked %3")
         .arg(doorTotal).arg(doorOpen).arg(doorLocked);
     right << QStringLiteral("Inventory: %1 items · page %2/%3")
-        .arg(invSize).arg(snap.inventoryPage + 1).arg(GameSidebar::PageCount);
+        .arg(invSize).arg(snap.inventoryPage + 1).arg(InventoryWidget::PageCount);
     right << QStringLiteral("Selected: %1").arg(selected);
     if (snap.world != nullptr) {
         const QStringList facts = snap.world->sortedFacts();

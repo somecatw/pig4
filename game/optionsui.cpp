@@ -1,3 +1,4 @@
+#include "gamesettings.h"
 #include "optionsui.h"
 #include "parallel_render.h"
 
@@ -12,10 +13,12 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit, int renderThreads,
-                               QWidget *parent)
-    : OverlayContent(parent)
+OptionsOverlay::OptionsOverlay(GameSettings &settings, QWidget *parent)
+    : OverlayContent(parent), m_settings(settings)
 {
+    const double mouseSensitivity = settings.mouseSensitivity;
+    const int fpsLimit = settings.fpsLimit;
+    const int renderThreads = settings.renderThreads;
     setObjectName(QStringLiteral("optionsOverlay"));
     setAttribute(Qt::WA_StyledBackground, true);
     setStyleSheet(
@@ -237,6 +240,27 @@ OptionsOverlay::OptionsOverlay(double mouseSensitivity, int fpsLimit, int render
     centerRow->addStretch(1);
     outer->addLayout(centerRow);
     outer->addStretch(1);
+
+    setDebugInfoChecked(settings.debugInfo);
+    connect(this, &OptionsOverlay::sensitivityChanged, this,
+            [this](double value) { m_settings.mouseSensitivity = value; });
+    connect(this, &OptionsOverlay::fpsLimitChanged, this,
+            [this](int value) { m_settings.fpsLimit = value; });
+#ifdef Q_OS_ANDROID
+    setCpuMode(settings.cpuMode);
+    connect(this, &OptionsOverlay::cpuModeChanged, this,
+            [this](CpuMode mode) { m_settings.cpuMode = mode; });
+#else
+    connect(this, &OptionsOverlay::renderThreadsChanged, this, [this](int count) {
+        m_settings.renderThreads = count;
+        requestRenderThreads(count);
+    });
+#endif
+}
+
+void OptionsOverlay::overlayDeactivated()
+{
+    m_settings.save();
 }
 
 void OptionsOverlay::setDebugInfoChecked(bool enabled)

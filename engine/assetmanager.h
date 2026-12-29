@@ -57,16 +57,19 @@ struct Material{
     static std::vector<TextureMap> buildPlaceholderMipmap(uint32_t argb = 0xff38383cu);
 };
 
+struct ObjPart {
+    uint meshId;
+    QString name;
+};
+
 class AssetManager
 {
 public:
     AssetManager() = default;
     ~AssetManager() = default;
 
-    // 核心接口：加载OBJ文件，返回是否成功
-    // objPath: OBJ文件绝对/相对路径（Qt的QString兼容跨平台）
-    GameObject *loadOBJ(const QString& objPath, bool isStatic = false);
-    // MeshActor *loadActor(const QString &objPath);
+    // 解析只写入本实例的网格和材质，允许在独立加载线程中使用。
+    QList<ObjPart> parseOBJ(const QString &objPath, bool isStatic);
 
     // 公共获取接口（只读，避免外部修改内部数据）
     std::vector<Mesh>& getMeshes() { return m_meshes; }

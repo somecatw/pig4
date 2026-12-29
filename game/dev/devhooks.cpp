@@ -1,3 +1,6 @@
+#include "gamesession.h"
+#include "inventorywidget.h"
+#include "photowidget.h"
 #include "devhooks.h"
 #include "albumview.h"
 #include "castview.h"
@@ -79,17 +82,15 @@ void DevHooks::giveItemById(MainWindow &window, const QString &id)
         qWarning() << "PIG4_GIVE unknown item id:" << id;
         return;
     }
-    window.addItem(id);
+    window.inventory->addItem(id);
 }
 
 // PIG4_GIVE=all：发放道具库里的全部道具。
 void DevHooks::giveAllItems(MainWindow &window)
 {
     for (const QString &id : window.itemDb.ids())
-        window.addItem(id);
-    if (!window.inventory.isEmpty())
-        window.inventoryIndex = 0;
-    window.refreshInventoryUi();
+        window.inventory->addItem(id);
+    window.inventory->select(0);
 }
 
 bool DevHooks::loadDebugScene(MainWindow &window)
@@ -136,15 +137,15 @@ void DevHooks::startup(MainWindow &window)
         }
     }
 
-    if (window.roomManager != nullptr
+    if (window.session->rooms() != nullptr
         && !qEnvironmentVariableIsEmpty("PIG4_DOOR_OPEN")) {
-        window.roomManager->doorSystem()->forceOpenAll();
+        window.session->rooms()->doorSystem()->forceOpenAll();
     }
 
     // PIG4_VISIT_ALL=1：把所有房间标成已访问，方便截图/调试完整地图。
-    if (window.roomManager != nullptr
+    if (window.session->rooms() != nullptr
         && qEnvironmentVariableIsSet("PIG4_VISIT_ALL")) {
-        for (Room *room : window.roomManager->rooms()) {
+        for (Room *room : window.session->rooms()->rooms()) {
             if (room != nullptr)
                 window.mapState.markVisited(room->def.id);
         }
@@ -152,36 +153,35 @@ void DevHooks::startup(MainWindow &window)
 
     // PIG4_GIVE=all/icons/combine 预设，或任意道具 id。
     const QString giveItem = qEnvironmentVariable("PIG4_GIVE");
-    if (window.roomManager != nullptr && giveItem == QStringLiteral("combine")) {
-        window.addItem(QStringLiteral("flashlight"));
-        window.addItem(QStringLiteral("battery"));
-    } else if (window.roomManager != nullptr
+    if (window.session->rooms() != nullptr && giveItem == QStringLiteral("combine")) {
+        window.inventory->addItem(QStringLiteral("flashlight"));
+        window.inventory->addItem(QStringLiteral("battery"));
+    } else if (window.session->rooms() != nullptr
                && (giveItem == QStringLiteral("all")
                    || giveItem == QStringLiteral("all_icons"))) {
         giveAllItems(window);
-    } else if (window.roomManager != nullptr && giveItem == QStringLiteral("icons")) {
+    } else if (window.session->rooms() != nullptr && giveItem == QStringLiteral("icons")) {
         // 图标预览：钥匙 / 月亮 / 8 种碎片，刚好塞满一页背包。
         for (const char *id : {"bronze_key", "gold_key", "key_5", "moon_block",
                                "shard_pink", "shard_orange", "shard_cyan",
                                "shard_blue", "shard_red", "shard_yellow",
                                "shard_purple", "shard_green"}) {
-            window.addItem(QString::fromLatin1(id));
+            window.inventory->addItem(QString::fromLatin1(id));
         }
-        window.inventoryIndex = 0;
-        window.refreshInventoryUi();
-    } else if (window.roomManager != nullptr && !giveItem.isEmpty()) {
+        window.inventory->select(0);
+    } else if (window.session->rooms() != nullptr && !giveItem.isEmpty()) {
         giveItemById(window, giveItem);
     }
 
     // PIG4_ADD_ITEM=<任意道具 id>
     const QString extraItem = qEnvironmentVariable("PIG4_ADD_ITEM");
-    if (window.roomManager != nullptr && !extraItem.isEmpty())
+    if (window.session->rooms() != nullptr && !extraItem.isEmpty())
         giveItemById(window, extraItem);
 
     // PIG4_SOLVE=puzzle_303.solved
     const QString solveEvent = qEnvironmentVariable("PIG4_SOLVE");
-    if (window.roomManager != nullptr && !solveEvent.isEmpty())
-        window.roomManager->events().publish(solveEvent);
+    if (window.session->rooms() != nullptr && !solveEvent.isEmpty())
+        window.session->rooms()->events().publish(solveEvent);
 
     // 调试出生点：PIG4_CAM_POS/TARGET 优先；PIG4_SPAWN 切换 301/303。
     Vec3 camPos, camTarget;
@@ -209,27 +209,25 @@ void DevHooks::startup(MainWindow &window)
         if (!window.itemDb.contains(openItemTest)) {
             qWarning() << "PIG4_OPEN_ITEM unknown item id:" << openItemTest;
         } else {
-            if (!window.inventory.contains(openItemTest))
-                window.addItem(openItemTest);
-            window.inventoryIndex = window.inventory.indexOf(openItemTest);
-            window.refreshInventoryUi();
+            if (!window.inventory->contains(openItemTest))
+                window.inventory->addItem(openItemTest);
+            window.inventory->select(window.inventory->indexOf(openItemTest));
             window.openItemDetail();
         }
 
         const QString itemDropTest = qEnvironmentVariable("PIG4_ITEM_DROP");
         if (!itemDropTest.isEmpty())
-            window.itemDetailView->handleItemDrop(itemDropTest);
+            window.inventory->detail()->handleItemDrop(itemDropTest);
 
         const QString itemCombineTest = qEnvironmentVariable("PIG4_ITEM_COMBINE");
         if (!itemCombineTest.isEmpty())
-            window.combineItem(itemCombineTest);
+            window.inventory->combineItem(itemCombineTest);
     }
 
     // PIG4_SELECT_ITEM=<id>：把背包选中项切到指定道具（测试宝箱等需要选中钥匙的交互）。
     const QString selectItem = qEnvironmentVariable("PIG4_SELECT_ITEM");
-    if (!selectItem.isEmpty() && window.inventory.contains(selectItem)) {
-        window.inventoryIndex = window.inventory.indexOf(selectItem);
-        window.refreshInventoryUi();
+    if (!selectItem.isEmpty() && window.inventory->contains(selectItem)) {
+        window.inventory->select(window.inventory->indexOf(selectItem));
     }
 
     // PIG4_LOAD/PIG4_SAVE：无界面测试存档往返。读档会覆盖出生点和背包。
@@ -402,11 +400,11 @@ void DevHooks::startup(MainWindow &window)
 
     // PIG4_TARGET_AVAILABLE=room_id/marker_id：打印交互目标的前置条件结果。
     const QString targetProbe = qEnvironmentVariable("PIG4_TARGET_AVAILABLE");
-    if (!targetProbe.isEmpty() && window.roomManager != nullptr) {
+    if (!targetProbe.isEmpty() && window.session->rooms() != nullptr) {
         const QStringList parts = targetProbe.split('/');
         if (parts.size() == 2) {
             for (const InteractTarget &target :
-                 window.roomManager->interactables()) {
+                 window.session->rooms()->interactables()) {
                 if (target.room == nullptr || target.room->def.id != parts.at(0)
                     || target.id != parts.at(1)) {
                     continue;
@@ -422,8 +420,8 @@ void DevHooks::startup(MainWindow &window)
     // PIG4_OPEN_PUZZLE=puzzle_303 直接触发某个 puzzle。放在 LOAD 之后，
     // 这样调试时可以先读档再打开机关，界面会显示读档后的状态。
     const QString openPuzzleTest = qEnvironmentVariable("PIG4_OPEN_PUZZLE");
-    if (!openPuzzleTest.isEmpty() && window.roomManager != nullptr) {
-        for (InteractTarget &target : window.roomManager->interactables()) {
+    if (!openPuzzleTest.isEmpty() && window.session->rooms() != nullptr) {
+        for (InteractTarget &target : window.session->rooms()->interactables()) {
             if (target.id == openPuzzleTest && target.puzzle != nullptr) {
                 target.puzzle->debugActivateAt(target.id);
                 break;
@@ -452,7 +450,7 @@ void DevHooks::startup(MainWindow &window)
             QString error;
             bool ok = false;
             if (parts.size() == 2)
-                ok = window.loadTimelineNode(parts.at(0), parts.at(1).toInt(),
+                ok = window.session->loadTimelineNode(parts.at(0), parts.at(1).toInt(),
                                              &error);
             qDebug() << "timeline load:" << ok << error;
         });
@@ -465,20 +463,20 @@ void DevHooks::startup(MainWindow &window)
             ? 700 + photoCount * 450 : 0;
         QTimer::singleShot(saveDelay, &window, [&window] {
             QString error;
-            const bool ok = window.saveToTimeline(&error);
+            const bool ok = window.session->saveToTimeline(&error);
             qDebug() << "timeline save:" << ok << error
-                     << "slot" << window.activeSlotId;
+                     << "slot" << window.session->activeSlotId;
         });
     }
     if (qEnvironmentVariableIsSet("PIG4_OPEN_TIMELINE")) {
-        QTimer::singleShot(0, &window, [&window] { window.openSaveTimeline(); });
+        QTimer::singleShot(0, &window, [&window] { window.session->openSaveTimeline(); });
     }
     // PIG4_TIMELINE_SELECT=<nodeId>：打开时间线后选中某个节点（高亮连线截图用）。
     const QString timelineSelect = qEnvironmentVariable("PIG4_TIMELINE_SELECT");
     if (!timelineSelect.isEmpty()) {
         QTimer::singleShot(80, &window, [&window, timelineSelect] {
-            if (window.saveTimelineView != nullptr)
-                window.saveTimelineView->selectNode(timelineSelect.toInt());
+            if (window.session->saveTimelineView != nullptr)
+                window.session->saveTimelineView->selectNode(timelineSelect.toInt());
         });
     }
 
@@ -493,14 +491,13 @@ void DevHooks::startup(MainWindow &window)
     // PIG4_DROP_PHOTO=1：丢掉内存相册最后一张并回收，验证“无引用才删文件”。
     if (qEnvironmentVariableIsSet("PIG4_DROP_PHOTO")) {
         QTimer::singleShot(700 + photoCount * 450 + 500, &window, [&window] {
-            if (window.photos.isEmpty()) {
+            const QString media = window.photoWidget->removeLast();
+            if (media.isEmpty()) {
                 qDebug() << "photo drop: album empty";
                 return;
             }
-            const PhotoEntry photo = window.photos.takeLast();
-            const QString path = MediaPool::filePath(photo.media);
-            MediaPool::sweepOrphans(window.livePhotoRefs());
-            qDebug() << "photo drop:" << photo.media
+            const QString path = MediaPool::filePath(media);
+            qDebug() << "photo drop:" << media
                      << "file exists after sweep" << QFileInfo::exists(path);
         });
     }
@@ -532,9 +529,9 @@ void DevHooks::startup(MainWindow &window)
     const QString notesWrite = qEnvironmentVariable("PIG4_NOTES_WRITE");
     if (!notesWrite.isEmpty()) {
         QTimer::singleShot(150, &window, [&window, notesWrite] {
-            const QString path = window.activeSlotId.isEmpty()
+            const QString path = window.session->activeSlotId.isEmpty()
                 ? SaveSlotStore::pendingNotesPath()
-                : SaveSlotStore::slotNotesPath(window.activeSlotId);
+                : SaveSlotStore::slotNotesPath(window.session->activeSlotId);
             QDir().mkpath(QFileInfo(path).absolutePath());
             QFile file(path);
             if (file.open(QIODevice::WriteOnly | QIODevice::Text))
@@ -597,7 +594,7 @@ void DevHooks::startup(MainWindow &window)
     // PIG4_ENTER_GAME=1：走统一入口开新游戏（重置世界/出生/开场）。
     if (qEnvironmentVariableIsSet("PIG4_ENTER_GAME")) {
         QTimer::singleShot(0, &window, [&window] {
-            window.enterGame(MainWindow::GameEntry::NewGame);
+            window.session->enterGame(GameSession::GameEntry::NewGame);
         });
     }
 
@@ -819,11 +816,11 @@ void DevHooks::updateGameplay(MainWindow &window)
 #ifndef PIG4_DISABLE_CHEATS
 void DevHooks::unlockDoorCheat(MainWindow &window)
 {
-    if (window.roomManager == nullptr)
+    if (window.session->rooms() == nullptr)
         return;
 
-    DoorSystem *doors = window.roomManager->doorSystem();
-    QList<InteractTarget> &targets = window.roomManager->interactables();
+    DoorSystem *doors = window.session->rooms()->doorSystem();
+    QList<InteractTarget> &targets = window.session->rooms()->interactables();
     Door *targetDoor = (window.hoveredTarget >= 0 && window.hoveredTarget < targets.size())
         ? targets[window.hoveredTarget].door : nullptr;
 

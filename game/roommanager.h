@@ -2,6 +2,7 @@
 #define ROOMMANAGER_H
 
 #include <QElapsedTimer>
+#include <memory>
 #include <QHash>
 #include <QList>
 #include <QSet>
@@ -17,6 +18,7 @@ class Puzzle;
 class RoomLighting;
 class WorldState;
 class Stage3D;
+struct ObjPart;
 struct RoomMarker;
 
 // 读取 building.json，加载每个房间，按非 PH AABB 归一化到 grid cell。
@@ -27,12 +29,14 @@ public:
     explicit RoomManager(Stage3D *stage);
     ~RoomManager();
 
-    // 道具库/世界状态由 MainWindow 在 loadBuilding 之前注入。
+    // 道具库/世界状态由 MainWindow 在 beginBuilding 之前注入。
     // 拾取物贴图按 item id 生成；机关通过 WorldState 查询事实/resolver。
     void setItemDatabase(const ItemDatabase *db) { m_itemDb = db; }
     void setWorldState(WorldState *world) { m_worldState = world; }
 
-    bool loadBuilding(const QString &path);
+    bool beginBuilding(const QString &path, bool async);
+    // 每次由主线程推进一个时间片。返回百分比，100 表示就绪，-1 表示失败。
+    int advanceBuilding();
 
     Room *room(const QString &id) const;
     QList<Room*> rooms() const { return m_roomOrder; }
@@ -70,7 +74,6 @@ public:
 
     // L1：按房间建立静态 BVH；碰撞/静态遮挡只查询 current、同层直接相邻
     // 房间和 verticalLinks 的另一侧。动态碰撞体仍由 Stage3D 全局处理。
-    void buildStaticCollisionBVHs();
     void updateCollisionRooms(const QString &currentRoomId);
     QStringList collisionRoomIds() const { return m_collisionRoomIds; }
 
@@ -110,7 +113,11 @@ private:
     const ItemDatabase *m_itemDb = nullptr;
     WorldState *m_worldState = nullptr;
 
-    Room *loadRoomScene(const RoomDef &def);
+    struct BuildingLoad;
+    std::unique_ptr<BuildingLoad> m_load;
+    Room *loadRoomScene(const RoomDef &def, const QList<ObjPart> &parts);
+    void placeRooms();
+    void finishBuilding();
     void createRoomObjects(Room *room);
     void attachDoorSprites(Room *room, const RoomMarker &marker, Door *door);
     // adjustSprites=false 用于重建机关：spriteSize/spriteOffset 已在初次加载时

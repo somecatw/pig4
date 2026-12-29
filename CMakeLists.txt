@@ -61,6 +61,9 @@ set(PIG4_SOURCES
     engine/stage3d.h engine/stage3d.cpp
 
     game/mainwindow.h game/mainwindow.cpp game/mainwindow.ui
+    game/gamesession.h game/gamesession.cpp game/gamesession_timeline.cpp
+    game/inventorywidget.h game/inventorywidget.cpp
+    game/photowidget.h game/photowidget.cpp
     game/playercontroller.h game/playercontroller.cpp
     game/elevatorsystem.h game/elevatorsystem.cpp
     game/storydirector.h game/storydirector.cpp

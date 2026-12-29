@@ -23,6 +23,7 @@ public:
     // true 时外壳会暂时拦掉右侧背包的鼠标事件（剧情这类不需要拖道具的界面）。
     // puzzle/道具查看需要从背包拖入，默认 false。
     virtual bool blocksSidebar() const { return false; }
+    virtual bool hidesSidebar() const { return false; }
 
     // StageOverlay 挂上/摘下内容时调用，供内容做焦点、状态同步。
     virtual void overlayActivated() {}

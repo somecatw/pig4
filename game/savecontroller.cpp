@@ -1,3 +1,6 @@
+#include "gamesession.h"
+#include "inventorywidget.h"
+#include "photowidget.h"
 #include "savecontroller.h"
 
 #include "door.h"
@@ -66,7 +69,7 @@ QJsonObject SaveController::captureState() const
 {
     QJsonObject root;
     root.insert(QStringLiteral("world"), m_window.worldState.saveState());
-    root.insert(QStringLiteral("runTimeMs"), m_window.runTimeMs());
+    root.insert(QStringLiteral("runTimeMs"), m_window.session->runTimeMs());
 
     QJsonObject player;
     if (m_window.camera != nullptr) {
@@ -76,26 +79,26 @@ QJsonObject SaveController::captureState() const
         player.insert(QStringLiteral("look"), vec3Json(look));
     }
     QString roomId = m_window.currentRoom;
-    if (m_window.roomManager != nullptr && m_window.camera != nullptr) {
-        if (Room *room = m_window.roomManager->roomAt(
+    if (m_window.session->rooms() != nullptr && m_window.camera != nullptr) {
+        if (Room *room = m_window.session->rooms()->roomAt(
                 m_window.camera->camInfo.pos)) {
             roomId = room->def.id;
         }
     }
     player.insert(QStringLiteral("room"), roomId);
-    player.insert(QStringLiteral("inventoryIndex"), m_window.inventoryIndex);
-    player.insert(QStringLiteral("inventoryPage"), m_window.inventoryPage);
+    player.insert(QStringLiteral("inventoryIndex"), m_window.inventory->index());
+    player.insert(QStringLiteral("inventoryPage"), m_window.inventory->page());
 
     // 背包只序列化 item id；名称/图标由道具库在运行时解析。
     QJsonArray inventoryArray;
-    for (const QString &id : m_window.inventory)
+    for (const QString &id : m_window.inventory->ids())
         inventoryArray.append(id);
     player.insert(QStringLiteral("inventory"), inventoryArray);
     root.insert(QStringLiteral("player"), player);
 
     QJsonArray doors;
-    if (m_window.roomManager != nullptr) {
-        for (const Door *door : m_window.roomManager->doors()) {
+    if (m_window.session->rooms() != nullptr) {
+        for (const Door *door : m_window.session->rooms()->doors()) {
             if (door == nullptr)
                 continue;
             QJsonObject entry;
@@ -110,9 +113,9 @@ QJsonObject SaveController::captureState() const
     root.insert(QStringLiteral("doors"), doors);
 
     QJsonArray blockers;
-    if (m_window.roomManager != nullptr) {
+    if (m_window.session->rooms() != nullptr) {
         for (const RoomManager::BlockerState &state :
-             m_window.roomManager->blockerStates()) {
+             m_window.session->rooms()->blockerStates()) {
             QJsonObject entry;
             entry.insert(QStringLiteral("room"), state.room);
             entry.insert(QStringLiteral("marker"), state.marker);
@@ -127,8 +130,8 @@ QJsonObject SaveController::captureState() const
     root.insert(QStringLiteral("items"), items);
 
     QJsonArray puzzles;
-    if (m_window.roomManager != nullptr) {
-        for (const Puzzle *puzzle : m_window.roomManager->puzzles()) {
+    if (m_window.session->rooms() != nullptr) {
+        for (const Puzzle *puzzle : m_window.session->rooms()->puzzles()) {
             if (puzzle == nullptr)
                 continue;
             QJsonObject entry;
@@ -141,24 +144,15 @@ QJsonObject SaveController::captureState() const
     }
     root.insert(QStringLiteral("puzzles"), puzzles);
 
-    if (m_window.roomManager != nullptr) {
+    if (m_window.session->rooms() != nullptr) {
         root.insert(QStringLiteral("dynamicCodes"),
-                    m_window.roomManager->dynamicCodes().saveState());
+                    m_window.session->rooms()->dynamicCodes().saveState());
     }
 
     root.insert(QStringLiteral("map"), m_window.mapState.saveState());
 
     // 相册只存媒体池引用；文件本体在 saves/media/ 共享。
-    QJsonArray photos;
-    for (const PhotoEntry &photo : m_window.photos) {
-        QJsonObject entry;
-        entry.insert(QStringLiteral("media"), photo.media);
-        entry.insert(QStringLiteral("at"), photo.at);
-        entry.insert(QStringLiteral("room"), photo.room);
-        entry.insert(QStringLiteral("label"), photo.label);
-        photos.append(entry);
-    }
-    root.insert(QStringLiteral("photos"), photos);
+    root.insert(QStringLiteral("photos"), m_window.photoWidget->saveState());
 
     return root;
 }
@@ -181,7 +175,7 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
         > SaveGame::FormatVersion) {
         return fail(QStringLiteral("存档版本比当前游戏新。"));
     }
-    if (m_window.roomManager == nullptr || m_window.camera == nullptr
+    if (m_window.session->rooms() == nullptr || m_window.camera == nullptr
         || m_window.stage == nullptr) {
         return fail(QStringLiteral("世界还没有加载完成。"));
     }
@@ -192,8 +186,8 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     if (m_window.player.inPortalTransition())
         return fail(QStringLiteral("翻窗过场中不能读档。"));
 
-    QScopedValueRollback<bool> restoring(m_window.restoringSave, true);
-    m_window.autoSavePending = false;
+    QScopedValueRollback<bool> restoring(m_window.session->restoringSave, true);
+    m_window.session->autoSavePending = false;
     m_window.cubeShakeClock.invalidate();
     m_window.updateSceneShake();
     // 事实先恢复：后续系统恢复期间如果触发 predicate，读到的就是存档状态。
@@ -248,24 +242,20 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
             }
         }
     }
-    m_window.inventory = restoredInventory;
+    m_window.inventory->restore(restoredInventory,
+        player.value(QStringLiteral("inventoryIndex")).toInt(-1));
     // v2 存档没有 got.* 事实；当前持有就等价于"获得过"。
     for (const QString &id : restoredInventory)
         m_window.worldState.setFact(QStringLiteral("got.") + id);
     // 旧档纸团已经浸湿时，干纸上的线索无法再次查看。
     if (m_window.worldState.hasFact("got.paper_wet"))
         m_window.worldState.setFact("event.paper.unfolded");
-    m_window.inventoryIndex =
-        player.value(QStringLiteral("inventoryIndex")).toInt(-1);
-    m_window.inventoryPage =
-        player.value(QStringLiteral("inventoryPage")).toInt(0);
-
     bool hasEastWing = false;
     for (const QJsonValue &value : root.value(QStringLiteral("doors")).toArray()) {
         if (!value.isObject())
             continue;
         const QJsonObject entry = value.toObject();
-        Door *door = m_window.roomManager->doorSystem()->findDoor(
+        Door *door = m_window.session->rooms()->doorSystem()->findDoor(
             entry.value(QStringLiteral("room")).toString(),
             entry.value(QStringLiteral("marker")).toString());
         if (door == nullptr)
@@ -281,7 +271,7 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     }
     if (!hasEastWing) {
         // 五东接入前，黑影已出现的存档不会再触发 pickup.key_3。
-        auto *doors = m_window.roomManager->doorSystem();
+        auto *doors = m_window.session->rooms()->doorSystem();
         if (Door *door = doors->findDoor(QStringLiteral("room_billard"), QStringLiteral("billard_5E"));
             door && door->isLocked() && m_window.worldState.hasFact(QStringLiteral("got.key_3"))) {
             doors->applyAction(door, QStringLiteral("unlock"));
@@ -326,13 +316,13 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
                 + room + QLatin1Char('.') + marker);
         }
     }
-    m_window.roomManager->applyInteractionFacts(m_window.worldState);
+    m_window.session->rooms()->applyInteractionFacts(m_window.worldState);
     for (const QJsonValue &value :
          items.value(QStringLiteral("blockers")).toArray()) {
         if (!value.isObject())
             continue;
         const QJsonObject entry = value.toObject();
-        m_window.roomManager->setBlockerEnabled(
+        m_window.session->rooms()->setBlockerEnabled(
             entry.value(QStringLiteral("room")).toString(),
             entry.value(QStringLiteral("marker")).toString(),
             entry.value(QStringLiteral("enabled")).toBool(true));
@@ -353,7 +343,7 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     const QString deathSong = puzzleKey("room_5ecorridor", "puzzle_billard_lock");
     if (!puzzleStates.contains(deathSong)) {
         puzzleStates.insert(deathSong, {});
-        auto *doors = m_window.roomManager->doorSystem();
+        auto *doors = m_window.session->rooms()->doorSystem();
         if (Door *door = doors->findDoor("room_deathsong", "death_bath")) {
             door->restoreState(DoorState::Locked, 0);
             doors->syncCollider(door);
@@ -362,7 +352,7 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     // _7_Ruby 模块 4 还会开死亡之歌和档案室。只给旧档补开锁，不重放剧情。
     if (puzzleStates.value(puzzleKey("room_study", "study_cardscan")).value("solved").toBool()) {
         m_window.worldState.setFact("event.study_cardscan.solved");
-        auto *doors = m_window.roomManager->doorSystem();
+        auto *doors = m_window.session->rooms()->doorSystem();
         for (Door *door : {doors->findDoor("room_5ecorridor", "5e_deathsong"),
                            doors->findDoor("room_deathsong", "death_bath"),
                            doors->findDoor("room_doc", "doc_6E")}) {
@@ -378,7 +368,7 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     const QString mahjong = puzzleKey(QStringLiteral("room_3ncorridor"), QStringLiteral("majiang"));
     if (!puzzleStates.contains(mahjong)) {
         puzzleStates.insert(mahjong, QJsonObject{});
-        DoorSystem *doors = m_window.roomManager->doorSystem();
+        DoorSystem *doors = m_window.session->rooms()->doorSystem();
         if (Door *door = doors->findDoor(QStringLiteral("room_power"), QStringLiteral("power_3n"))) {
             door->restoreState(DoorState::Locked, 0);
             doors->syncCollider(door);
@@ -388,7 +378,7 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     if (!puzzleStates.contains(rack)) {
         // 旧档的四东门可任意打开，窗户和挂架还不存在。
         puzzleStates.insert(rack, QJsonObject{});
-        DoorSystem *doors = m_window.roomManager->doorSystem();
+        DoorSystem *doors = m_window.session->rooms()->doorSystem();
         for (Door *door : {doors->findDoor(QStringLiteral("room_4ecorridor"), QStringLiteral("4e_404")),
                            doors->findDoor(QStringLiteral("room_4ncorridor"), QStringLiteral("4N_402")),
                            doors->findDoor(QStringLiteral("room_402"), QStringLiteral("window_1"))}) {
@@ -431,7 +421,7 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     const QString jiuqiao = puzzleKey("room_lounge", "puzzle_shards");
     if (!puzzleStates.contains(jiuqiao))
         puzzleStates.insert(jiuqiao, {});
-    for (Puzzle *puzzle : m_window.roomManager->puzzles()) {
+    for (Puzzle *puzzle : m_window.session->rooms()->puzzles()) {
         if (puzzle == nullptr)
             continue;
         const auto it = puzzleStates.constFind(
@@ -443,7 +433,7 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
         puzzle->refreshWorldState();
     }
     // 旧档可能缺少五东、五北盖板，恢复完魔方后按最终朝向和激活记录计算。
-    m_window.roomManager->syncStairBlockers();
+    m_window.session->rooms()->syncStairBlockers();
 
     QJsonObject codes = root.value("dynamicCodes").toObject();
     // 旧版 303 可能生成重号。保留首次出现的数字，依次用未使用的键替换重复项。
@@ -463,7 +453,7 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
         }
         codes.insert("moon_303", moon);
     }
-    m_window.roomManager->dynamicCodes().restoreState(codes);
+    m_window.session->rooms()->dynamicCodes().restoreState(codes);
 
     Vec3 position;
     Vec3 look;
@@ -476,31 +466,19 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
 
     m_window.currentRoom = player.value(QStringLiteral("room")).toString();
     if (m_window.currentRoom.isEmpty()
-        || m_window.roomManager->room(m_window.currentRoom) == nullptr) {
-        if (Room *room = m_window.roomManager->roomAt(
+        || m_window.session->rooms()->room(m_window.currentRoom) == nullptr) {
+        if (Room *room = m_window.session->rooms()->roomAt(
                 m_window.camera->camInfo.pos)) {
             m_window.currentRoom = room->def.id;
         }
     }
     if (m_window.currentRoom.isEmpty()
-        || m_window.roomManager->room(m_window.currentRoom) == nullptr) {
+        || m_window.session->rooms()->room(m_window.currentRoom) == nullptr) {
         return fail(QStringLiteral("存档中的房间不存在。"));
     }
 
     // 旧存档没有 photos 字段时清空相册。
-    m_window.photos.clear();
-    for (const QJsonValue &value : root.value(QStringLiteral("photos")).toArray()) {
-        if (!value.isObject())
-            continue;
-        const QJsonObject entry = value.toObject();
-        PhotoEntry photo;
-        photo.media = entry.value(QStringLiteral("media")).toString();
-        photo.at = entry.value(QStringLiteral("at")).toString();
-        photo.room = entry.value(QStringLiteral("room")).toString();
-        photo.label = entry.value(QStringLiteral("label")).toString();
-        if (!photo.media.isEmpty())
-            m_window.photos.append(photo);
-    }
+    m_window.photoWidget->restoreState(root.value(QStringLiteral("photos")).toArray());
 
     // 旧存档没有 map 字段时会清空已访问房间；updateRoomUi() 随后会重新
     // 标记读档落点所在的房间。
@@ -509,29 +487,17 @@ bool SaveController::apply(const QJsonObject &root, QString *errorMessage)
     for (const QString &roomId : m_window.mapState.visitedRooms())
         m_window.worldState.setFact(QStringLiteral("visited.") + roomId);
 
-    if (m_window.inventory.isEmpty()) {
-        m_window.inventoryIndex = -1;
-        m_window.inventoryPage = 0;
-    } else {
-        m_window.inventoryIndex =
-            qBound(0, m_window.inventoryIndex, m_window.inventory.size() - 1);
-        m_window.inventoryPage =
-            m_window.inventoryIndex / GameSidebar::SlotsPerPage;
-    }
-
     m_window.player.stopMotion();
-    m_window.activeItemId.clear();
     m_window.setHoveredTarget(-1);
-    m_window.roomManager->updateRenderRooms(m_window.currentRoom);
-    m_window.roomManager->updateCollisionRooms(m_window.currentRoom);
+    m_window.session->rooms()->updateRenderRooms(m_window.currentRoom);
+    m_window.session->rooms()->updateCollisionRooms(m_window.currentRoom);
     m_window.stage->renderSceneFrame();
-    m_window.refreshInventoryUi();
     m_window.updateRoomUi();
     m_window.updateInteraction();
     // 旧档没有累计时间，继续保留未知状态，避免从读档时刻开始虚报成绩。
-    m_window.savedRunMs = root.value(QStringLiteral("runTimeMs")).toInteger(-1);
-    m_window.runLoaded = true;
-    m_window.runClock.start();
+    m_window.session->savedRunMs = root.value(QStringLiteral("runTimeMs")).toInteger(-1);
+    m_window.session->runLoaded = true;
+    m_window.session->runClock.start();
     return true;
 }
 

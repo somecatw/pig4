@@ -70,6 +70,8 @@ public:
     void setActiveStaticCollisionTrees(
         const QList<const BVHTree<Triangle>*> &trees);
     GameObject *loadObj(const QString &path, bool isStatic=false);
+    GameObject *instantiateObj(const QList<ObjPart> &parts, bool isStatic);
+    void syncSceneTransforms() { updateObjects(root, Transform()); }
     // 注册运行时生成的网格（manifest sprite 等），同时建立射线测试 BVH
     int addRuntimeMesh(const Mesh &mesh);
     // 运行时修改已有网格（例如按实际模型缩放 PH sprite）后同步渲染网格和射线 BVH。

@@ -134,12 +134,12 @@ std::map<QString, int> AssetManager::loadMTL(const QString& mtlPath, const QStri
     mtlFile.close();
     return mtlMap;
 }
-GameObject *AssetManager::loadOBJ(const QString& objPath, bool isStatic)
+QList<ObjPart> AssetManager::parseOBJ(const QString& objPath, bool isStatic)
 {
     QFile objFile(objPath);
     if (!objFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
         qWarning() << "[OBJ] Failed to open:" << objPath;
-        return nullptr;
+        return {};
     }
 
     qInfo() << "[OBJ] Loading:" << objPath;
@@ -154,19 +154,15 @@ GameObject *AssetManager::loadOBJ(const QString& objPath, bool isStatic)
 
     QString objBaseDir = QFileInfo(objPath).absolutePath();
     QTextStream in(&objFile);
-    QList<MeshActor*> subObjects;
+    QList<ObjPart> subObjects;
 
     QString currentObjectName;
 
     auto flushMesh = [&]() {
         if (currentMesh.triangles.empty()) return;
         currentMesh.meshID = m_meshes.size();
-        m_meshes.push_back(currentMesh);
-        auto *actor = new MeshActor(currentMesh.meshID, isStatic);
-        // 保留 OBJ 的 o/g 名字；RoomManager 用 INTERACT_<id> 找可交互几何。
-        if (!currentObjectName.isEmpty())
-            actor->setObjectName(currentObjectName);
-        subObjects.push_back(actor);
+        subObjects.push_back({currentMesh.meshID, currentObjectName});
+        m_meshes.push_back(std::move(currentMesh));
         currentMesh = Mesh();
         currentMesh.materialID = -1;
         vertexMap.clear();
@@ -271,17 +267,7 @@ GameObject *AssetManager::loadOBJ(const QString& objPath, bool isStatic)
 
     flushMesh();
 
-    GameObject *ret = nullptr;
-    if(subObjects.size()){
-        ret = new GameObject();
-        for(MeshActor *actor:subObjects)
-            actor->setParent(ret);
-    }
-
-    objFile.close();
-    qInfo() << "[OBJ] Load finished. Total SubMeshes:" << m_meshes.size();
-
-    return ret;
+    return subObjects;
 }
 
 int AssetManager::addMaterial(const QImage &img, bool keepAlpha)
