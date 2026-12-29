@@ -2,8 +2,94 @@
 
 #include <QDebug>
 #include <QImage>
+#include <algorithm>
+#include <cstring>
+#include <utility>
 
 TextureStreamer textureStreamer;
+
+namespace {
+// 仅限制世界贴图。几何宽高比和 2D 查看界面仍使用原图。
+constexpr int spriteLimit = 512;
+
+QImage spritePixels(const QImage &image)
+{
+    int side = 2;
+    while (side < spriteLimit && side < std::max(image.width(), image.height()))
+        side *= 2;
+    QImage pixels = image.scaled(side, side, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                        .convertToFormat(QImage::Format_ARGB32);
+    return pixels.bytesPerLine() == side * 4 ? pixels : pixels.copy();
+}
+
+std::vector<TextureMap> hiddenSprite()
+{
+    auto chain = Material::buildPlaceholderMipmap();
+    // 等待加载期间不显示不透明的占位矩形。
+    chain.front().alpha = {0};
+    return chain;
+}
+}
+
+void TextureStreamer::SpriteSource::pack()
+{
+    if (pixels.isNull()) return;
+    // ARGB32 方图每行紧密排列；热更新的电视等不会每帧压缩。
+    side = pixels.width();
+    packed = qCompress(pixels.constBits(), side * side * 4, 1);
+    packed.squeeze(); // qCompress 预分配的容量接近未压缩的大小。
+    if (!packed.isEmpty()) pixels = {};
+}
+
+QImage TextureStreamer::SpriteSource::decode() const
+{
+    if (draw) return spritePixels(draw());
+    if (!pixels.isNull()) return pixels;
+    if (packed.isEmpty()) return {};
+    const QByteArray bytes = qUncompress(packed);
+    if (bytes.size() != side * side * 4) return {};
+    QImage image(side, side, QImage::Format_ARGB32);
+    if (!image.isNull()) std::memcpy(image.bits(), bytes.constData(), bytes.size());
+    return image;
+}
+
+int TextureStreamer::addSprite(const QImage &image)
+{
+    if (image.isNull()) return -1;
+    auto &materials = assetManager.getMaterials();
+    const int id = int(materials.size());
+    Material &mat = materials.emplace_back();
+    mat.streamable = true;
+    mat.resident = false;
+    mat.keepAlpha = true;
+    mat.mipmap2 = hiddenSprite();
+    auto &source = m_sprites[id];
+    source.pixels = spritePixels(image);
+    source.revision = 1;
+    return id;
+}
+
+void TextureStreamer::updateSprite(int id, const QImage &image)
+{
+    auto it = m_sprites.find(id);
+    if (it == m_sprites.end() || image.isNull()) return;
+    it->pixels = spritePixels(image);
+    it->packed.clear();
+    it->draw = {};
+    ++it->revision;
+    m_dirtySprites.insert(id);
+}
+
+void TextureStreamer::updateSpriteFrame(int id, std::function<QImage()> draw)
+{
+    auto it = m_sprites.find(id);
+    if (it == m_sprites.end() || !draw) return;
+    it->pixels = {};
+    it->packed.clear();
+    it->draw = std::move(draw);
+    ++it->revision;
+    m_dirtySprites.insert(id);
+}
 
 TextureStreamer::TextureStreamer() = default;
 
@@ -50,6 +136,11 @@ void TextureStreamer::updateResidentSet(const QVector<int> &highPriority,
     auto &materials = assetManager.getMaterials();
     const int matCount = int(materials.size());
 
+    for (auto it = m_sprites.begin(); it != m_sprites.end(); ++it) {
+        if (!keepResident.contains(it.key()))
+            it->pack();
+    }
+
     // 1. 先在主线程（渲染间隙）把不再需要常驻的 streamable 材质换回低清占位，
     //    大块 mipmap 移交给后台线程释放。
     std::vector<std::vector<TextureMap>> toFree;
@@ -61,7 +152,8 @@ void TextureStreamer::updateResidentSet(const QVector<int> &highPriority,
             continue;
 
         std::vector<TextureMap> evicted = std::move(mat.mipmap2);
-        mat.mipmap2 = mat.lowResMipmap.empty()
+        mat.mipmap2 = m_sprites.contains(id) ? hiddenSprite()
+            : mat.lowResMipmap.empty()
             ? Material::buildPlaceholderMipmap()
             : mat.lowResMipmap;
         mat.resident = false;
@@ -87,11 +179,17 @@ void TextureStreamer::updateResidentSet(const QVector<int> &highPriority,
             if (id < 0 || id >= matCount)
                 continue;
             const Material &mat = materials[id];
-            if (!mat.streamable || mat.resident || mat.sourcePath.isEmpty())
+            if (!mat.streamable || mat.resident)
                 continue;
+            auto sprite = m_sprites.value(id);
+            if (sprite.draw) {
+                // 依赖 Qt 字体等的程序绘图只在主线程执行，后台任务不持有回调。
+                m_dirtySprites.insert(id);
+                continue;
+            }
             if (m_inFlightIds.count(id) || enqueued.count(id))
                 continue;
-            m_pendingJobs.push_back(LoadJob{id, mat.sourcePath, mat.keepAlpha});
+            m_pendingJobs.push_back(LoadJob{id, mat.sourcePath, mat.keepAlpha, std::move(sprite)});
             enqueued.insert(id);
             m_wantedIds.insert(id);
         }
@@ -119,10 +217,12 @@ void TextureStreamer::ensureLoadedSync(const QSet<int> &materialIds)
         if (id < 0 || id >= matCount)
             continue;
         Material &mat = materials[id];
-        if (!mat.streamable || mat.resident || mat.sourcePath.isEmpty())
+        if (!mat.streamable || mat.resident)
             continue;
 
-        const QImage img(mat.sourcePath);
+        const auto sprite = m_sprites.constFind(id);
+        const bool isSprite = sprite != m_sprites.cend();
+        const QImage img = isSprite ? sprite->decode() : QImage(mat.sourcePath);
         if (img.isNull()) {
             qWarning() << "[TextureStreamer] failed to load texture:" << mat.sourcePath;
             continue;
@@ -130,7 +230,7 @@ void TextureStreamer::ensureLoadedSync(const QSet<int> &materialIds)
         auto chain = Material::buildMipmapChain(img, mat.keepAlpha);
         if (chain.empty())
             continue;
-        if (mat.lowResMipmap.empty())
+        if (!isSprite && mat.lowResMipmap.empty())
             mat.lowResMipmap = Material::buildLowResMipmap(chain);
         mat.mipmap2 = std::move(chain);
         mat.resident = true;
@@ -139,6 +239,19 @@ void TextureStreamer::ensureLoadedSync(const QSet<int> &materialIds)
 
 void TextureStreamer::pumpMainThread()
 {
+    // 只在渲染间隙换图。跨房间谜题可以更新远处的画面，不因此加载房间。
+    auto &materials = assetManager.getMaterials();
+    for (int id : std::as_const(m_dirtySprites)) {
+        Material &mat = materials[id];
+        if (mat.resident || m_wantedIds.count(id)) {
+            auto chain = Material::buildMipmapChain(m_sprites.value(id).decode(), true);
+            if (chain.empty()) continue;
+            mat.mipmap2 = std::move(chain);
+            mat.resident = true;
+        }
+    }
+    m_dirtySprites.clear();
+
     std::vector<CompletedJob> done;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -147,7 +260,6 @@ void TextureStreamer::pumpMainThread()
         done.swap(m_completedJobs);
     }
 
-    auto &materials = assetManager.getMaterials();
     const int matCount = int(materials.size());
     std::vector<std::vector<TextureMap>> toFree;
 
@@ -157,7 +269,7 @@ void TextureStreamer::pumpMainThread()
             continue;
         }
         Material &mat = materials[item.materialId];
-        if (!mat.streamable) {
+        if (!mat.streamable || (item.revision && item.revision != m_sprites.value(item.materialId).revision)) {
             toFree.push_back(std::move(item.mipmap));
             continue;
         }
@@ -232,13 +344,14 @@ void TextureStreamer::workerLoop()
         if (!hasJob)
             continue;
 
-        // 在锁外执行 PNG 解码与 mipmap 生成。
+        // 在锁外执行文件或 SPR 快照解码与 mipmap 生成。
         std::vector<TextureMap> chain;
         std::vector<TextureMap> lowRes;
-        const QImage img(job.sourcePath);
+        const bool isSprite = job.sprite.revision != 0;
+        const QImage img = isSprite ? job.sprite.decode() : QImage(job.sourcePath);
         if (!img.isNull()) {
             chain = Material::buildMipmapChain(img, job.keepAlpha);
-            if (!chain.empty())
+            if (!isSprite && !chain.empty())
                 lowRes = Material::buildLowResMipmap(chain);
         } else {
             qWarning() << "[TextureStreamer] async load failed:" << job.sourcePath;
@@ -250,7 +363,7 @@ void TextureStreamer::workerLoop()
             m_inFlightIds.erase(job.materialId);
             if (!m_stop && !chain.empty() && m_wantedIds.count(job.materialId) > 0) {
                 m_completedJobs.push_back(
-                    CompletedJob{job.materialId, std::move(chain), std::move(lowRes)});
+                    CompletedJob{job.materialId, job.sprite.revision, std::move(chain), std::move(lowRes)});
                 keepResult = true;
             }
         }

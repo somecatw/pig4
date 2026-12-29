@@ -172,7 +172,9 @@ void TVPuzzle::refreshWorldFrame()
         character = chars.at(m_charIndex);
         position = positions.at(m_charIndex).digitValue();
     }
-    setWorldTexture(TVArt::tvCanvasImage(m_seed, character, position));
+    setWorldFrame([seed = m_seed, character, position] {
+        return TVArt::tvCanvasImage(seed, character, position);
+    });
 }
 
 QImage initialTVImage()

@@ -5,6 +5,7 @@
 #include "itemicons.h"
 #include "roommanager.h"
 #include "stage3d.h"
+#include "texturestreamer.h"
 
 #include <QJsonArray>
 #include <QRandomGenerator>
@@ -64,7 +65,7 @@ public:
 
 int createStarMesh(Stage3D *stage)
 {
-    const int material = assetManager.addMaterial(ItemIcons::imageIcon(QStringLiteral("hexagram.png")), true);
+    const int material = textureStreamer.addSprite(ItemIcons::imageIcon(QStringLiteral("hexagram.png")));
     if (material < 0)
         return -1;
     Mesh mesh{};
@@ -105,9 +106,9 @@ public:
                     qWarning() << "hexagram ceiling texture missing";
                     return;
                 }
-                off = assetManager.addMaterial(HexagramArt::button(0), true);
-                green = assetManager.addMaterial(HexagramArt::button(3), true);
-                blue = assetManager.addMaterial(HexagramArt::button(4), true);
+                off = textureStreamer.addSprite(HexagramArt::button(0));
+                green = textureStreamer.addSprite(HexagramArt::button(3));
+                blue = textureStreamer.addSprite(HexagramArt::button(4));
             }
 
             const float scale = button->getScale();
@@ -120,6 +121,10 @@ public:
                 qWarning() << "hexagram ceiling not found:" << room->def.id;
             center.y += (dist < 9.0f ? dist : 7.0f) - 0.08f;
             auto *star = new CeilingStar(mesh, room, off, number < 400 ? green : blue);
+            // 任意一个使用共用贴图的房间仍在加载范围内时，都保留相应材质。
+            room->streamableMaterialIds.insert(star->mesh.materialID);
+            room->streamableMaterialIds.insert(star->offMaterial);
+            room->streamableMaterialIds.insert(star->onMaterial);
             star->setObjectName(QStringLiteral("hexagram_ceiling"));
             star->setScale(scale * 21.0f);
             star->setTransform(Transform::translate(center * scale));

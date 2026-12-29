@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <functional>
 #include "buildingmanifest.h"
 
 class DynamicCodeRegistry;
@@ -84,6 +85,8 @@ public:
     virtual void applyWorldAppearance(MeshActor *sprite);
     void setWorldTexture(const QImage &image);
     void setWorldTexture(const QString &marker, const QImage &image);
+    // 动画只提交当前帧的绘制参数。按值捕获，不能引用可能因读档而销毁的 Puzzle。
+    void setWorldFrame(std::function<QImage()> draw);
 
     // 读档后刷新世界外观/定时器；默认等同于 applyWorldAppearance()。
     virtual void refreshWorldState();

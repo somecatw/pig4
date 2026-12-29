@@ -1,6 +1,7 @@
 #include "puzzle.h"
 
 #include "assetmanager.h"
+#include "texturestreamer.h"
 #include "gameobject.h"
 #include "TV/tvpuzzle.h"
 #include "2w_rlud/rludpuzzle.h"
@@ -129,9 +130,15 @@ void Puzzle::setWorldTexture(const QString &marker, const QImage &image)
     if (image.isNull() || id < 0 || id >= int(materials.size()))
         return;
 
-    materials[id].img = image.convertToFormat(QImage::Format_ARGB32);
-    materials[id].updateImage();
+    textureStreamer.updateSprite(id, image);
     setWorldMaterial(marker, id);
+}
+
+void Puzzle::setWorldFrame(std::function<QImage()> draw)
+{
+    const int id = m_surfaces.value(m_markerId).materialId;
+    textureStreamer.updateSpriteFrame(id, std::move(draw));
+    setWorldMaterial(m_markerId, id);
 }
 
 void Puzzle::setWorldMaterial(const QString &marker, int materialId)

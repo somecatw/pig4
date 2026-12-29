@@ -253,10 +253,6 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
         return nullptr;
     }
 
-    // Sprite quads are alpha-tested; keep the base mip's alpha channel.
-    const int materialID = assetManager.addMaterial(img, true);
-    if (materialID < 0) return nullptr;
-
     float w = m.width > 1e-5f ? m.width : m.height;
     float h = m.height > 1e-5f ? m.height : m.width;
     if (w <= 1e-5f || h <= 1e-5f) {
@@ -302,6 +298,9 @@ static MeshActor *createSpriteActor(Room *room, const RoomMarker &m,
     const bool snapToSurface = surfaceDist < probeDist - 1e-3f
         && (m.type == "DECAL" || puzzle || align);
 
+    const int materialID = textureStreamer.addSprite(img);
+    if (materialID < 0) return nullptr;
+    room->streamableMaterialIds.insert(materialID);
     MeshActor *actor = spriteQuad(room, stage, scale, w, h, materialID);
     Transform t;
     if (snapToSurface) {
@@ -1502,9 +1501,10 @@ void RoomManager::attachDoorSprites(Room *room, const RoomMarker &m, Door *door)
             qWarning() << "invalid door sprite:" << def.room << def.marker;
             continue;
         }
-        const int material = assetManager.addMaterial(img, true);
+        const int material = textureStreamer.addSprite(img);
         if (material < 0)
             continue;
+        room->streamableMaterialIds.insert(material);
         auto *sprite = spriteQuad(door, m_stage, m_def.scale, 1, 1, material);
         // 偏移从关门时的 PH 中心沿其三个轴计算。背面翻转横轴，避免字镜像。
         const float depth = float(offset[2].toDouble());
