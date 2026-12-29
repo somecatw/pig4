@@ -50,7 +50,8 @@ set(PIG4_SOURCES
     engine/render.h engine/render.cpp
     engine/parallel_render.h engine/parallel_render.cpp
     engine/shaders.h
-    engine/shader_interface.h
+    engine/shader_interface.h engine/span_simd.h
+    engine/simd.h engine/simd_clang.h
     engine/assetmanager.h engine/assetmanager.cpp
     engine/texturestreamer.h engine/texturestreamer.cpp
     engine/gameobject.h engine/gameobject.cpp
@@ -218,6 +219,12 @@ target_include_directories(pig4 PRIVATE
 target_link_libraries(pig4 PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
 if(PIG4_DISABLE_CHEATS)
     target_compile_definitions(pig4 PRIVATE PIG4_DISABLE_CHEATS)
+endif()
+
+option(PIG4_SPAN_SIMD "Use four-pixel BaseShader spans when a SIMD backend is available" ON)
+if(NOT PIG4_SPAN_SIMD)
+    set_property(SOURCE engine/parallel_render.cpp engine/render.cpp APPEND PROPERTY
+        COMPILE_DEFINITIONS PIG4_DISABLE_SPAN_SIMD=1)
 endif()
 
 set(FAST_FP_FILES "engine/parallel_render.cpp")

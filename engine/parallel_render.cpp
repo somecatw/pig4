@@ -84,6 +84,45 @@ static const bool useSpanRaster = []{
     return !v || std::strcmp(v, "0") != 0;
 }();
 
+// 仅用于 BaseShader 的空 INNER tile。整行连续写入，深度下界取实际写入值，
+// 避免用四角重新求值时的舍入差异导致后续片元被误剔除。
+static bool fillEmptyInnerTile(const Triangle2D &frag, Tile &tile){
+    const int x0 = tile.tileX * tileSize, y0 = tile.tileY * tileSize;
+    Iterator2D z = frag.zInv, u = frag.u_z, v = frag.v_z;
+    z.batchIterate(x0, y0);
+    u.batchIterate(x0, y0);
+    v.batchIterate(x0, y0);
+
+    float zMin = z.val;
+    for(int y = 0; y < tileSize; ++y){
+        float iz = z.val, uz = u.val, vz = v.val;
+        for(int x = 0; x < tileSize; ++x){
+            tile.triangleID[y][x] = frag.triangleID;
+            tile.zInv[y][x] = iz;
+            tile.u_z[y][x] = uz;
+            tile.v_z[y][x] = vz;
+            zMin = std::min(zMin, iz);
+            iz += z.dv_dx;
+            uz += u.dv_dx;
+            vz += v.dv_dx;
+        }
+        z.yIterate();
+        u.yIterate();
+        v.yIterate();
+    }
+
+    // 空 tile 的深度测试是 0 < zInv。异常插值时恢复空块，交给普通路径逐像素测试。
+    if(zMin <= 0.0f){
+        memset(tile.triangleID, 0xff, sizeof(tile.triangleID));
+        memset(tile.zInv, 0, sizeof(tile.zInv));
+        return false;
+    }
+    tile.zInvMin = zMin;
+    tile.cpCount = tileSize * tileSize;
+    tlPixelVisited += tileSize * tileSize;
+    return true;
+}
+
 void RenderTask::operator()(){
     const auto cpuStart = chrono::steady_clock::now();
 
@@ -102,19 +141,19 @@ void RenderTask::operator()(){
         return maxZInv[a->triangleID] > maxZInv[b->triangleID];
     });
 
+    const int tileXlt = tileX * tileSize;
+    const int tileYlt = tileY * tileSize;
     for(const Triangle2D *ptr:fragments){
         int tileLevelResult = TileLevelResult::UNKNOWN;
 
-        if(ptr->xlt <= tile->tileX*tileSize
-            && ptr->ylt <= tile->tileY*tileSize
-            && ptr->xrb > (tile->tileX+1)*tileSize
-            && ptr->yrb > (tile->tileY+1)*tileSize)
-            tileLevelResult = tileLevelIterate(*ptr, tile->tileX*tileSize, tile->tileY*tileSize);
+        // 包围盒是闭区间，屏幕右下边界也可以完整覆盖 tile。
+        if(ptr->xlt <= tileXlt && ptr->ylt <= tileYlt
+            && ptr->xrb >= tileXlt + tileSize - 1
+            && ptr->yrb >= tileYlt + tileSize - 1)
+            tileLevelResult = tileLevelIterate(*ptr, tileXlt, tileYlt);
         uint shaderConfig = ShaderInternal::triangles[ptr->triangleID].shaderConfig;
 
-        // INNER tile 继续走旧路径：旧路径不迭代 edge，而且有 zMax 提前退出。
-        // 全走 span 时，墙/地板这种覆盖大量完整 tile 的三角形会反而变慢；
-        // 只对边界 tile 用 span，两边场景都能保持收益。
+        // 只有边界 tile 需要扫描线裁剪。
         // spanReady=false 的片元必须回退旧路径，否则边界 tile 会被直接跳过。
         const bool spanHere = useSpanRaster && ptr->spanReady
             && tileLevelResult != TileLevelResult::INNER;
@@ -127,6 +166,8 @@ void RenderTask::operator()(){
             if(spanHere) spanTileRasterization<AlphaTestShader>(*ptr, *tile, tileLevelResult);
             else tileRasterization<AlphaTestShader>(*ptr, *tile, tileLevelResult);
         }else{
+            if(tileLevelResult == TileLevelResult::INNER && tile->cpCount == 0
+                && fillEmptyInnerTile(*ptr, *tile)) continue;
             if(spanHere) spanTileRasterization<BaseShader>(*ptr, *tile, tileLevelResult);
             else tileRasterization<BaseShader>(*ptr, *tile, tileLevelResult);
         }
@@ -134,9 +175,6 @@ void RenderTask::operator()(){
     }
 
     const auto rasterEnd = chrono::steady_clock::now();
-
-    int tileXlt = tile->tileX * tileSize;
-    int tileYlt = tile->tileY * tileSize;
 
     const auto normalizeEnd = rasterEnd;
 

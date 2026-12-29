@@ -2,8 +2,10 @@
 #define SHADER_INTERFACE_H
 
 #include "shaders.h"
+#include <cmath>
 #include <type_traits>
 #include "parallel_render.h"
+#include "span_simd.h"
 
 extern thread_local uint64_t tlPixelVisited;
 
@@ -22,14 +24,14 @@ struct TileLevelResult{
 
 std::tuple<bool, float, float> inline xTest(Vec3 p0, Vec3 p1, float x){
     if(p0.x > p1.x) std::swap(p0, p1);
-    if(abs(p0.x-p1.x) < 1e-5) return {false, 0, 0};
+    if(std::abs(p0.x-p1.x) < 1e-5) return {false, 0, 0};
     if(p0.x > x || p1.x < x) return {false, 0, 0};
     float k = (x-p0.x) / (p1.x-p0.x);
     return {true, x, p0.y + k *(p1.y-p0.y)};
 }
 std::tuple<bool, float, float> inline yTest(Vec3 p0, Vec3 p1, float y){
     if(p0.y > p1.y) std::swap(p0, p1);
-    if(abs(p0.y-p1.y) < 1e-5) return {false, 0, 0};
+    if(std::abs(p0.y-p1.y) < 1e-5) return {false, 0, 0};
     if(p0.y > y || p1.y < y) return {false, 0, 0};
     float k = (y-p0.y) / (p1.y-p0.y);
     return {true, p0.x + k *(p1.x-p0.x), y};
@@ -96,7 +98,8 @@ template<typename FragmentShader>
     int ylt = std::max(frag.ylt, tileYmin);
     int yrb = std::min(frag.yrb, tileYmax);
 
-    if((frag.xrb-frag.xlt+1)*(frag.yrb-frag.ylt+1) > 4096){
+    if(tileLevelResult != TileLevelResult::INNER &&
+       (frag.xrb-frag.xlt+1)*(frag.yrb-frag.ylt+1) > 4096){
         auto [flag, precXlt, precYlt, precXrb, precYrb] = getTiledBBox(frag, tileXmin, tileXmax, tileYmin, tileYmax);
         if(flag){
             xlt = std::max(xlt, precXlt);
@@ -123,6 +126,9 @@ template<typename FragmentShader>
     ylt -= tile.tileY * tileSize;
     yrb -= tile.tileY * tileSize;
 
+    // 线框即使覆盖整块，也要逐像素判断到边的距离。
+    const bool iterateEdges = tileLevelResult == TileLevelResult::UNKNOWN ||
+                              std::is_same_v<FragmentShader, WireframeShader>;
     for(int y = ylt; y <= yrb; y++){
 
         EdgeIterator tempEdgeIt = edgeIt;
@@ -151,13 +157,13 @@ template<typename FragmentShader>
                 }
             }
 
-            if(tileLevelResult == TileLevelResult::UNKNOWN)
+            if(iterateEdges)
                 tempEdgeIt.xIterate();
             tempZInv.xIterate();
             tempUZ.xIterate();
             tempVZ.xIterate();
         }
-        if(tileLevelResult == TileLevelResult::UNKNOWN)
+        if(iterateEdges)
             edgeIt.yIterate();
         zInv.yIterate();
         u_z.yIterate();
@@ -187,6 +193,9 @@ template<typename FragmentShader>
         x1 * frag.zInv.dv_dx + y1 * frag.zInv.dv_dy});
     if(zMax < tile.zInvMin && tile.cpCount == tileSize * tileSize) return;
 
+#ifdef PIG4_HAS_SPAN_SIMD
+    SpanSIMD::Coverage covered(tile.zInvMin);
+#endif
     SpanCursor cz, cu, cv;
     int prevL = 0;
     int prevSeg = -1;
@@ -231,7 +240,15 @@ template<typename FragmentShader>
         Iterator2D z = cz.it, u = cu.it, v = cv.it;
         const uint triangleID = frag.triangleID;
         const int ly = y - ty0;
-        for(int x = l; x <= r; ++x){
+        int x = l;
+#ifdef PIG4_HAS_SPAN_SIMD
+        if constexpr(std::is_same_v<FragmentShader, BaseShader>){
+            // 每行至少处理两组，短行和尾部沿用标量路径。
+            if(r - l + 1 >= 8)
+                x = tx0 + SpanSIMD::fill(tile, ly, l - tx0, r - tx0, triangleID, edge, z, u, v, covered);
+        }
+#endif
+        for(; x <= r; ++x){
             const int lx = x - tx0;
             if(tile.zInv[ly][lx] < z.val && edge.check() == EdgeIterator::INNER){
                 bool pass = true;
@@ -252,6 +269,9 @@ template<typename FragmentShader>
             z.val += z.dv_dx; u.val += u.dv_dx; v.val += v.dv_dx;
         }
     }
+#ifdef PIG4_HAS_SPAN_SIMD
+    if constexpr(std::is_same_v<FragmentShader, BaseShader>) covered.merge(tile);
+#endif
 }
 
 template<typename FragmentShader>

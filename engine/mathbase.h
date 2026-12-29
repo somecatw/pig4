@@ -193,7 +193,7 @@ const static float eps=1e-6;
 
 inline Vec3 SolveLinearEq2(Vec3 eq1, Vec3 eq2){
     float delta = eq1.x*eq2.y - eq1.y*eq2.x;
-    if(abs(delta) <= eps)return {0.0f, 0.0f, 0.0f};
+    if(std::abs(delta) <= eps)return {0.0f, 0.0f, 0.0f};
     return{
         (eq1.z*eq2.y-eq1.y*eq2.z)/delta,
         (eq1.x*eq2.z-eq1.z*eq2.x)/delta,
