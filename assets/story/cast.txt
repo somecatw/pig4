@@ -41,18 +41,26 @@ Hy4 Flash
 DeepSeek V4.1 Flash 1017
   大肥鱼
 
+GPT 6.3 Astra
 
 
 
 游戏程序
 
 DeepSeek V4.1 Flash 1017
+  主线结局 A
 
 Gemini 4 Neon
+  主线结局 B
 
 Minimax M4
+  主线结局 B
 
 GPT 6.3 Astra
+  主线结局 C、支线结局、Android 移植
+
+Kimi K3.2 Flash
+  Android 移植
 
 
 
