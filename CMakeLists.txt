@@ -226,9 +226,16 @@ if(PIG4_FRAME_PROBE)
     set_property(SOURCE game/main.cpp game/mainwindow.cpp engine/stage3d.cpp
                  APPEND PROPERTY COMPILE_DEFINITIONS PIG4_FRAME_PROBE)
 endif()
+if(ANDROID OR EMSCRIPTEN)
+    target_sources(pig4 PRIVATE game/touchcontrols.h game/touchcontrols.cpp)
+    file(GLOB_RECURSE game_assets CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
+        assets/cg/* assets/chara/* assets/fonts/* assets/images/* assets/story/*
+        assets/items.json assets/hotel/*.json assets/hotel/*.png
+        assets/hotel/*_engine.obj assets/hotel/*_engine.mtl assets/hotel/shared/dart.obj)
+    list(FILTER game_assets EXCLUDE REGEX "^assets/hotel/dev/")
+endif()
 if(ANDROID)
-    target_sources(pig4 PRIVATE game/touchcontrols.h game/touchcontrols.cpp
-                                game/cpuaffinityplan.h game/androidcpuaffinity.h game/androidcpuaffinity.cpp
+    target_sources(pig4 PRIVATE game/cpuaffinityplan.h game/androidcpuaffinity.h game/androidcpuaffinity.cpp
                                 game/androidframehints.h game/androidframehints.cpp
                                 game/androidvsync.h game/androidvsync.cpp)
     # NDK performance hints require API 33. Keep minSdk 28 and check availability at runtime.
@@ -259,12 +266,9 @@ if(ANDROID)
     endif()
 
     # Preserve relative OBJ/MTL and story paths in Qt's read-only file system.
-    file(GLOB_RECURSE game_assets CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
-        assets/cg/* assets/chara/* assets/fonts/* assets/images/* assets/story/*
-        assets/items.json assets/hotel/*.json assets/hotel/*.png
-        assets/hotel/*_engine.obj assets/hotel/*_engine.mtl assets/hotel/shared/dart.obj)
-    list(FILTER game_assets EXCLUDE REGEX "^assets/hotel/dev/")
     qt_add_resources(pig4 game_assets BIG_RESOURCES PREFIX "/" FILES ${game_assets})
+elseif(EMSCRIPTEN)
+    include(web/wasm.cmake)
 endif()
 if(PIG4_DISABLE_CHEATS)
     target_compile_definitions(pig4 PRIVATE PIG4_DISABLE_CHEATS)

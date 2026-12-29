@@ -15,6 +15,10 @@
 #ifdef __ANDROID__
 #include <pthread.h>
 #endif
+#ifdef __EMSCRIPTEN__
+#include <emscripten/threading.h>
+#include <limits>
+#endif
 
 template <typename Container>
 concept is_forward_iterable = requires(Container c) {
@@ -114,6 +118,30 @@ class TaskDispatcher{
         std::atomic<int> head{0};
         int tail{0};
         uint32_t rnd;
+
+        int waitForTask() {
+            int st;
+            while ((st = state.load(std::memory_order_acquire)) == 0) {
+#ifdef __EMSCRIPTEN__
+                // Emscripten 3.1.56 libc++ polls with timed sleeps. Only workers
+                // block here. The futex rechecks zero before going to sleep.
+                static_assert(sizeof(state) == 4 && std::atomic<int>::is_always_lock_free);
+                emscripten_futex_wait(&state, 0, std::numeric_limits<double>::infinity());
+#else
+                state.wait(0, std::memory_order_acquire);
+#endif
+            }
+            return st;
+        }
+
+        void dispatch(int st) {
+            state.store(st, std::memory_order_release);
+#ifdef __EMSCRIPTEN__
+            emscripten_futex_wake(&state, 1);
+#else
+            state.notify_one();
+#endif
+        }
     };
 
     void runParallelForWorker(int workerIdx){
@@ -152,11 +180,7 @@ public:
             // 捕获稳定地址，延迟启动的线程不访问可能正在扩容的 vector。
             workers.emplace_back([this, i, ctrl = control.get()] {
                 while (true) {
-                    int st = ctrl->state.load(std::memory_order_acquire);
-                    while (st == 0) {
-                        ctrl->state.wait(0, std::memory_order_acquire);
-                        st = ctrl->state.load(std::memory_order_acquire);
-                    }
+                    const int st = ctrl->waitForTask();
                     if (st == 2) break;
                     if (st == 3) {
                         runParallelForWorker(i);
@@ -208,8 +232,7 @@ public:
     }
     ~TaskDispatcher(){
         for (auto &ctrl : controls) {
-            ctrl->state.store(2, std::memory_order_release);
-            ctrl->state.notify_one();
+            ctrl->dispatch(2);
         }
         for (auto& t : workers) t.join();
     }
@@ -252,8 +275,7 @@ public:
         pfRemaining.store(activeWorkers, std::memory_order_release);
 
         for (int i = 0; i < activeWorkers; ++i) {
-            controls[i]->state.store(3, std::memory_order_release);
-            controls[i]->state.notify_one();
+            controls[i]->dispatch(3);
         }
 
         // 主线程承担最后一个分片 / 一起动态领取 chunk
@@ -280,8 +302,7 @@ public:
         }
         for (int i = 0; i < threadCount; ++i) {
             auto &ctrl = controls[i];
-            ctrl->state.store(1, std::memory_order_release);
-            ctrl->state.notify_one();
+            ctrl->dispatch(1);
         }
 
         workDone->wait();

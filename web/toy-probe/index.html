@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>泞之翼 2 · Toy 环境检测</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #0c1119; color: #f2f6ff; font: 14px/1.5 system-ui,sans-serif }
+main { max-width: 650px; margin: auto; padding: max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom)) }
+header,footer,.line { display:flex; align-items:center; gap:10px }
+header { justify-content: space-between; font-size:12px; letter-spacing:.1em; color:#9eafc9 }
+header b { color:#6ee8cc; font: bold 13px monospace; letter-spacing:.1em }
+h1 { margin: 16px 0 4px; font-size:clamp(21px,5.7vw,28px); line-height:1.35 }
+p { margin:0; color:#a8b9ce; font-size:13px }
+section { margin:18px 0 12px; border:1px solid #2a3546; border-radius:14px; background:#141d29; overflow:hidden }
+.line { padding:10px 13px; justify-content:space-between; border-bottom:1px solid #273141 }
+.line:last-child { border:0 }
+.line span { flex:none; font-weight:500 }
+.line b { text-align:right; font-size:13px; font-weight:500; color:#a8b9ce; overflow-wrap:anywhere }
+[data-state=ok] { color:#65e1bc !important }
+[data-state=fail] { color:#ff967e !important }
+[data-state=warn] { color:#ffd38d !important }
+footer { margin:16px 0 10px }
+button { font:inherit; font-weight:600; border:0; border-radius:10px; color:#e1ebfa; background:#243147; padding:11px 18px; cursor:pointer }
+#copy { background:#68e0c1; color:#062822; flex:1 }
+button:disabled { opacity:.55 }
+small { display:block; color:#93a6bf; font-size:12px }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; color:#c6d3e8; user-select:text; -webkit-user-select:text; font:12px/1.6 monospace }
+@media(max-width:380px) { main{padding-inline:10px} .line{padding:8px 10px;font-size:13px} }
+</style>
+</head>
+<body>
+<main>
+<header><b>PIG4 / WEB</b> 泞之翼 2 · 环境检测 01</header>
+<h1 id="headline" role="status">正在启动探针…</h1>
+<p id="hint">若长时间停留在此处，请检查 probe.js 是否加载。</p>
+<section id="tests" aria-label="运行结果"></section>
+<p id="device"></p>
+<footer><button id="copy" disabled>复制检测报告</button><button id="retry" disabled>重新检测</button></footer>
+<small>结果只在本页显示。存档测试只写入独立的测试标记。</small>
+<details id="details"><summary>详细报告</summary><pre id="report"></pre></details>
+</main>
+<script src="./probe.js"></script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 #include "savetimeline.h"
+#include "inputmode.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -378,19 +379,16 @@ public:
         setAttribute(Qt::WA_StyledBackground, true);
         setFocusPolicy(Qt::StrongFocus);
 
-#ifdef Q_OS_ANDROID
-        const int cardW = 480, padX = 28, padY = 24;
-        const int spacing = 18;
-        const char *titleSize = "19px", *textSize = "16px";
-        const char *btnMin = "min-width: 112px; min-height: 40px;";
-        const char *btnFont = "font-size: 16px;", *btnPad = "padding: 6px 20px;";
-#else
-        const int cardW = 360, padX = 20, padY = 18;
-        const int spacing = 12;
-        const char *titleSize = "16px", *textSize = "14px";
-        const char *btnMin = "min-width: 88px; min-height: 30px;";
-        const char *btnFont = "font-size: 14px;", *btnPad = "padding: 4px 14px;";
-#endif
+        const bool touch = usesTouchControls();
+        const int cardW = touch ? 480 : 360;
+        const int padX = touch ? 28 : 20, padY = touch ? 24 : 18;
+        const int spacing = touch ? 18 : 12;
+        const char *titleSize = touch ? "19px" : "16px";
+        const char *textSize = touch ? "16px" : "14px";
+        const char *btnMin = touch ? "min-width: 112px; min-height: 40px;"
+                                   : "min-width: 88px; min-height: 30px;";
+        const char *btnFont = touch ? "font-size: 16px;" : "font-size: 14px;";
+        const char *btnPad = touch ? "padding: 6px 20px;" : "padding: 4px 14px;";
 
         setStyleSheet(QStringLiteral(
             "QWidget#stConfirmMask { background-color: rgba(0, 0, 0, 165); }"

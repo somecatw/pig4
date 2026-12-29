@@ -5,7 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QTextEdit>
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
 #include <QScroller>
 #endif
 #include <QTextBlockFormat>
@@ -174,7 +174,7 @@ void TitleView::openAbout()
 
     auto *text = new QTextEdit(m_about);
     text->setReadOnly(true);
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
     QScroller::grabGesture(text->viewport(), QScroller::TouchGesture);
 #endif
     text->setPlainText(QString::fromUtf8(file.readAll()));

@@ -12,7 +12,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
 #include <QGridLayout>
 #include <QToolButton>
 #endif
@@ -283,7 +283,7 @@ public:
     DartView(Dartboard &p, QWidget *parent)
         : PuzzleView(parent), board(p), stage(p.stage)
     {
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
         auto *layout = new QGridLayout(this);
         layout->setContentsMargins(20, 20, 20, 20);
         auto button = [this, layout](const QString &text, int row, int col) {
@@ -348,7 +348,7 @@ public:
 
     void stepMouseLook(PlayerController &player) override
     {
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
         player.addLookDelta(lookDelta.x(), lookDelta.y());
         lookDelta = {};
 #endif
@@ -384,7 +384,7 @@ protected:
                 || (board.phase() == Open && std::abs(p.x) < 46*Unit && std::abs(p.y - 41*Unit) < 29*Unit))
                 interact();
         } else {
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
             lastAim = (e->position() * .3).toPoint();
 #else
             throwDart();
@@ -392,7 +392,7 @@ protected:
         }
     }
 
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
     void mouseMoveEvent(QMouseEvent *e) override
     {
         if (usesMouseLook() && !flying && (e->buttons() & Qt::LeftButton)) {
@@ -406,7 +406,7 @@ protected:
     void paintEvent(QPaintEvent *) override;
 
 private:
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
     QToolButton *recallButton, *throwButton;
     QPoint lastAim, lookDelta;
 #endif
@@ -476,7 +476,7 @@ private:
 
     void ready()
     {
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
         recallButton->setVisible(usesMouseLook());
         throwButton->setVisible(usesMouseLook());
 #endif
@@ -560,7 +560,7 @@ void DartView::paintEvent(QPaintEvent *)
     font.setBold(true);
     p.setFont(font);
     QString hint;
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
     const QString action = QStringLiteral("点击");
 #else
     const QString action = QStringLiteral("[F] ");
@@ -587,7 +587,7 @@ void DartView::paintEvent(QPaintEvent *)
         }
         if (current < 0 && !thrown)
             hint = QStringLiteral("还没有找到飞镖。");
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
         else
             hint = current < 0 ? QStringLiteral("点击收回飞镖") : QStringLiteral("滑动瞄准");
 #else
@@ -597,7 +597,7 @@ void DartView::paintEvent(QPaintEvent *)
             hint = QStringLiteral("[左键] 投掷    [R] 收回");
 #endif
     }
-#ifndef Q_OS_ANDROID
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_WASM)
     hint += hint.isEmpty() ? QStringLiteral("[Esc] 退出") : QStringLiteral("    [Esc] 退出");
 #endif
     if (hint.isEmpty())

@@ -46,6 +46,27 @@ MSVC 的 `/showIncludes` 前缀会按当前控制台代码页输出 GBK 或 UTF-
 `tools/msvc_deps_wrapper.py` 统一成 ASCII 前缀，所以配置时需要能找到
 `python`/`python3`。
 
+### WebAssembly
+
+使用 Qt 6.8.3 的 wasm_multithread 工具链、同版本的 Qt Image Formats、匹配的
+Emscripten 和 Python 3.9 以上版本。在仓库根目录运行
+
+```powershell
+python -m pip install Pillow
+./tools/build_wasm.ps1 -Package
+python tools/serve_wasm.py
+```
+
+开发时可省略 `-Package`。网页在 `build/wasm/www`，ZIP 在
+`build/wasm/pig4-web.zip`。部署时解压到站点根目录，启用 HTTPS、COOP
+`same-origin` 和 COEP `require-corp`。为 `.data`、`.wasm` 和 JS 启用
+Brotli 或 gzip 才能减少网络传输量。本地测试服务器默认返回未压缩文件。
+
+Web 构建根据 MTL 的 `map_Kd` 筛选酒店材质，按内容缓存 WebP Q95，
+成对保留 `_lit`，并在转码变大时沿用 PNG。原始素材和原生构建不受影响。
+新增直接按文件名读取的酒店 PNG 时，在 `tools/stage_web_assets.py` 中保留该路径。
+没有 Qt WebP 插件或 Pillow 时，可用 CMake 选项 `-DPIG4_WEBP=OFF` 保留 PNG 材质。
+
 ## Controls
 
 `WASD` 移动，鼠标拖动转视角，`Space` 跳跃，`F` 交互；`Q/E` 切换物品，

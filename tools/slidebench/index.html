@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>幻灯放映 · Qt Widgets</title>
+<style>
+body { margin:0; background:#0e1424; color:#efeee8; font:16px system-ui; }
+#screen, #status { position:fixed; inset:0; display:grid; place-items:center; touch-action:none; }
+#screen { display:block; }
+#status { pointer-events:none; }
+</style>
+<div id="screen"></div><div id="status">正在准备幻灯片…</div>
+<script src="slidebench.js"></script>
+<script src="qtloader.js"></script>
+<script>
+const statusBox = document.querySelector('#status');
+if (!crossOriginIsolated) {
+    statusBox.textContent = '请用带 COOP 和 COEP 响应头的本地服务器运行。';
+} else {
+    qtLoad({qt: {
+        entryFunction: window.slidebench_entry,
+        containerElements: [document.querySelector('#screen')],
+        onLoaded: () => statusBox.remove()
+    }}).catch(error => { statusBox.textContent = String(error); console.error(error); });
+}
+</script>
+</html>

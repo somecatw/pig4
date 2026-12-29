@@ -213,7 +213,7 @@ GameSidebar::GameSidebar(ItemDatabase &items, QWidget *parent)
     mapLayout->setContentsMargins(1, 1, 1, 1);
     mapLayout->setSpacing(0);
     m_miniMap = new MiniMapWidget(map);
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
     if (usesTouchControls())
         m_miniMap->installEventFilter(this);
 #endif
@@ -226,7 +226,7 @@ GameSidebar::GameSidebar(ItemDatabase &items, QWidget *parent)
 
 bool GameSidebar::eventFilter(QObject *watched, QEvent *event)
 {
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
     if (watched == m_miniMap) {
         if (event->type() == QEvent::MouseButtonPress)
             return true;

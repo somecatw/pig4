@@ -1,4 +1,7 @@
 #include "mainwindow.h"
+#ifdef Q_OS_WASM
+#include <QWindow>
+#endif
 #include "inputmode.h"
 #include "gamesession.h"
 #include "inventorywidget.h"
@@ -8,7 +11,7 @@
 #include "albumview.h"
 #include "debugoverlayinfo.h"
 #include "dev/devhooks.h"
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
 #include "touchcontrols.h"
 #include <QScreen>
 #endif
@@ -444,7 +447,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     dialogueBar = new DialogueBar(stage);
     hud->addWidget(dialogueBar, 2, 0);
-#if defined(Q_OS_ANDROID) && !defined(PIG4_FRAME_PROBE)
+#if (defined(Q_OS_ANDROID) || defined(Q_OS_WASM)) && !defined(PIG4_FRAME_PROBE)
     if (usesTouchControls()) {
         touchControls = new TouchControls(stage, player, dialogueBar);
         connect(touchControls, &TouchControls::interactRequested, this, &MainWindow::interactHovered);
@@ -1328,7 +1331,7 @@ void MainWindow::updateTopActionsEnabled()
     const bool puzzleOpen = stageOpen && activePuzzleView != nullptr
         && stageOverlay->content() == activePuzzleView;
     topActions->setEnabled(!metaOpen && (!stageOpen || puzzleOpen));
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
     if (touchControls) {
         if (metaOpen || stageOpen)
             touchControls->cancel();
@@ -1576,7 +1579,7 @@ void MainWindow::updateDebugOverlay()
 
 bool MainWindow::mouseCaptureDesired() const
 {
-#if defined(Q_OS_ANDROID) || defined(PIG4_FRAME_PROBE)
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM) || defined(PIG4_FRAME_PROBE)
     // Touch uses drag look. An unattended benchmark must not grab the cursor.
     return false;
 #else
@@ -1630,8 +1633,11 @@ bool MainWindow::event(QEvent *event)
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
     auto *input = windowHandle();
+#ifdef Q_OS_WASM
+    if (inputWindow) input = inputWindow;
+#endif
     if (touchControls && watched == input && touchControls->handleWindowEvent(event))
         return true;
 #endif
@@ -1661,7 +1667,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
     if (watched == this
         && (event->type() == QEvent::WindowActivate
             || event->type() == QEvent::WindowDeactivate)) {
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
         if (touchControls && event->type() == QEvent::WindowDeactivate)
             touchControls->cancel();
 #endif
@@ -1669,7 +1675,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
     }
 
     if (watched == stage && event->type() == QEvent::Resize) {
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
         if (touchControls && touchControls->geometry() != stage->rect()) {
             touchControls->cancel();
             touchControls->setGeometry(stage->rect());
@@ -1795,7 +1801,7 @@ void MainWindow::updateFrame()
     }
 
     if (player.inPortalTransition()) {
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
         if (touchControls && !touchControls->isHidden()) {
             touchControls->cancel();
             touchControls->hide();
@@ -1813,7 +1819,7 @@ void MainWindow::updateFrame()
         return;
     }
 
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
     if (touchControls && touchControls->isHidden())
         touchControls->show();
 #endif

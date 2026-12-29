@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>泞之翼 2</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { overflow: hidden; overscroll-behavior: none; touch-action: none; }
+  body { margin: 0; background: #090a0d; color: #ddd; font: 16px system-ui; }
+  #game, #status { position: fixed; inset: 0; touch-action: none; }
+  #status { display: grid; place-content: center; background: #090a0d; text-align: center; padding: 2em; }
+  #status[hidden] { display: none; }
+  #warning { position: fixed; bottom: 0; background: #701b16; }
+</style>
+<div id="game"></div>
+<div id="status" role="status">正在加载泞之翼 2…</div>
+<div id="warning" role="alert"></div>
+<script src="pig4.js"></script>
+<script src="qtloader.js"></script>
+<script>
+  const statusBox = document.getElementById('status');
+  function fail(message) {
+    statusBox.hidden = false;
+    statusBox.textContent = message;
+    console.error(message);
+  }
+  async function start() {
+    if (!window.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
+      fail('多线程版本需要 HTTPS 或 localhost，并启用 COOP 和 COEP 响应头。');
+      return;
+    }
+    const params = new URLSearchParams(location.search);
+    const override = params.get('touch');
+    let gl = false;
+    if (params.get('gl') !== '0') {
+      const probe = document.createElement('canvas').getContext('webgl2');
+      gl = !!probe;
+      probe?.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+    const touch = override === null ? matchMedia('(pointer: coarse)').matches : override === '1';
+    if (touch) {
+      // Keep the browser from stealing simultaneous joystick and look gestures.
+      const blockPinch = event => {
+        if (event.touches.length > 1 && event.cancelable) event.preventDefault();
+      };
+      for (const type of ['touchstart', 'touchmove'])
+        document.addEventListener(type, blockPinch, {capture: true, passive: false});
+    }
+    await qtLoad({
+      setStatus: text => {
+        if (text) statusBox.textContent = text;
+      },
+      qt: {
+        entryFunction: window.pig4_entry,
+        containerElements: [document.getElementById('game')],
+        environment: { PIG4_TOUCH: touch ? '1' : '0', PIG4_GL: gl ? '1' : '0', PIG4_SAVE_DIR: '/saves' },
+        onLoaded: () => { statusBox.hidden = true; },
+        onExit: info => fail(info.text || '游戏已退出，请刷新页面重新进入。')
+      }
+    });
+  }
+  start().catch(error => fail(String(error)));
+</script>
+</html>

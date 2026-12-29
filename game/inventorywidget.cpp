@@ -83,7 +83,7 @@ InventoryWidget::InventoryWidget(ItemDatabase &db, QWidget *parent)
     }
     root->addWidget(gridWidget);
 
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
     if (usesTouchControls()) {
         auto *hint = new QToolButton(this);
         hint->setText(QStringLiteral("查看物品"));

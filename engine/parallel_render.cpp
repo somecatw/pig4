@@ -14,7 +14,13 @@ using namespace std;
 
 int maxRenderThreads(){
     static const unsigned int n = std::thread::hardware_concurrency();
-    return n > 0 ? int(n) : 4;
+    const int count = n > 0 ? int(n) : 4;
+#ifdef Q_OS_WASM
+    // Two of the prestarted pthread workers are reserved for stage and texture I/O.
+    return std::min(count, 6);
+#else
+    return count;
+#endif
 }
 
 int autoRenderThreads(){

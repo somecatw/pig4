@@ -1,4 +1,7 @@
 #include "itemdrag.h"
+#ifdef Q_OS_WASM
+#include "widgetwindow.h"
+#endif
 
 #include <QDrag>
 #include <QDragEnterEvent>
@@ -47,6 +50,10 @@ void exec(QWidget *source, const QString &id, const QImage &icon)
         drag->setHotSpot(QPoint(preview.width() / 2, preview.height() / 2));
     }
 
+#ifdef Q_OS_WASM
+    if (WidgetWindow::startCopyDrag(drag))
+        return;
+#endif
     drag->exec(Qt::CopyAction);
 }
 

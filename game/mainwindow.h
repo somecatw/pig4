@@ -56,6 +56,9 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
     void updateFrame();
+#ifdef Q_OS_WASM
+    void setInputWindow(QWindow *window) { inputWindow = window; }
+#endif
 
     bool saveGame(const QString &path, QString *errorMessage = nullptr);
     bool loadGame(const QString &path, QString *errorMessage = nullptr);
@@ -89,11 +92,14 @@ private:
     void updateSceneShake();
 
     Stage3D *stage = nullptr;
+#ifdef Q_OS_WASM
+    QWindow *inputWindow = nullptr;
+#endif
 #ifdef Q_OS_ANDROID
     AndroidCpuAffinity cpuAffinity;
     AndroidFrameHints frameHints;
 #endif
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_WASM)
     TouchControls *touchControls = nullptr;
 #endif
     Camera *camera = nullptr;
